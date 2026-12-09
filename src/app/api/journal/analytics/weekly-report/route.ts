@@ -9,6 +9,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUserId, unauthorizedResponse } from "@/lib/server-auth";
 import { requireFeatureAccess, subscriptionAccessResponse } from "@/lib/subscription";
 import { generateGeminiJson, GeminiClientError } from "@/server/ai/gemini-client";
+import { aiQuotaResponse } from "@/server/ai/daily-quota";
 import type {
   AnalyticsDirectionalStats,
   JournalAnalyticsResponse,
@@ -736,7 +737,7 @@ async function buildWeeklyWhere(searchParams: URLSearchParams, userId: string) {
   };
 }
 
-export async function GET(request: Request) {
+async function reportResponse(request: Request, useAi: boolean) {
   try {
     const userId = await getCurrentUserId();
 
@@ -769,12 +770,14 @@ export async function GET(request: Request) {
       dateTo,
     });
 
-    if (!fallback.ready) {
+    if (!fallback.ready || !useAi) {
       return NextResponse.json(fallback);
     }
 
     try {
       const responseText = await generateGeminiJson(buildPrompt(analytics, language, periodLabel), {
+        userId,
+        language,
         systemInstruction:
           "You are a concise trading analytics coach. Return only strict JSON. Never provide financial guarantees.",
         timeoutMs: 35_000,
@@ -794,6 +797,9 @@ export async function GET(request: Request) {
       throw error;
     }
   } catch (error) {
+    const quotaResponse = aiQuotaResponse(error);
+    if (quotaResponse) return quotaResponse;
+
     const accessResponse = subscriptionAccessResponse(error);
 
     if (accessResponse) {
@@ -805,4 +811,12 @@ export async function GET(request: Request) {
       { status: 500 }
     );
   }
+}
+
+export function GET(request: Request) {
+  return reportResponse(request, false);
+}
+
+export function POST(request: Request) {
+  return reportResponse(request, true);
 }

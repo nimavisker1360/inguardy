@@ -2,6 +2,7 @@ import { Prisma, type RiskEvent, type RiskSettings } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getConfiguredSiteUrl } from "@/lib/deployment-url";
 import { sendTransactionalEmail } from "@/lib/mail-core";
+import { subscribedUserWhere } from "@/lib/subscription-policy";
 import { DEFAULT_SETTINGS, evaluateRisk, marginCallTransition, shouldNotify, type RiskReason, type RiskSettingsValues } from "@/lib/risk-guardian/engine";
 
 const STALE_MINUTES = 15;
@@ -45,7 +46,7 @@ export async function readRisk(accountId: string) {
     prisma.trade.aggregate({ where: { accountId, status: "CLOSED", closedAt: { gte: new Date(Date.now() - 86_400_000) }, profitLoss: { lt: 0 } }, _sum: { profitLoss: true } }),
   ]);
   if (!account) return null;
-  const disconnected = account.ingestionMode === "DIRECT_MT5" ? !account.directConnection?.enabled || account.directConnection.status === "DISCONNECTED"
+  const disconnected = account.ingestionMode === "DIRECT_MT5" || account.ingestionMode === "DIRECT_MT4" ? !account.directConnection?.enabled || account.directConnection.status === "DISCONNECTED"
     : account.ingestionMode === "DIRECT_CTRADER" ? !account.ctraderConnection?.enabled || account.ctraderConnection.status === "DISCONNECTED"
     : account.ingestionMode === "DIRECT_TRADELOCKER" ? !account.tradeLockerConnection?.enabled : true;
   const stale = !latest || Date.now() - latest.timestamp.getTime() > STALE_MINUTES * 60_000 || disconnected;
@@ -135,12 +136,13 @@ export async function dispatchPendingRiskEmails() {
   const now = new Date();
   const candidates = await prisma.riskNotification.findMany({ where: {
     channel: "EMAIL", attempts: { lt: 5 }, status: { in: ["PENDING", "SENDING"] },
+    user: subscribedUserWhere(now),
     OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: now } }],
     AND: [{ OR: [{ leaseUntil: null }, { leaseUntil: { lt: now } }] }],
   }, orderBy: { createdAt: "asc" }, take: 20,
     include: { event: true, account: { select: { name: true, currency: true } }, user: { select: { email: true } } } });
   for (const candidate of candidates) {
-    const claimed = await prisma.riskNotification.updateMany({ where: { id: candidate.id, attempts: { lt: 5 }, status: { in: ["PENDING", "SENDING"] }, OR: [{ leaseUntil: null }, { leaseUntil: { lt: now } }] },
+    const claimed = await prisma.riskNotification.updateMany({ where: { id: candidate.id, user: subscribedUserWhere(), attempts: { lt: 5 }, status: { in: ["PENDING", "SENDING"] }, OR: [{ leaseUntil: null }, { leaseUntil: { lt: now } }] },
       data: { status: "SENDING", attempts: { increment: 1 }, leaseUntil: new Date(Date.now() + 2 * 60_000) } });
     if (!claimed.count) continue;
     try {

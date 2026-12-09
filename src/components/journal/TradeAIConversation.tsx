@@ -44,23 +44,12 @@ export function TradeAIConversation({ trade, enabled }: { trade: PrismaTradeDto;
     async function load() {
       setLoading(true);
       setError("");
+      setMessages([]);
       try {
         const response = await fetch(url);
         const data = (await response.json()) as ChatResponse;
         if (!response.ok || !data.ok) throw new Error(data.error || "Could not load conversation.");
-        if (!active) return;
-        if (data.messages?.length || !enabled) {
-          setMessages(data.messages ?? []);
-          return;
-        }
-        const introResponse = await fetch(url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "intro", language }),
-        });
-        const introData = (await introResponse.json()) as ChatResponse;
-        if (!introResponse.ok || !introData.ok) throw new Error(introData.error || "Could not start conversation.");
-        if (active) setMessages(introData.messages ?? []);
+        if (active) setMessages(data.messages ?? []);
       } catch (cause) {
         if (active) setError(cause instanceof Error ? cause.message : "Could not load conversation.");
       } finally {
@@ -69,7 +58,7 @@ export function TradeAIConversation({ trade, enabled }: { trade: PrismaTradeDto;
     }
     void load();
     return () => { active = false; };
-  }, [trade.id, enabled, language]);
+  }, [trade.id]);
 
   async function send(content: string) {
     const trimmed = content.trim();
@@ -94,7 +83,7 @@ export function TradeAIConversation({ trade, enabled }: { trade: PrismaTradeDto;
     }
   }
 
-  async function restartReview() {
+  async function startReview(action: "intro" | "restart") {
     if (sending || loading || !enabled) return;
     setSending(true);
     setError("");
@@ -102,7 +91,7 @@ export function TradeAIConversation({ trade, enabled }: { trade: PrismaTradeDto;
       const response = await fetch(`/api/trades/${trade.id}/ai-chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "restart", language }),
+        body: JSON.stringify({ action, language }),
       });
       const data = (await response.json()) as ChatResponse;
       if (!response.ok || !data.ok) throw new Error(data.error || "Could not restart review.");
@@ -133,12 +122,12 @@ export function TradeAIConversation({ trade, enabled }: { trade: PrismaTradeDto;
       </div>
 
       <div className="space-y-3 p-4">
-        <div className="rounded-lg border border-violet-200 bg-white/70 px-3 py-2 text-xs font-medium text-violet-800 dark:border-violet-500/30 dark:bg-slate-900/50 dark:text-violet-200">
+        {messages.length > 0 ? <div className="rounded-lg border border-violet-200 bg-white/70 px-3 py-2 text-xs font-medium text-violet-800 dark:border-violet-500/30 dark:bg-slate-900/50 dark:text-violet-200">
           {interviewComplete
             ? (fa ? "جمع‌بندی آماده است؛ می‌توانید گفت‌وگو را ادامه دهید." : "Review complete. You can continue the conversation.")
             : (fa ? `سؤال ${Math.min(answeredQuestions + 1, 3)} از ۳ · به سؤال AI پاسخ بدهید.` : `Question ${Math.min(answeredQuestions + 1, 3)} of 3 · Answer AI's question.`)}
-        </div>
-        {enabled && !loading && messages.length > 0 ? <button type="button" onClick={() => void restartReview()} disabled={sending} className="text-[11px] text-violet-700 underline disabled:opacity-50 dark:text-violet-200">{fa ? "شروع بازبینی جدید" : "Start a new guided review"}</button> : null}
+        </div> : null}
+        {enabled && !loading && messages.length > 0 ? <button type="button" onClick={() => void startReview("restart")} disabled={sending} className="text-[11px] text-violet-700 underline disabled:opacity-50 dark:text-violet-200">{fa ? "شروع بازبینی جدید" : "Start a new guided review"}</button> : null}
         <div className="rounded-lg border border-slate-200 bg-white/80 p-3 dark:border-slate-700 dark:bg-slate-900/60">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-semibold text-slate-800 dark:text-slate-100">{trade.symbol} · {trade.direction} · {trade.setup || (fa ? "ستاپ ثبت نشده" : "No setup recorded")}</span>
@@ -165,8 +154,8 @@ export function TradeAIConversation({ trade, enabled }: { trade: PrismaTradeDto;
         </div>
 
         <div className="max-h-80 space-y-3 overflow-y-auto" aria-live="polite">
-          {loading ? <p className="flex items-center gap-2 text-xs text-violet-700 dark:text-violet-200"><Loader2 className="h-3.5 w-3.5 animate-spin" />{fa ? "در حال آماده‌سازی پیام AI…" : "Preparing the AI message…"}</p> : null}
-          {!loading && messages.length === 0 && !error ? <p className="text-xs text-slate-500">{enabled ? (fa ? "هنوز پیامی ثبت نشده است." : "No message yet.") : (fa ? "برای شروع گفت‌وگو، دسترسی تحلیل AI لازم است." : "AI analysis access is required to start a conversation.")}</p> : null}
+          {loading ? <p className="flex items-center gap-2 text-xs text-violet-700 dark:text-violet-200"><Loader2 className="h-3.5 w-3.5 animate-spin" />{fa ? "در حال بارگذاری گفتگو…" : "Loading conversation…"}</p> : null}
+        {!loading && messages.length === 0 && !enabled ? <p className="text-xs text-slate-500">{fa ? "برای شروع گفت‌وگو، دسترسی تحلیل AI لازم است." : "AI analysis access is required to start a conversation."}</p> : null}
           {messages.map((message) => (
             <div key={message.id} className={`rounded-lg px-3 py-2 text-sm leading-6 ${message.role === "assistant" ? "border border-violet-200 bg-white text-slate-800 dark:border-violet-500/25 dark:bg-slate-900 dark:text-slate-100" : "ms-6 bg-blue-600 text-white"}`}>
               {message.role === "assistant" ? <div className="mb-1 flex items-center gap-1 text-[10px] font-semibold uppercase text-violet-600 dark:text-violet-300"><Sparkles className="h-3 w-3" />Inguardy AI</div> : null}
@@ -176,7 +165,12 @@ export function TradeAIConversation({ trade, enabled }: { trade: PrismaTradeDto;
           {sending ? <p className="flex items-center gap-2 text-xs text-violet-700 dark:text-violet-200"><Loader2 className="h-3.5 w-3.5 animate-spin" />{fa ? "در حال تحلیل…" : "Analyzing…"}</p> : null}
         </div>
         {error ? <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-200">{error}</div> : null}
-        {enabled && !loading ? (
+        {enabled && !loading && messages.length === 0 ? (
+          <button type="button" onClick={() => void startReview("intro")} disabled={sending} className="rounded-lg bg-violet-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">
+            {fa ? "شروع بازبینی با هوش مصنوعی" : "Start AI review"}
+          </button>
+        ) : null}
+        {enabled && !loading && messages.length > 0 ? (
           <>
             <form onSubmit={submit} className="flex gap-2">
               <input value={input} onChange={(event) => setInput(event.target.value)} maxLength={2000} aria-label={fa ? "پاسخ به AI" : "Answer AI"} placeholder={interviewComplete ? (fa ? "سؤال یا توضیح دیگری بنویسید…" : "Ask a follow-up or add context…") : (fa ? "پاسخ خود را اینجا بنویسید…" : "Write your answer here…")} className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-violet-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white" />

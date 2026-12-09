@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { isAdminUser, requireUser } from "@/lib/server-auth";
+import { activeSubscriptionWhere } from "@/lib/subscription-policy";
 
 export type FeatureName =
   | "trades"
@@ -10,6 +11,8 @@ export type FeatureName =
   | "aiAnalysis"
   | "advancedAnalytics"
   | "export";
+
+const SUBSCRIPTION_REQUIRED_MESSAGE = "Your subscription is not active. Renew your plan to continue using the dashboard.";
 
 export class SubscriptionAccessError extends Error {
   status: number;
@@ -22,6 +25,10 @@ export class SubscriptionAccessError extends Error {
 }
 
 function getSubscriptionAccessMessageFa(message: string) {
+  if (message === SUBSCRIPTION_REQUIRED_MESSAGE) {
+    return "?????? ??? ???? ????. ???? ?????? ?????? ?? ??????? ? ??????? ?????????? ?????? ??? ?? ????? ????.";
+  }
+
   if (message === "Upgrade required to use this feature") {
     return "برای استفاده از این قابلیت باید پلن خود را ارتقا دهید.";
   }
@@ -58,8 +65,6 @@ function getSubscriptionAccessMessageFa(message: string) {
 }
 
 const ACTIVE_STATUSES = ["ACTIVE", "TRIAL", "MANUAL"];
-const PAID_STATUSES = ["ACTIVE", "MANUAL"];
-const FAR_FUTURE_DAYS = 365 * 100;
 const DEFAULT_TRIAL_DAYS = 10;
 
 export type SubscriptionDashboardState = {
@@ -124,9 +129,9 @@ function isActiveTrialSubscription(subscription: {
   status?: string | null;
   expiresAt?: Date | null;
   plan?: { isTrial?: boolean | null } | null;
-}) {
+} | null) {
   return Boolean(
-    subscription.status === "TRIAL" &&
+    subscription?.status === "TRIAL" &&
       subscription.plan?.isTrial &&
       subscription.expiresAt &&
       subscription.expiresAt > new Date()
@@ -134,19 +139,19 @@ function isActiveTrialSubscription(subscription: {
 }
 
 export function subscriptionAccessResponse(error: unknown) {
-  if (error instanceof SubscriptionAccessError) {
-    return NextResponse.json(
-      {
-        success: false,
-        message: error.message,
-        messageFa: getSubscriptionAccessMessageFa(error.message),
-        upgradeRequired: true,
-      },
-      { status: error.status }
-    );
-  }
+  return error instanceof SubscriptionAccessError ? accessDenied(error) : null;
+}
 
-  return null;
+function accessDenied(error: SubscriptionAccessError) {
+  return NextResponse.json(
+    {
+      success: false,
+      message: error.message,
+      messageFa: getSubscriptionAccessMessageFa(error.message),
+      upgradeRequired: true,
+    },
+    { status: error.status, headers: { "Cache-Control": "private, no-store" } }
+  );
 }
 
 export async function expireOldSubscriptions(userId?: string) {
@@ -157,7 +162,7 @@ export async function expireOldSubscriptions(userId?: string) {
     where: {
       ...(userId ? { userId } : {}),
       status: { in: ACTIVE_STATUSES },
-      expiresAt: { lt: now },
+      expiresAt: { lte: now },
     },
     data: {
       status: "EXPIRED",
@@ -165,197 +170,57 @@ export async function expireOldSubscriptions(userId?: string) {
   });
 }
 
-async function getActivePaidSubscription(userId: string) {
-  const db = prisma as any;
-
-  return db.subscription.findFirst({
-    where: {
-      userId,
-      status: { in: PAID_STATUSES },
-      expiresAt: { gt: new Date() },
-      plan: {
-        isFree: false,
-        isTrial: false,
-      },
-    },
-    include: { plan: true },
-    orderBy: { expiresAt: "desc" },
-  });
-}
-
-export async function ensureUserTrial(userId: string) {
-  const db = prisma as any;
-  const existingTrial = await db.subscription.findFirst({
-    where: {
-      userId,
-      status: { in: ["TRIAL", "EXPIRED", "CANCELED"] },
-      plan: { slug: "trial" },
-    },
-    select: { id: true },
-  });
-
-  if (existingTrial) {
-    return null;
-  }
-
-  const trialPlan = await db.plan.findUnique({
-    where: { slug: "trial" },
-  });
-
-  if (!trialPlan) {
-    return null;
-  }
-
-  const now = new Date();
-  const startedAt = now;
-  const durationDays = positiveInteger(trialPlan.durationDays, DEFAULT_TRIAL_DAYS);
-
-  return db.subscription.create({
-    data: {
-      userId,
-      planId: trialPlan.id,
-      status: "TRIAL",
-      startedAt,
-      expiresAt: addDays(startedAt, durationDays),
-    },
-    include: { plan: true },
-  });
-}
-
-export async function getOrCreateFreeSubscription(userId: string) {
-  await expireOldSubscriptions(userId);
-
-  const db = prisma as any;
-  const paid = await getActivePaidSubscription(userId);
-
-  if (paid) {
-    return paid;
-  }
-
-  const activeTrial = await db.subscription.findFirst({
-    where: {
-      userId,
-      status: "TRIAL",
-      expiresAt: { gt: new Date() },
-      plan: { isTrial: true },
-    },
-    include: { plan: true },
-    orderBy: { expiresAt: "desc" },
-  });
-
-  if (activeTrial) {
-    return activeTrial;
-  }
-
-  const activeFree = await db.subscription.findFirst({
-    where: {
-      userId,
-      status: "FREE",
-      expiresAt: { gt: new Date() },
-    },
-    include: { plan: true },
-    orderBy: { createdAt: "desc" },
-  });
-
-  if (activeFree) {
-    return activeFree;
-  }
-
-  const freePlan = await db.plan.findUnique({
-    where: { slug: "free" },
-  });
-
-  if (!freePlan) {
-    return null;
-  }
-
-  const now = new Date();
-
-  return db.subscription.create({
-    data: {
-      userId,
-      planId: freePlan.id,
-      status: "FREE",
-      startedAt: now,
-      expiresAt: addDays(now, FAR_FUTURE_DAYS),
-    },
-    include: { plan: true },
-  });
-}
-
 export async function getActiveSubscription(userId: string) {
-  await expireOldSubscriptions(userId);
-
-  const db = prisma as any;
-  const paid = await getActivePaidSubscription(userId);
-
-  if (paid) {
-    return paid;
-  }
-
-  const active = await db.subscription.findFirst({
-    where: {
-      userId,
-      expiresAt: { gt: new Date() },
-      OR: [
-        {
-          status: "TRIAL",
-          plan: { isTrial: true },
-        },
-        {
-          status: { in: PAID_STATUSES },
-          plan: {
-            isFree: false,
-            isTrial: false,
-          },
-        },
-      ],
-    },
+  return prisma.subscription.findFirst({
+    where: { userId, ...activeSubscriptionWhere() },
     include: { plan: true },
-    orderBy: [
-      { status: "asc" },
-      { expiresAt: "desc" },
-    ],
+    orderBy: [{ plan: { isTrial: "asc" } }, { expiresAt: "desc" }],
   });
-
-  return active;
 }
 
 export async function ensureSubscriptionForUser(userId: string) {
-  await expireOldSubscriptions(userId);
+  const active = await getActiveSubscription(userId);
+  if (active) return active;
 
-  const db = prisma as any;
-  const paid = await getActivePaidSubscription(userId);
+  const history = { userId, plan: { isFree: false } };
+  const previous = await prisma.subscription.findFirst({ where: history, select: { id: true } });
+  if (previous) return getActiveSubscription(userId);
 
-  if (paid) {
-    return paid;
-  }
+  // Serialize first-time trial creation across concurrent page and API requests.
+  return prisma.$transaction(async tx => {
+    const users = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
+    if (!users.length) return null;
 
-  const activeTrial = await db.subscription.findFirst({
-    where: {
-      userId,
-      status: "TRIAL",
-      expiresAt: { gt: new Date() },
-      plan: { isTrial: true },
-    },
-    include: { plan: true },
-    orderBy: { expiresAt: "desc" },
+    const existing = await tx.subscription.findFirst({
+      where: { userId, ...activeSubscriptionWhere() },
+      include: { plan: true },
+      orderBy: [{ plan: { isTrial: "asc" } }, { expiresAt: "desc" }],
+    });
+    if (existing) return existing;
+    if (await tx.subscription.findFirst({ where: history, select: { id: true } })) return null;
+
+    const plan = await tx.plan.findUnique({ where: { slug: "trial" } });
+    if (!plan?.isTrial || !plan.isActive || plan.isFree) return null;
+
+    const startedAt = new Date();
+    return tx.subscription.create({
+      data: {
+        userId,
+        planId: plan.id,
+        status: "TRIAL",
+        startedAt,
+        expiresAt: addDays(startedAt, positiveInteger(plan.durationDays, DEFAULT_TRIAL_DAYS)),
+      },
+      include: { plan: true },
+    });
   });
-
-  if (activeTrial) {
-    return activeTrial;
-  }
-
-  const trial = await ensureUserTrial(userId);
-
-  if (trial) {
-    return trial;
-  }
-
-  return getOrCreateFreeSubscription(userId);
 }
 
 type ActiveSubscriptionRecord = NonNullable<Awaited<ReturnType<typeof ensureSubscriptionForUser>>>;
+
+export function subscriptionRequiredResponse() {
+  return accessDenied(new SubscriptionAccessError(SUBSCRIPTION_REQUIRED_MESSAGE));
+}
 
 export async function requireActiveSubscription() {
   const user = await requireUser();
@@ -367,10 +232,7 @@ export async function requireActiveSubscription() {
   const subscription = await ensureSubscriptionForUser(user.id);
 
   if (!subscription) {
-    throw new SubscriptionAccessError(
-      "Your subscription is not active. Renew your plan to continue using the dashboard.",
-      403
-    );
+    throw new SubscriptionAccessError(SUBSCRIPTION_REQUIRED_MESSAGE);
   }
 
   return subscription;
@@ -503,12 +365,7 @@ export async function requireFeatureAccess(userId: string, featureName: FeatureN
   return access;
 }
 
-async function buildSubscriptionBannerState(
-  userId: string,
-  subscription: ActiveSubscriptionRecord
-) {
-  const db = prisma as any;
-
+function buildSubscriptionBannerState(subscription: ActiveSubscriptionRecord) {
   const remaining =
     subscription.status === "TRIAL"
       ? trialDaysRemaining(subscription)
@@ -523,31 +380,6 @@ async function buildSubscriptionBannerState(
       buttonText: "Upgrade plan",
       buttonTextFa: "ارتقا پلن",
     };
-  }
-
-  if (subscription.status === "FREE") {
-    const expiredTrial = await db.subscription.findFirst({
-      where: {
-        userId,
-        status: { in: ["EXPIRED", "CANCELED"] },
-        plan: { slug: "trial" },
-      },
-      select: { id: true },
-      orderBy: { expiresAt: "desc" },
-    });
-
-    if (expiredTrial) {
-      return {
-        tone: "warning",
-        title: "Your trial has expired. Upgrade to Pro to generate MT5 keys and keep journaling.",
-        titleFa: "دوره آزمایشی شما تمام شده است. برای ساخت کلید MT5 و ادامه ژورنال‌نویسی به Pro ارتقا دهید.",
-        href: "/pricing",
-        buttonText: "Upgrade",
-        buttonTextFa: "ارتقا",
-      };
-    }
-
-    return null;
   }
 
   if (subscription.status === "ACTIVE" || subscription.status === "MANUAL") {
@@ -611,7 +443,7 @@ export async function getSubscriptionBannerState(userId: string) {
     return null;
   }
 
-  return buildSubscriptionBannerState(userId, subscription);
+  return buildSubscriptionBannerState(subscription);
 }
 
 export async function getSubscriptionDashboardState(
@@ -639,13 +471,8 @@ export async function getSubscriptionShellState(
     };
   }
 
-  const [banner, dashboardState] = await Promise.all([
-    buildSubscriptionBannerState(userId, subscription),
-    Promise.resolve(buildSubscriptionDashboardState(subscription)),
-  ]);
-
   return {
-    banner,
-    subscription: dashboardState,
+    banner: buildSubscriptionBannerState(subscription),
+    subscription: buildSubscriptionDashboardState(subscription),
   };
 }

@@ -2,6 +2,7 @@
 
 import { ChevronDown, WalletCards } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect } from "react";
 
 type AccountOption = {
   id: string;
@@ -23,19 +24,35 @@ function accountLabel(account: AccountOption) {
   return details ? `${number} — ${details}` : number;
 }
 
+function rememberAccount(cookieName: string, accountId: string) {
+  const maxAge = accountId ? 31_536_000 : 0;
+  const secure = window.location.protocol === "https:" ? "; Secure" : "";
+  document.cookie = `${cookieName}=${encodeURIComponent(accountId)}; Path=/journal; Max-Age=${maxAge}; SameSite=Lax${secure}`;
+}
+
 export function AccountScopeSelect({
   accounts,
   currentAccountId,
+  preferenceCookieName,
   language,
 }: {
   accounts: AccountOption[];
   currentAccountId: string;
+  preferenceCookieName: string;
   language: "en" | "fa";
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const linkedAccountId = searchParams.get("accountId");
+
+  useEffect(() => {
+    if (currentAccountId && linkedAccountId === currentAccountId) {
+      rememberAccount(preferenceCookieName, currentAccountId);
+    }
+  }, [currentAccountId, linkedAccountId, preferenceCookieName]);
 
   function selectAccount(accountId: string) {
+    rememberAccount(preferenceCookieName, accountId);
     const params = new URLSearchParams(searchParams.toString());
 
     if (accountId) {

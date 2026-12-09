@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import {
   BarChart3,
+  Activity,
   CalendarDays,
   Crosshair,
   Database,
@@ -18,6 +20,10 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { ReplayChart, type ReplayCandle } from "@/components/backtest/ReplayChart";
+import { buildReplayWithChartHistory, replayCandleEnd, replayFetchLimit, visibleReplayChartCandles } from "@/lib/backtest-replay";
+import { aggregateHistoricalCandles, historicalFrameMs, readHistoricalCsv } from "@/lib/historical-csv";
+import { getBacktestImport, saveBacktestImport, type BacktestImport } from "@/lib/backtest-import-storage";
+import { CHART_TIMEFRAMES, type ChartTimeframe } from "@/lib/chart-analysis";
 import {
   currentPositionR,
   evaluatePositionOnCandle,
@@ -41,6 +47,8 @@ export type BacktestAccountOption = {
   name: string;
   broker: string | null;
   platform: string | null;
+  accountSuffix: string | null;
+  brokerHistory: boolean;
   accountType: string | null;
   currency: string;
   balance: number | null;
@@ -63,12 +71,35 @@ type ReplayResponse = {
   ok?: boolean;
   message?: string;
   symbol?: string;
-  timeframe?: string;
+  timeframe?: ChartTimeframe;
   endDate?: string;
   candles?: ReplayCandle[];
+  chartHistory?: ReplayCandle[];
   replayStartIndex?: number;
   replayCandleCount?: number;
+  refreshAfter?: number | null;
+  source?: "broker" | "provider";
 };
+
+type ReplaySettings = {
+  symbol: string;
+  timeframe: ChartTimeframe;
+  endDate: string;
+  historySize: string;
+  historyDays: 0 | 7;
+  startTime?: string;
+  imported: boolean;
+  accountId: string;
+  source: "broker" | "provider" | "file";
+};
+
+type ChartWindow = {
+  timeframe: ChartTimeframe;
+  candles: ReplayCandle[];
+  refreshAfter: number | null;
+};
+
+type LiveSnapshot = { key: string; candles: ReplayCandle[]; error?: string };
 
 type BacktestSummary = {
   totalTrades: number;
@@ -84,12 +115,15 @@ type StoredBacktestSession = {
   accountId: string | null;
   playbookId: string | null;
   symbol: string;
-  timeframe: string;
+  timeframe: ChartTimeframe;
   endDate: string;
   historySize: number;
+  historyDays?: 0 | 7;
   speed: number;
+  replayStartTime?: string | null;
   currentCandleTime: string | null;
   activePosition: SimulatedPosition | null;
+  trades: unknown[];
   summary: BacktestSummary;
 };
 
@@ -98,6 +132,41 @@ type BacktestSessionResponse = {
   message?: string;
   session?: StoredBacktestSession | null;
 };
+
+type ReplayView = { accountId: string; sessionId: string };
+const replayViewKey = "inguardy:market-replay:view";
+const pendingReplaySaves = new Map<string, { body: string; request: Promise<void> }>();
+
+function readReplayView(): ReplayView | null {
+  try {
+    const value = JSON.parse(sessionStorage.getItem(replayViewKey) ?? "null");
+    if (typeof value?.accountId === "string" && typeof value.sessionId === "string") return value;
+  } catch { /* Browser storage is optional. */ }
+  return null;
+}
+
+function rememberReplayView(view: ReplayView | null) {
+  try {
+    if (view) sessionStorage.setItem(replayViewKey, JSON.stringify(view));
+    else sessionStorage.removeItem(replayViewKey);
+  } catch { /* Browser storage is optional. */ }
+}
+
+function readReplayLink(): ReplayView | null {
+  const params = new URLSearchParams(window.location.search);
+  const accountId = params.get("account");
+  const sessionId = params.get("replay");
+  const id = /^[\w-]{1,128}$/;
+  return accountId && sessionId && id.test(accountId) && id.test(sessionId) ? { accountId, sessionId } : null;
+}
+
+function clearReplayLink() {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has("replay")) return;
+  url.searchParams.delete("replay");
+  url.searchParams.delete("account");
+  window.history.replaceState(window.history.state, "", url);
+}
 
 const EMPTY_BACKTEST_SUMMARY: BacktestSummary = {
   totalTrades: 0,
@@ -109,7 +178,7 @@ const EMPTY_BACKTEST_SUMMARY: BacktestSummary = {
 };
 
 const SYMBOLS = ["XAUUSD", "EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCAD", "NAS100", "US30", "BTCUSD", "ETHUSD"];
-const TIMEFRAMES = ["M5", "M15", "H1", "H4", "D1"];
+const TIMEFRAMES = CHART_TIMEFRAMES;
 const INITIAL_VISIBLE_MINIMUM = 80;
 const HIDDEN_REPLAY_CANDLES: Record<string, number> = {
   M5: 72,
@@ -137,15 +206,24 @@ const copy = {
     simulatedEquity: "Replay equity",
     symbol: "Symbol",
     timeframe: "Timeframe",
+    replayTimeframe: "Playback timeframe",
     endDate: "Replay ending date",
     playbook: "Playbook",
     noPlaybook: "No playbook selected",
-    history: "History size",
+    history: "Replay candles",
+    pastHistory: "Scroll left or select All to fit the loaded candles.",
     load: "Load replay",
     loading: "Loading historical candles...",
     loadError: "Historical data could not be loaded.",
     chartLoading: "Preparing replay chart...",
     empty: "Choose the replay settings and load historical candles to begin.",
+    awaitingCandles: "Backtest saved. Load historical candles to begin.",
+    csvEmpty: "Select a connected MT5 account or import a historical file to load candles.",
+    csvRestoreUnavailable: "The candles for this saved replay are unavailable. You can view its report or load another replay.",
+    brokerHistory: "MT5 broker history",
+    fileHistory: "Import historical file",
+    csvDateUnavailable: "Choose a date that includes at least 40 complete candles from the file.",
+    csvStorageError: "The replay is open. Browser storage could not keep the file for refresh.",
     play: "Play",
     pause: "Pause",
     next: "Next candle",
@@ -159,6 +237,7 @@ const copy = {
     currentCandle: "Current candle",
     noData: "No replay loaded",
     positionTools: "Position tools",
+    chartTools: "Drawings and indicators are available on the chart toolbar.",
     positionHint: "Create a long or short setup, then drag Entry, SL, and TP directly on the chart.",
     longPosition: "Long position",
     shortPosition: "Short position",
@@ -204,15 +283,24 @@ const copy = {
     setup: "تنظیمات بازپخش",
     symbol: "نماد",
     timeframe: "تایم‌فریم",
+    replayTimeframe: "تایم‌فریم اجرا",
     endDate: "تاریخ پایان بازپخش",
     playbook: "پلی‌بوک",
     noPlaybook: "بدون پلی‌بوک",
-    history: "تعداد کندل تاریخی",
+    history: "تعداد کندل بازپخش",
+    pastHistory: "برای دیدن کندل‌های بارگذاری‌شده به چپ بروید یا همه را انتخاب کنید.",
     load: "بارگذاری بازپخش",
     loading: "در حال دریافت کندل‌های تاریخی...",
     loadError: "داده تاریخی بازار دریافت نشد.",
     chartLoading: "در حال آماده‌سازی چارت بازپخش...",
     empty: "تنظیمات را انتخاب و داده تاریخی را بارگذاری کنید.",
+    awaitingCandles: "بک‌تست ذخیره شد. کندل‌های تاریخی را برای شروع بارگیری کنید.",
+    csvEmpty: "برای دریافت کندل‌ها، یک حساب متصل MT5 انتخاب کنید یا فایل تاریخی وارد کنید.",
+    csvRestoreUnavailable: "کندل‌های این بازپخش در دسترس نیست. می‌توانید گزارشش را ببینید یا بازپخش دیگری را بارگیری کنید.",
+    brokerHistory: "تاریخچهٔ بروکر MT5",
+    fileHistory: "ورود فایل تاریخی",
+    csvDateUnavailable: "تاریخی انتخاب کنید که دست‌کم ۴۰ کندل کامل از فایل را در بر بگیرد.",
+    csvStorageError: "بازپخش باز است. ذخیرهٔ فایل در مرورگر برای بارگذاری دوباره انجام نشد.",
     play: "پخش",
     pause: "توقف",
     next: "کندل بعدی",
@@ -226,6 +314,7 @@ const copy = {
     currentCandle: "کندل فعلی",
     noData: "هنوز بازپخش بارگذاری نشده",
     positionTools: "ابزار پوزیشن",
+    chartTools: "ابزارهای رسم و اندیکاتورها در نوار ابزار چارت قرار دارند.",
     positionHint: "یک پوزیشن خرید یا فروش بسازید و خطوط Entry، SL و TP را مستقیم روی چارت جابه‌جا کنید.",
     longPosition: "پوزیشن خرید",
     shortPosition: "پوزیشن فروش",
@@ -328,28 +417,8 @@ function candleIndexAtOrBefore(candles: ReplayCandle[], time: string | undefined
   return match;
 }
 
-function remapPositionToTimeframe(
-  position: SimulatedPosition,
-  previousCandles: ReplayCandle[],
-  nextCandles: ReplayCandle[],
-  nextVisibleCount: number
-) {
-  const remapIndex = (index: number | undefined) => {
-    if (index === undefined) return undefined;
-    const mapped = candleIndexAtOrBefore(nextCandles, previousCandles[index]?.time);
-    return mapped >= 0 ? mapped : 0;
-  };
-  const currentIndex = Math.max(nextVisibleCount - 1, 0);
-
-  return {
-    ...position,
-    placedAtIndex: remapIndex(position.placedAtIndex) ?? currentIndex,
-    lastEvaluatedIndex: ["OPEN", "PENDING"].includes(position.status)
-      ? currentIndex
-      : remapIndex(position.lastEvaluatedIndex) ?? currentIndex,
-    openedAtIndex: remapIndex(position.openedAtIndex),
-    closedAtIndex: remapIndex(position.closedAtIndex),
-  };
+function chartTimeframeKey(sessionId: string) {
+  return `inguardy:replay-timeframe:${sessionId}`;
 }
 
 const inputClass =
@@ -364,37 +433,90 @@ export function BacktestReplayWorkspace({
 }) {
   const { language } = useLanguage();
   const t = copy[language];
+  const direction = language === "fa" ? "rtl" : "ltr";
   const [symbol, setSymbol] = useState("XAUUSD");
-  const [timeframe, setTimeframe] = useState("M15");
+  const [timeframe, setTimeframe] = useState<ChartTimeframe>("M15");
   const [endDate, setEndDate] = useState(yesterdayUtc);
   const [playbookId, setPlaybookId] = useState("");
-  const [accountId, setAccountId] = useState(accounts[0]?.id ?? "");
+  const [accountId, setAccountId] = useState("");
+  const [activeAccountIds, setActiveAccountIds] = useState<string[]>([]);
+  const [mode, setMode] = useState<"live" | "replay">("live");
+  const [liveSnapshot, setLiveSnapshot] = useState<LiveSnapshot | null>(null);
+  const [savedReplay, setSavedReplay] = useState<StoredBacktestSession | null>(null);
+  const [returnReplay, setReturnReplay] = useState<ReplayView | null>(null);
   const [historySize, setHistorySize] = useState("500");
   const [candles, setCandles] = useState<ReplayCandle[]>([]);
+  const [chartHistory, setChartHistory] = useState<ReplayCandle[]>([]);
   const [visibleCount, setVisibleCount] = useState(0);
   const [replayStartIndex, setReplayStartIndex] = useState(0);
   const [speed, setSpeed] = useState(700);
   const [playing, setPlaying] = useState(false);
+  const [pickingStart, setPickingStart] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [activeSymbol, setActiveSymbol] = useState("XAUUSD");
-  const [activeTimeframe, setActiveTimeframe] = useState("M15");
+  const [csvFile, setCsvFile] = useState<File | null>(null);
+  const [fileUtcOffset, setFileUtcOffset] = useState("0");
+  const [authorizedImport, setAuthorizedImport] = useState(false);
+  const activeImport = useRef<BacktestImport | null>(null);
+  const [activeReplay, setActiveReplay] = useState<ReplaySettings | null>(null);
+  const [chartWindow, setChartWindow] = useState<ChartWindow | null>(null);
+  const [chartLoading, setChartLoading] = useState(false);
+  const [chartRevision, setChartRevision] = useState(0);
+  const chartClockRef = useRef<number | null>(null);
   const [position, setPosition] = useState<SimulatedPosition | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [sessionSummary, setSessionSummary] = useState<BacktestSummary>(EMPTY_BACKTEST_SUMMARY);
   const [sessionState, setSessionState] = useState<"idle" | "restoring" | "saving" | "saved" | "error">("idle");
+  const replayPanelRef = useRef<HTMLElement>(null);
   const loadRequestIdRef = useRef(0);
-  const restoreStartedRef = useRef(false);
+  const replayRequestRef = useRef<AbortController | null>(null);
+  const enterReplayRef = useRef<(saved: StoredBacktestSession) => Promise<void>>(async () => undefined);
+  const advanceCandleRef = useRef<() => void>(() => undefined);
   const activeSessionIdRef = useRef<string | null>(null);
-  const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const mountedRef = useRef(false);
   const latestSessionSaveRef = useRef<() => void>(() => undefined);
 
   const selectedAccount = useMemo(
     () => accounts.find((account) => account.id === accountId) ?? null,
     [accountId, accounts]
   );
+  const canLoadHistory = activeAccountIds.includes(accountId);
+  const replayReady = mode === "replay" && canLoadHistory && activeReplay?.accountId === accountId;
+  const returningToReplay = !replayReady && canLoadHistory && returnReplay?.accountId === accountId;
+  const liveKey = `${accountId}:${symbol}:${timeframe}`;
+  const live = mode === "live" && canLoadHistory && liveSnapshot?.key === liveKey ? liveSnapshot : null;
+  const savedForAccount = savedReplay?.accountId === accountId ? savedReplay : null;
+  const hasLoadedReplay = activeReplay?.accountId === accountId && Boolean(sessionId && candles.length);
+  const canResumeReplay = !replayReady && (hasLoadedReplay || Boolean(savedForAccount));
+  const pickingReplayStart = replayReady && pickingStart;
+  const reportsHref = replayReady && sessionId
+    ? `/dashboard/backtest-reports?${new URLSearchParams({ replay: sessionId, account: accountId })}`
+    : "/dashboard/backtest-reports";
+  const waitingForMt5 = language === "fa"
+    ? "متاتریدر ۵ را دستی باز کنید و وارد یکی از حساب‌های متصل به Inguardy شوید."
+    : "Open MetaTrader 5 manually and sign in to an account connected to Inguardy.";
+  const replayAccount = activeReplay
+    ? accounts.find(account => account.id === activeReplay.accountId) ?? null
+    : selectedAccount;
   const visibleCandles = useMemo(() => candles.slice(0, visibleCount), [candles, visibleCount]);
+  const allReplayCandles = useMemo(() => [...chartHistory, ...candles], [chartHistory, candles]);
+  const visibleWithHistory = useMemo(() => [...chartHistory, ...visibleCandles], [chartHistory, visibleCandles]);
   const currentCandle = visibleCandles.at(-1);
+  const activeSymbol = activeReplay?.symbol ?? symbol;
+  const activeTimeframe = activeReplay?.timeframe ?? "M15";
+  const chartClock = currentCandle ? replayCandleEnd(currentCandle, activeTimeframe, candles[visibleCount]) : null;
+  chartClockRef.current = chartClock;
+  const displayedWindow = timeframe === activeTimeframe ? null : chartWindow;
+  const displayedTimeframe = !activeReplay ? timeframe
+    : activeReplay.imported ? timeframe : displayedWindow?.timeframe ?? activeTimeframe;
+  const needsChartWindow = !activeReplay?.imported && chartClock !== null && timeframe !== activeTimeframe && (
+    chartWindow?.timeframe !== timeframe || (chartWindow.refreshAfter !== null && chartClock >= chartWindow.refreshAfter)
+  );
+  const chartCandles = useMemo(() => activeReplay?.imported && timeframe !== activeTimeframe
+    ? aggregateHistoricalCandles(visibleWithHistory, timeframe) : displayedWindow && chartClock !== null
+    ? visibleReplayChartCandles(displayedWindow.candles, displayedWindow.timeframe, visibleWithHistory, activeTimeframe, chartClock)
+    : visibleWithHistory,
+  [activeReplay?.imported, timeframe, displayedWindow, chartClock, visibleWithHistory, activeTimeframe]);
   const replayFinished = Boolean(candles.length && visibleCount >= candles.length);
   const replayCandleCount = Math.max(candles.length - replayStartIndex, 0);
   const revealedReplayCount = Math.max(Math.min(visibleCount - replayStartIndex, replayCandleCount), 0);
@@ -407,11 +529,11 @@ export function BacktestReplayWorkspace({
     ? position.resultR ?? (position.status === "OPEN" && currentCandle ? currentPositionR(position, currentCandle.close) : 0)
     : 0;
   const liveAmount = position ? liveR * position.riskAmount : 0;
-  const accountEquity = selectedAccount?.equity ?? selectedAccount?.balance ?? null;
+  const accountEquity = replayAccount?.equity ?? replayAccount?.balance ?? null;
   const replayEquity = accountEquity === null ? null : accountEquity + liveAmount;
-  const replayFreeMargin = selectedAccount?.freeMargin === null || selectedAccount?.freeMargin === undefined
+  const replayFreeMargin = replayAccount?.freeMargin === null || replayAccount?.freeMargin === undefined
     ? null
-    : selectedAccount.freeMargin + liveAmount;
+    : replayAccount.freeMargin + liveAmount;
 
   const sessionStatusText = sessionState === "restoring"
     ? t.sessionRestoring
@@ -426,7 +548,7 @@ export function BacktestReplayWorkspace({
   function positionPersistencePayload(snapshot: SimulatedPosition) {
     const openedAt = snapshot.openedAtIndex === undefined ? null : candles[snapshot.openedAtIndex]?.time ?? null;
     const closedAt = snapshot.closedAtIndex === undefined ? null : candles[snapshot.closedAtIndex]?.time ?? null;
-    const specification = selectedAccount?.symbols.find(
+    const specification = replayAccount?.symbols.find(
       (item) => item.symbol.toUpperCase() === activeSymbol.toUpperCase()
     );
     const sizing = specification?.tickSize && specification.tickValue && accountEquity
@@ -456,91 +578,121 @@ export function BacktestReplayWorkspace({
     };
   }
 
-  function queueSessionSave(targetSessionId: string, snapshot: SimulatedPosition | null = position) {
+  function queueSessionSave(targetSessionId: string, snapshot: SimulatedPosition | null = position, checkpoint = currentCandle?.time) {
+    if (!activeReplay) return Promise.resolve();
     const isClosed = snapshot?.status === "WON" || snapshot?.status === "LOST";
     const payload = {
-      accountId: accountId || null,
+      accountId: activeReplay.accountId,
       playbookId: playbookId || null,
       symbol: activeSymbol,
       timeframe: activeTimeframe,
-      endDate,
-      historySize: Number(historySize),
+      endDate: activeReplay.endDate,
+      historySize: Number(activeReplay.historySize),
       speed,
-      currentCandleTime: currentCandle?.time ?? null,
+      currentCandleTime: checkpoint ?? null,
       activePosition: snapshot && !isClosed ? snapshot : null,
       ...(snapshot ? { trade: positionPersistencePayload(snapshot) } : {}),
     };
 
-    setSessionState("saving");
-    const request = saveQueueRef.current
-      .catch(() => undefined)
+    const body = JSON.stringify(payload);
+    const pending = pendingReplaySaves.get(targetSessionId);
+    if (pending?.body === body) return pending.request;
+    if (mountedRef.current) setSessionState("saving");
+    const request = (pending?.request ?? Promise.resolve())
       .then(async () => {
         const response = await fetch(`/api/backtest/sessions/${targetSessionId}`, {
           method: "PATCH",
           credentials: "include",
           keepalive: true,
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
+          body,
         });
         const data = (await response.json().catch(() => null)) as BacktestSessionResponse | null;
         if (!response.ok || !data?.ok || !data.session) {
           throw new Error(data?.message || t.sessionSaveError);
         }
 
-        if (activeSessionIdRef.current === targetSessionId) {
+        if (mountedRef.current && activeSessionIdRef.current === targetSessionId) {
           setSessionSummary(data.session.summary);
           setSessionState("saved");
         }
       })
       .catch(() => {
-        if (activeSessionIdRef.current === targetSessionId) setSessionState("error");
+        if (mountedRef.current && activeSessionIdRef.current === targetSessionId) setSessionState("error");
       });
 
-    saveQueueRef.current = request;
+    pendingReplaySaves.set(targetSessionId, { body, request });
+    void request.then(() => {
+      if (pendingReplaySaves.get(targetSessionId)?.request === request) pendingReplaySaves.delete(targetSessionId);
+    });
     return request;
   }
 
   latestSessionSaveRef.current = () => {
-    if (sessionId) void queueSessionSave(sessionId, position);
+    if (sessionId && replayReady) void queueSessionSave(sessionId, position);
   };
 
-  async function createStoredSession({
+  async function saveReplaySession({
     nextSymbol,
     nextTimeframe,
     nextEndDate,
     nextHistorySize,
+    nextHistoryDays,
     nextSpeed,
+    nextAccountId = accountId,
+    nextPlaybookId = playbookId,
     currentTime,
+    startTime,
+    imported,
+    draftId,
+    signal,
   }: {
     nextSymbol: string;
     nextTimeframe: string;
     nextEndDate: string;
     nextHistorySize: string;
+    nextHistoryDays: 0 | 7;
     nextSpeed: number;
+    nextAccountId?: string;
+    nextPlaybookId?: string;
     currentTime: string | null;
+    startTime?: string;
+    imported?: BacktestImport | null;
+    draftId?: string;
+    signal?: AbortSignal;
   }) {
     setSessionState("saving");
-    const response = await fetch("/api/backtest/sessions", {
-      method: "POST",
+    const endpoint = draftId ? `/api/backtest/sessions/${draftId}` : "/api/backtest/sessions";
+    const response = await fetch(endpoint, {
+      method: draftId ? "PATCH" : "POST",
       credentials: "include",
+      signal,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        accountId: accountId || null,
-        playbookId: playbookId || null,
+        accountId: nextAccountId || null,
+        playbookId: nextPlaybookId || null,
         symbol: nextSymbol,
         timeframe: nextTimeframe,
         endDate: nextEndDate,
         historySize: Number(nextHistorySize),
+        ...(draftId ? { startReplay: true } : { historyDays: nextHistoryDays }),
         speed: nextSpeed,
+        replayStartTime: startTime,
         currentCandleTime: currentTime,
       }),
     });
     const data = (await response.json().catch(() => null)) as BacktestSessionResponse | null;
+    signal?.throwIfAborted();
     if (!response.ok || !data?.ok || !data.session) {
       setSessionState("error");
       throw new Error(data?.message || t.sessionSaveError);
     }
 
+    if (imported) {
+      try { await saveBacktestImport(data.session.id, imported); }
+      catch { setError(t.csvStorageError); }
+    }
+    signal?.throwIfAborted();
     activeSessionIdRef.current = data.session.id;
     setSessionId(data.session.id);
     setSessionSummary(data.session.summary);
@@ -549,196 +701,322 @@ export function BacktestReplayWorkspace({
   }
 
   useEffect(() => {
-    if (!playing || replayFinished || !candles.length) return;
-    const timer = window.setInterval(() => {
-      setVisibleCount((count) => Math.min(count + 1, candles.length));
-    }, speed);
+    if (!playing || !replayReady || replayFinished || !candles.length) return;
+    const timer = window.setInterval(() => advanceCandleRef.current(), speed);
     return () => window.clearInterval(timer);
-  }, [candles.length, playing, replayFinished, speed]);
+  }, [candles.length, playing, replayFinished, replayReady, speed]);
 
   useEffect(() => {
-    if (replayFinished && playing) setPlaying(false);
-  }, [playing, replayFinished]);
-
-  useEffect(() => {
-    if (!position || !["PENDING", "OPEN"].includes(position.status)) return;
-    const candleIndex = visibleCount - 1;
-    const candle = candles[candleIndex];
-    if (!candle || candleIndex <= position.lastEvaluatedIndex) return;
-
-    const next = evaluatePositionOnCandle(position, candle, candleIndex);
-    if (next === position) return;
-    setPosition(next);
-    if (next.status === "WON" || next.status === "LOST") setPlaying(false);
-  }, [candles, playing, position, visibleCount]);
+    if ((!replayReady || replayFinished) && playing) setPlaying(false);
+  }, [playing, replayFinished, replayReady]);
 
   async function requestReplay({
     nextSymbol = symbol,
     nextTimeframe = timeframe,
     nextEndDate = endDate,
     nextHistorySize = historySize,
-    preserveState = false,
+    nextAccountId = accountId,
+    nextPlaybookId = playbookId,
     restoredSession = null,
-    startNewSession = false,
+    continueDraft = null,
+    signal,
   }: {
     nextSymbol?: string;
-    nextTimeframe?: string;
+    nextTimeframe?: ChartTimeframe;
     nextEndDate?: string;
     nextHistorySize?: string;
-    preserveState?: boolean;
+    nextAccountId?: string;
+    nextPlaybookId?: string;
     restoredSession?: StoredBacktestSession | null;
-    startNewSession?: boolean;
+    continueDraft?: string | null;
+    signal?: AbortSignal;
   } = {}) {
+    if (!activeAccountIds.includes(nextAccountId) || signal?.aborted) return false;
     const requestId = ++loadRequestIdRef.current;
-    const previousTime = restoredSession?.currentCandleTime ?? (preserveState ? currentCandle?.time : undefined);
-    const previousPosition = restoredSession?.activePosition ?? (preserveState ? position : null);
-    const previousCandles = candles;
-    const previousReplayCount = Math.max(candles.length - replayStartIndex, 0);
-    const previousProgress = previousReplayCount
-      ? Math.max(Math.min((visibleCount - replayStartIndex) / previousReplayCount, 1), 0)
-      : 0;
-    const resumePlaying = preserveState && playing;
+    const isCurrent = () => requestId === loadRequestIdRef.current && !signal?.aborted;
+    const restoring = Boolean(restoredSession && !continueDraft);
+    const nextHistoryDays = restoredSession ? restoredSession.historyDays ?? 0 : 7;
 
     setPlaying(false);
+    setPickingStart(false);
     setLoading(true);
     setError("");
-    if (startNewSession) {
-      activeSessionIdRef.current = null;
-      setSessionId(null);
-      setSessionSummary(EMPTY_BACKTEST_SUMMARY);
-    }
-
     try {
-      const params = new URLSearchParams({
-        symbol: nextSymbol,
-        timeframe: nextTimeframe,
-        endDate: nextEndDate,
-        limit: nextHistorySize,
-      });
-      const response = await fetch(`/api/backtest/candles?${params.toString()}`, {
-        credentials: "include",
-        cache: "no-store",
-      });
-      const data = (await response.json().catch(() => null)) as ReplayResponse | null;
-
-      if (!response.ok || !data?.ok || !data.candles?.length) {
-        throw new Error(data?.message || t.loadError);
+      let imported: BacktestImport | undefined;
+      if (restoring && restoredSession) imported = await getBacktestImport(restoredSession.id).catch(() => undefined);
+      else if (csvFile && !restoredSession) {
+        if (!authorizedImport) return false;
+        imported = { frame: nextTimeframe, candles: await readHistoricalCsv(csvFile, nextTimeframe, {
+          utcOffsetMinutes: Number(fileUtcOffset) * 60,
+          maxCandles: 100_000,
+          skipFormingCandle: true,
+        }) };
       }
-      if (requestId !== loadRequestIdRef.current) return;
+      let data: ReplayResponse | null;
+      if (imported) {
+        if (imported.frame !== nextTimeframe) throw new Error("The imported file belongs to a different timeframe.");
+        const limit = Number(nextHistorySize);
+        if (!nextEndDate) {
+          const last = imported.candles.at(-1)!;
+          nextEndDate = new Date(replayCandleEnd(last, nextTimeframe) - 1).toISOString().slice(0, 10);
+        }
+        const end = Date.parse(nextEndDate + "T23:59:59.999Z");
+        const allowed = imported.candles.filter(candle => Date.parse(candle.time) + historicalFrameMs[nextTimeframe] <= end + 1)
+          .slice(-replayFetchLimit(nextTimeframe, nextHistoryDays, limit));
+        if (allowed.length < 40) throw new Error(t.csvDateUnavailable);
+        imported = { frame: imported.frame, candles: allowed };
+        data = { ok: true, symbol: nextSymbol, timeframe: nextTimeframe, ...buildReplayWithChartHistory(allowed, nextTimeframe, limit, nextHistoryDays, true) };
+      } else {
+        const params = new URLSearchParams({ symbol: nextSymbol, timeframe: nextTimeframe, endDate: nextEndDate, limit: nextHistorySize, historyDays: String(nextHistoryDays), accountId: nextAccountId, source: "broker" });
+        const response = await fetch(`/api/backtest/candles?${params}`, { credentials: "include", cache: "no-store", signal });
+        data = (await response.json().catch(() => null)) as ReplayResponse | null;
+        if (!response.ok) throw new Error(data?.message || t.loadError);
+      }
+      if (!data?.ok || !data.candles?.length) throw new Error(data?.message || t.loadError);
+      if (!isCurrent()) return false;
 
-      const nextReplayStartIndex = Number.isInteger(data.replayStartIndex)
+      const defaultStartIndex = Number.isInteger(data.replayStartIndex)
         ? Math.max(1, Math.min(data.replayStartIndex as number, data.candles.length))
         : initialVisibleCount(data.candles.length, data.timeframe || nextTimeframe);
-      const nextReplayCount = Math.max(data.candles.length - nextReplayStartIndex, 0);
-      let nextVisibleCount = nextReplayStartIndex;
-      if (preserveState || restoredSession) {
-        const matchingIndex = candleIndexAtOrBefore(data.candles, previousTime);
-        nextVisibleCount = matchingIndex >= 0
-          ? Math.max(nextReplayStartIndex, Math.min(matchingIndex + 1, data.candles.length))
-          : Math.max(
-              nextReplayStartIndex,
-              Math.min(nextReplayStartIndex + Math.round(nextReplayCount * previousProgress), data.candles.length)
-            );
+      const startTime = restoredSession?.replayStartTime ?? undefined;
+      const playbackCandles = startTime ? [...(data.chartHistory ?? []), ...data.candles] : data.candles;
+      const selectedStartIndex = candleIndexAtOrBefore(playbackCandles, startTime);
+      if (startTime && (selectedStartIndex < 0 || Date.parse(playbackCandles[selectedStartIndex].time) !== Date.parse(startTime))) {
+        throw new Error(language === "fa" ? "کندل شروع ذخیره‌شده در داده‌های بروکر در دسترس نیست." : "The saved starting candle is unavailable in the loaded history.");
+      }
+      const nextReplayStartIndex = startTime ? selectedStartIndex + 1 : defaultStartIndex;
+      const matchingIndex = candleIndexAtOrBefore(playbackCandles, restoredSession?.currentCandleTime ?? undefined);
+      const nextVisibleCount = Math.max(nextReplayStartIndex, matchingIndex + 1);
+      const replayTimeframe = data.timeframe || nextTimeframe;
+      let initialChartTimeframe = replayTimeframe;
+      if (restoring && restoredSession) {
+        try {
+          const saved = localStorage.getItem(chartTimeframeKey(restoredSession.id));
+          initialChartTimeframe = TIMEFRAMES.find(candidate => candidate === saved &&
+            (!imported || historicalFrameMs[candidate] >= historicalFrameMs[replayTimeframe])) ?? replayTimeframe;
+        } catch { /* The chart can use the replay timeframe without browser storage. */ }
+      } else {
+        if (sessionId && activeReplay) await queueSessionSave(sessionId);
+        if (!isCurrent()) return false;
+        await saveReplaySession({
+          nextSymbol: data.symbol || nextSymbol,
+          nextTimeframe: replayTimeframe,
+          nextEndDate,
+          nextHistorySize,
+          nextHistoryDays,
+          nextSpeed: restoredSession?.speed ?? speed,
+          nextAccountId,
+          nextPlaybookId,
+          currentTime: playbackCandles[nextVisibleCount - 1].time,
+          imported,
+          draftId: continueDraft ?? undefined,
+          signal,
+        });
+        if (!isCurrent()) return false;
+        setCsvFile(null);
+        setAuthorizedImport(false);
       }
 
-      setCandles(data.candles);
+      setCandles(playbackCandles);
+      setChartHistory(startTime ? [] : data.chartHistory ?? []);
+      setSymbol(data.symbol || nextSymbol);
+      setEndDate(nextEndDate);
+      setHistorySize(nextHistorySize);
+      setPlaybookId(nextPlaybookId);
+      if (restoredSession) setSpeed(restoredSession.speed);
+      activeImport.current = imported ?? null;
+      setActiveReplay({
+        symbol: data.symbol || nextSymbol,
+        timeframe: replayTimeframe,
+        endDate: nextEndDate,
+        historySize: nextHistorySize,
+        historyDays: nextHistoryDays,
+        startTime,
+        imported: Boolean(imported),
+        source: imported ? "file" : data.source ?? "provider",
+        accountId: nextAccountId,
+      });
+      setChartWindow(null);
+      setTimeframe(initialChartTimeframe);
       setReplayStartIndex(nextReplayStartIndex);
       setVisibleCount(nextVisibleCount);
-      setActiveSymbol(data.symbol || nextSymbol);
-      setActiveTimeframe(data.timeframe || nextTimeframe);
-      if (previousPosition) {
-        const restoredPosition = restoredSession
-          ? {
-              ...previousPosition,
-              placedAtIndex: Math.min(previousPosition.placedAtIndex, Math.max(nextVisibleCount - 1, 0)),
-              lastEvaluatedIndex: Math.max(nextVisibleCount - 1, 0),
-            }
-          : remapPositionToTimeframe(previousPosition, previousCandles, data.candles, nextVisibleCount);
-        setPosition(restoredPosition);
-      } else {
-        setPosition(null);
-      }
+      const previousPosition = restoredSession?.activePosition;
+      setPosition(previousPosition ? {
+        ...previousPosition,
+        placedAtIndex: Math.min(previousPosition.placedAtIndex, nextVisibleCount - 1),
+        lastEvaluatedIndex: nextVisibleCount - 1,
+      } : null);
 
-      if (restoredSession) {
+      if (restoring && restoredSession) {
         activeSessionIdRef.current = restoredSession.id;
         setSessionId(restoredSession.id);
         setSessionSummary(restoredSession.summary);
         setSessionState("saved");
-      } else if (startNewSession) {
-        await createStoredSession({
-          nextSymbol: data.symbol || nextSymbol,
-          nextTimeframe: data.timeframe || nextTimeframe,
-          nextEndDate,
-          nextHistorySize,
-          nextSpeed: speed,
-          currentTime: data.candles[nextVisibleCount - 1]?.time ?? null,
-        });
       }
-      if (resumePlaying && nextVisibleCount < data.candles.length) setPlaying(true);
+      return true;
     } catch (loadError) {
-      if (requestId !== loadRequestIdRef.current) return;
-      if (!preserveState && !restoredSession) {
-        setCandles([]);
-        setReplayStartIndex(0);
-        setVisibleCount(0);
-        setPosition(null);
-      } else if (resumePlaying) {
-        setPlaying(true);
-      }
+      if (!isCurrent()) return false;
+      if (restoredSession) setSessionState("saved");
+      else setSessionState(state => state === "saving" ? "error" : state);
       setError(loadError instanceof Error ? loadError.message : t.loadError);
+      return false;
     } finally {
       if (requestId === loadRequestIdRef.current) setLoading(false);
     }
   }
 
   useEffect(() => {
-    if (restoreStartedRef.current) return;
-    restoreStartedRef.current = true;
-    setSessionState("restoring");
+    const anchor = chartClockRef.current;
+    if (loading || !activeReplay || !replayReady || !needsChartWindow || anchor === null) return;
 
+    const controller = new AbortController();
+    const fallbackTimeframe = displayedTimeframe;
+    const params = new URLSearchParams({
+      symbol: activeReplay.symbol,
+      timeframe,
+      endDate: activeReplay.endDate,
+      limit: activeReplay.historySize,
+      historyDays: String(activeReplay.historyDays),
+      anchorTime: new Date(anchor).toISOString(),
+    });
+    if (activeReplay.source === "broker") {
+      params.set("source", "broker");
+      params.set("accountId", activeReplay.accountId);
+    } else {
+      params.set("source", "provider");
+    }
+    setChartLoading(true);
+    setError("");
     void (async () => {
       try {
-        const response = await fetch("/api/backtest/sessions", {
+        const response = await fetch(`/api/backtest/candles?${params}`, {
           credentials: "include",
+          signal: controller.signal,
           cache: "no-store",
         });
-        const data = (await response.json().catch(() => null)) as BacktestSessionResponse | null;
-        if (!response.ok || !data?.ok) throw new Error(data?.message || t.sessionSaveError);
-        if (!data.session) {
-          setSessionState("idle");
-          return;
-        }
-
-        const restored = data.session;
-        const restoredAccountId = accounts.some((account) => account.id === restored.accountId)
-          ? restored.accountId || ""
-          : "";
-        const restoredPlaybookId = playbooks.some((playbook) => playbook.id === restored.playbookId)
-          ? restored.playbookId || ""
-          : "";
-
-        setAccountId(restoredAccountId);
-        setPlaybookId(restoredPlaybookId);
-        setSymbol(restored.symbol);
-        setTimeframe(restored.timeframe);
-        setEndDate(restored.endDate);
-        setHistorySize(String(restored.historySize));
-        setSpeed(restored.speed);
-        await requestReplay({
-          nextSymbol: restored.symbol,
-          nextTimeframe: restored.timeframe,
-          nextEndDate: restored.endDate,
-          nextHistorySize: String(restored.historySize),
-          restoredSession: restored,
-        });
-      } catch {
-        setSessionState("error");
+        const data = (await response.json().catch(() => null)) as ReplayResponse | null;
+        if (!response.ok || !data?.ok || !data.candles?.length) throw new Error(data?.message || t.loadError);
+        if (controller.signal.aborted) return;
+        setChartWindow({ timeframe, candles: data.candles, refreshAfter: data.refreshAfter ?? null });
+      } catch (loadError) {
+        if (controller.signal.aborted) return;
+        setTimeframe(fallbackTimeframe);
+        setError(loadError instanceof Error ? loadError.message : t.loadError);
+      } finally {
+        if (!controller.signal.aborted) setChartLoading(false);
       }
     })();
+    return () => { controller.abort(); setChartLoading(false); };
+  }, [activeReplay, timeframe, displayedTimeframe, needsChartWindow, chartRevision, loading, replayReady, t.loadError]);
+
+  useEffect(() => {
+    if (!sessionId || !activeReplay || timeframe !== displayedTimeframe) return;
+    try { localStorage.setItem(chartTimeframeKey(sessionId), displayedTimeframe); } catch { /* Browser preference is optional. */ }
+  }, [sessionId, activeReplay, timeframe, displayedTimeframe]);
+
+  useEffect(() => {
+    if (replayReady && sessionId) rememberReplayView({ accountId, sessionId });
+  }, [accountId, replayReady, sessionId]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const remembered = readReplayLink() ?? readReplayView();
+    setReturnReplay(remembered);
+    let timer: number;
+    let previousPrimary = "";
+    let previousIds = "";
+    async function poll() {
+      let ids: string[] = [];
+      try {
+        const response = await fetch("/api/backtest/candles?view=active-accounts", {
+          cache: "no-store", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(9500)]),
+        });
+        const data = response.ok ? await response.json() : null;
+        if (Array.isArray(data?.accountIds)) ids = data.accountIds.filter((id: unknown) => typeof id === "string");
+      } catch { /* An unavailable connection leaves Replay paused. */ }
+      if (controller.signal.aborted) return;
+      const primary = ids[0] ?? "";
+      const key = ids.join(":");
+      if (previousIds !== key) {
+        const changedPrimary = primary !== previousPrimary;
+        if (changedPrimary) latestSessionSaveRef.current();
+        setActiveAccountIds(ids);
+        const preferred = !previousPrimary && remembered && ids.includes(remembered.accountId) ? remembered.accountId : primary;
+        setAccountId(current => changedPrimary || !ids.includes(current) ? preferred : current);
+        if (primary) setError("");
+        previousIds = key;
+        previousPrimary = primary;
+      }
+      timer = window.setTimeout(poll, 2000);
+    }
+    void poll();
+    return () => { controller.abort(); window.clearTimeout(timer); };
   }, []);
 
   useEffect(() => {
-    if (!sessionId || !candles.length || sessionState === "restoring" || playing) return;
+    setMode("live");
+    setPlaying(false);
+    setPickingStart(false);
+    setLiveSnapshot(null);
+    return () => replayRequestRef.current?.abort();
+  }, [accountId, canLoadHistory]);
+
+  useEffect(() => {
+    if (!canLoadHistory || mode !== "live" || returningToReplay) return;
+    const controller = new AbortController();
+    let timer: number;
+    const params = new URLSearchParams({ view: "live", accountId, symbol, timeframe });
+    async function pollLive() {
+      try {
+        const response = await fetch(`/api/backtest/candles?${params}`, {
+          cache: "no-store", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]),
+        });
+        const data = (await response.json().catch(() => null)) as ReplayResponse | null;
+        if (!response.ok || !data?.ok || !data.candles?.length) throw new Error(data?.message || t.loadError);
+        if (!controller.signal.aborted) setLiveSnapshot({ key: liveKey, candles: data.candles });
+      } catch (liveError) {
+        if (!controller.signal.aborted) setLiveSnapshot({ key: liveKey, candles: [], error: liveError instanceof Error ? liveError.message : t.loadError });
+      }
+      if (!controller.signal.aborted) timer = window.setTimeout(pollLive, 3000);
+    }
+    void pollLive();
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [accountId, canLoadHistory, liveKey, mode, returningToReplay, symbol, t.loadError, timeframe]);
+
+  useEffect(() => {
+    if (!canLoadHistory || mode !== "live") return;
+    const controller = new AbortController();
+    const params = new URLSearchParams({ accountId });
+    const target = returnReplay?.accountId === accountId ? returnReplay : null;
+    async function loadSavedReplay() {
+      try {
+        if (target) await pendingReplaySaves.get(target.sessionId)?.request;
+        if (controller.signal.aborted) return;
+        const endpoint = target ? `/api/backtest/sessions/${encodeURIComponent(target.sessionId)}` : `/api/backtest/sessions?${params}`;
+        const response = await fetch(endpoint, { cache: "no-store", signal: controller.signal });
+        if (!response.ok) {
+          if (target && response.status === 404) rememberReplayView(null);
+          return;
+        }
+        const data = (await response.json()) as BacktestSessionResponse;
+        if (controller.signal.aborted) return;
+        setSavedReplay(data.session ?? null);
+        if (target && data.session?.id === target.sessionId && data.session.accountId === accountId) await enterReplayRef.current(data.session);
+        else if (target) rememberReplayView(null);
+      } catch { /* The live chart remains available if the saved session cannot be read. */ }
+      finally {
+        if (target && !controller.signal.aborted) {
+          clearReplayLink();
+          setReturnReplay(null);
+        }
+      }
+    }
+    void loadSavedReplay();
+    return () => controller.abort();
+  }, [accountId, canLoadHistory, mode, returnReplay]);
+
+  useEffect(() => {
+    if (!replayReady || !sessionId || !candles.length || sessionState === "restoring" || playing) return;
     const delay = position?.status === "WON" || position?.status === "LOST" ? 0 : 400;
     const timer = window.setTimeout(() => {
       void queueSessionSave(sessionId, position);
@@ -746,14 +1024,12 @@ export function BacktestReplayWorkspace({
     return () => window.clearTimeout(timer);
   }, [
     accountId,
-    activeSymbol,
-    activeTimeframe,
+    activeReplay,
     currentCandle?.time,
-    endDate,
-    historySize,
     playbookId,
     playing,
     position,
+    replayReady,
     sessionId,
     speed,
   ]);
@@ -765,52 +1041,153 @@ export function BacktestReplayWorkspace({
   }, [candles.length, playing, sessionId]);
 
   useEffect(() => {
+    mountedRef.current = true;
     const saveBeforeLeaving = () => latestSessionSaveRef.current();
     window.addEventListener("pagehide", saveBeforeLeaving);
-    return () => window.removeEventListener("pagehide", saveBeforeLeaving);
+    return () => {
+      mountedRef.current = false;
+      window.removeEventListener("pagehide", saveBeforeLeaving);
+      saveBeforeLeaving();
+    };
   }, []);
 
   function loadReplay(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    void requestReplay({ startNewSession: true });
+    if (loading || returningToReplay || sessionState === "restoring" || !canLoadHistory || (csvFile && !authorizedImport)) return;
+    if (!csvFile && canResumeReplay) resumeReplay();
+    else void enterReplay();
   }
 
-  function changeTimeframe(nextTimeframe: string) {
-    setTimeframe(nextTimeframe);
-    if (candles.length) void requestReplay({ nextTimeframe, preserveState: true });
+  function resumeReplay() {
+    if (hasLoadedReplay) { setError(""); setMode("replay"); }
+    else if (savedForAccount) void enterReplay(savedForAccount);
   }
 
-  function restartReplay() {
-    const previousSessionId = sessionId;
-    const previousPosition = position;
-    const restartTime = candles[replayStartIndex - 1]?.time ?? null;
+  async function enterReplay(saved?: StoredBacktestSession) {
+    replayRequestRef.current?.abort();
+    const controller = new AbortController();
+    replayRequestRef.current = controller;
+    const unstarted = saved && !saved.currentCandleTime && !saved.activePosition && !saved.trades.length;
+    const success = await requestReplay(saved ? {
+      nextSymbol: saved.symbol, nextTimeframe: saved.timeframe, nextEndDate: saved.endDate,
+      nextHistorySize: String(saved.historySize), nextAccountId: accountId,
+      nextPlaybookId: playbooks.some(playbook => playbook.id === saved.playbookId) ? saved.playbookId ?? "" : "",
+      restoredSession: saved, continueDraft: unstarted ? saved.id : null, signal: controller.signal,
+    } : { signal: controller.signal });
+    if (success && !controller.signal.aborted) {
+      clearReplayLink();
+      setReturnReplay(null);
+      setMode("replay");
+    }
+  }
+  enterReplayRef.current = enterReplay;
+
+  function returnToLive() {
+    latestSessionSaveRef.current();
+    rememberReplayView(null);
+    clearReplayLink();
+    setReturnReplay(null);
     setPlaying(false);
-    setVisibleCount(replayStartIndex);
-    setPosition(null);
-    activeSessionIdRef.current = null;
-    setSessionId(null);
-    setSessionSummary(EMPTY_BACKTEST_SUMMARY);
-
-    void (async () => {
-      if (previousSessionId) await queueSessionSave(previousSessionId, previousPosition);
-      try {
-        await createStoredSession({
-          nextSymbol: activeSymbol,
-          nextTimeframe: activeTimeframe,
-          nextEndDate: endDate,
-          nextHistorySize: historySize,
-          nextSpeed: speed,
-          currentTime: restartTime,
-        });
-      } catch {
-        // The save status already exposes the failure without blocking local replay.
-      }
-    })();
+    setPickingStart(false);
+    setError("");
+    setLiveSnapshot(null);
+    setMode("live");
   }
+
+  function selectHistoryFile(file: File | null) {
+    setCsvFile(file);
+    setFileUtcOffset("0");
+    setAuthorizedImport(false);
+    setError("");
+  }
+
+  function changeTimeframe(nextTimeframe: ChartTimeframe) {
+    if (pickingReplayStart) return;
+    if (replayReady && activeReplay?.imported && historicalFrameMs[nextTimeframe] < historicalFrameMs[activeTimeframe]) {
+      setError("Import a file at the finer timeframe to replay those candles.");
+      return;
+    }
+    if (nextTimeframe !== timeframe && activeReplay) {
+      setPlaying(false);
+      setError("");
+    } else if (needsChartWindow) {
+      setChartRevision((revision) => revision + 1);
+    }
+    setTimeframe(nextTimeframe);
+  }
+
+  function toggleReplayStart() {
+    setPlaying(false);
+    setPickingStart(value => !value);
+  }
+
+  async function startReplayAt(selectedTime?: string) {
+    if (!activeReplay || !sessionId || loading) return;
+    const nextCandles = selectedTime ? allReplayCandles : candles;
+    const startTime = selectedTime ?? activeReplay.startTime;
+    const startIndex = selectedTime ? nextCandles.findIndex(candle => candle.time === selectedTime) + 1 : replayStartIndex;
+    if (!startIndex || (selectedTime && startIndex >= nextCandles.length)) return;
+
+    replayRequestRef.current?.abort();
+    const controller = new AbortController();
+    replayRequestRef.current = controller;
+    setPlaying(false);
+    setLoading(true);
+    setError("");
+    try {
+      await queueSessionSave(sessionId);
+      controller.signal.throwIfAborted();
+      await saveReplaySession({
+        nextSymbol: activeSymbol,
+        nextTimeframe: activeTimeframe,
+        nextEndDate: activeReplay.endDate,
+        nextHistorySize: activeReplay.historySize,
+        nextHistoryDays: activeReplay.historyDays,
+        nextSpeed: speed,
+        nextAccountId: activeReplay.accountId,
+        currentTime: nextCandles[startIndex - 1].time,
+        startTime,
+        imported: activeImport.current,
+        signal: controller.signal,
+      });
+      if (selectedTime) {
+        setCandles(nextCandles);
+        setChartHistory([]);
+        setReplayStartIndex(startIndex);
+        setActiveReplay({ ...activeReplay, startTime });
+      }
+      setVisibleCount(startIndex);
+      setChartWindow(null);
+      setPosition(null);
+      setPickingStart(false);
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        setSessionState("error");
+        setError(error instanceof Error ? error.message : t.sessionSaveError);
+      }
+    } finally {
+      if (replayRequestRef.current === controller) setLoading(false);
+    }
+  }
+
+  function advanceCandle() {
+    const candle = candles[visibleCount];
+    if (!replayReady || !candle) return;
+    const next = position ? evaluatePositionOnCandle(position, candle, visibleCount) : null;
+    if (next && next !== position) {
+      setPosition(next);
+      if (next.status === "WON" || next.status === "LOST") {
+        setPlaying(false);
+        if (sessionId) void queueSessionSave(sessionId, next, candle.time);
+      }
+    }
+    setVisibleCount(visibleCount + 1);
+  }
+  advanceCandleRef.current = advanceCandle;
 
   function nextCandle() {
     setPlaying(false);
-    setVisibleCount((count) => Math.min(count + 1, candles.length));
+    advanceCandle();
   }
 
   function createPosition(direction: BacktestDirection) {
@@ -883,7 +1260,7 @@ export function BacktestReplayWorkspace({
   }
 
   return (
-    <div className="flex flex-col gap-3 lg:h-full lg:min-h-0 lg:flex-1 lg:overflow-hidden" dir={language === "fa" ? "rtl" : "ltr"}>
+    <div className="flex flex-col gap-3 lg:h-full lg:min-h-0 lg:flex-1 lg:overflow-hidden" dir={direction}>
       <header className="relative shrink-0 overflow-hidden rounded-2xl border border-slate-200 bg-white px-4 py-2.5 shadow-sm dark:border-slate-800 dark:bg-slate-950 lg:hidden">
         <div className="pointer-events-none absolute -top-24 end-0 h-56 w-56 rounded-full bg-violet-500/10 blur-3xl" />
         <div className="relative flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -913,21 +1290,64 @@ export function BacktestReplayWorkspace({
             <h2 className="font-semibold text-slate-900 dark:text-white">{t.setup}</h2>
           </div>
 
+          <button type="submit" disabled={loading || returningToReplay || sessionState === "restoring" || !canLoadHistory || (Boolean(csvFile) && !authorizedImport)} className="mt-3 inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-violet-600 to-blue-600 px-4 text-sm font-semibold text-white shadow-md shadow-violet-600/20 transition hover:from-violet-500 hover:to-blue-500 disabled:cursor-not-allowed disabled:opacity-60">
+            {loading || returningToReplay ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
+            {returningToReplay ? (language === "fa" ? "بازیابی بازپخش…" : "Restoring replay…") : loading ? t.loading : csvFile ? (language === "fa" ? "شروع بازپخش فایل" : "Start file replay") : canResumeReplay ? (language === "fa" ? "ادامه از آخرین کندل" : "Resume replay") : replayReady ? (language === "fa" ? "شروع بک‌تست جدید" : "Start new replay") : t.load}
+          </button>
+          {!csvFile && canResumeReplay && <button type="button" disabled={loading || returningToReplay || !canLoadHistory}
+            onClick={() => void enterReplay()} className="mt-2 block text-xs font-semibold text-slate-600 hover:text-blue-600 disabled:opacity-40 dark:text-slate-300">
+            {language === "fa" ? "شروع بک‌تست جدید" : "Start new replay"}
+          </button>}
+          <Link className="mt-2 inline-block text-xs font-semibold text-blue-600 underline dark:text-blue-300" href={reportsHref} onClick={() => latestSessionSaveRef.current()}>
+            {language === "fa" ? "گزارش‌های ذخیره‌شده" : "Saved backtest reports"}
+          </Link>
+          <details open={!canLoadHistory || Boolean(csvFile)} className="mt-3 space-y-2 rounded-lg border border-slate-200 p-2 text-xs dark:border-slate-800">
+            <summary className="cursor-pointer font-semibold">{t.fileHistory}</summary>
+            <label className="block font-semibold">
+              {language === "fa" ? "فایل CSV یا خروجی متاتریدر ۵" : "Historical CSV or MetaTrader 5 export"}
+              <input type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain" disabled={loading || sessionState === "restoring"}
+                className={cn(inputClass, "block max-w-full")} onChange={event => selectHistoryFile(event.target.files?.[0] ?? null)} />
+            </label>
+            <p className="break-words leading-5 text-slate-500 dark:text-slate-400">{language === "fa"
+              ? "در متاتریدر ۵، پنجرهٔ Symbols را باز کنید (Ctrl+U)، در زبانهٔ Bars تاریخچه را بگیرید و Export Bars را بزنید. کندل‌ها در همین مرورگر ذخیره می‌شوند."
+              : "In MT5, open Symbols (Ctrl+U), request history on the Bars tab, then use Export Bars. Imported candles stay in this browser."}</p>
+            {csvFile && <>
+              <label className="block font-semibold">
+                {language === "fa" ? "اختلاف ساعت فایل با UTC (ساعت)" : "File’s UTC offset (hours)"}
+                <input type="number" min="-12" max="14" step="0.25" value={fileUtcOffset} onChange={event => setFileUtcOffset(event.target.value)}
+                  className={inputClass} dir="ltr" aria-describedby="replay-file-offset" />
+              </label>
+              <p id="replay-file-offset" className="leading-5 text-slate-500 dark:text-slate-400">{language === "fa"
+                ? "اگر زمان‌ها منطقهٔ زمانی ندارند، اختلاف ساعت سرور بروکر با UTC را وارد کنید."
+                : "For timestamps without a time zone, enter the broker server’s offset from UTC."}</p>
+              <label className="flex items-start gap-2">
+                <input type="checkbox" className="mt-0.5" checked={authorizedImport} onChange={event => setAuthorizedImport(event.target.checked)} />
+                {language === "fa" ? "اجازهٔ استفاده از این فایل را دارم." : "I am authorized to use this historical file."}
+              </label>
+            </>}
+          </details>
+
+          {error ? <p role="alert" className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs leading-5 text-rose-700 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-300">{error}</p> : null}
+
           <div className="mt-3 grid grid-cols-2 gap-2.5">
             <label className="col-span-2 block text-xs font-semibold text-slate-600 dark:text-slate-300">
               {t.account}
               <select
                 value={accountId}
                 onChange={(event) => {
+                  latestSessionSaveRef.current();
+                  rememberReplayView(null);
+                  clearReplayLink();
+                  setReturnReplay(null);
                   setAccountId(event.target.value);
-                  setPosition(null);
+                  setError("");
                 }}
                 className={inputClass}
               >
-                {!accounts.length ? <option value="">{t.noAccount}</option> : null}
+                <option value="" disabled>{t.noAccount}</option>
                 {accounts.map((account) => (
-                  <option key={account.id} value={account.id}>
-                    {account.name} · {account.accountType || account.platform || "Account"}
+                  <option key={account.id} value={account.id} disabled={!activeAccountIds.includes(account.id)}>
+                    {[account.broker || account.name, account.accountSuffix && `••${account.accountSuffix}`, account.accountType || account.platform].filter(Boolean).join(" · ")}
                   </option>
                 ))}
               </select>
@@ -969,7 +1389,7 @@ export function BacktestReplayWorkspace({
 
             <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
               {t.timeframe}
-              <select value={timeframe} onChange={(event) => changeTimeframe(event.target.value)} disabled={loading} className={inputClass} dir="ltr">
+              <select value={timeframe} onChange={(event) => changeTimeframe(event.target.value as ChartTimeframe)} disabled={loading || chartLoading} className={inputClass} dir="ltr">
                 {TIMEFRAMES.map((item) => <option key={item} value={item}>{item}</option>)}
               </select>
             </label>
@@ -978,8 +1398,11 @@ export function BacktestReplayWorkspace({
               {t.endDate}
               <div className="relative">
                 <CalendarDays className="pointer-events-none absolute start-3 top-1/2 mt-1 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                <input type="date" max={todayUtc()} value={endDate} onChange={(event) => setEndDate(event.target.value)} className={cn(inputClass, "ps-10")} required />
+                <input type="date" max={todayUtc()} value={endDate} onChange={(event) => setEndDate(event.target.value)} className={cn(inputClass, "ps-10")} required={!csvFile} />
               </div>
+              {csvFile && <span className="mt-1 block text-[11px] font-normal text-slate-500 dark:text-slate-400">
+                {language === "fa" ? "خالی بگذارید تا تاریخ آخرین کندل کامل فایل استفاده شود." : "Leave blank to use the date of the file’s last complete candle."}
+              </span>}
             </label>
 
             <label className="col-span-2 block text-xs font-semibold text-slate-600 dark:text-slate-300">
@@ -1000,71 +1423,91 @@ export function BacktestReplayWorkspace({
             </label>
           </div>
 
-          <button type="submit" disabled={loading || sessionState === "restoring"} className="mt-3 inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-violet-600 to-blue-600 px-4 text-sm font-semibold text-white shadow-md shadow-violet-600/20 transition hover:from-violet-500 hover:to-blue-500 disabled:cursor-not-allowed disabled:opacity-60">
-            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
-            {loading ? t.loading : t.load}
-          </button>
-
-          {error ? <p className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs leading-5 text-rose-700 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-300">{error}</p> : null}
+          <p className="mt-2 text-[11px] leading-5 text-slate-500 dark:text-slate-400">{t.pastHistory}</p>
+          {replayReady && <p className="mt-1 text-xs font-medium text-slate-600 dark:text-slate-300">
+            {language === "fa" ? `کندل‌های قبل از شروع: ${chartHistory.length + replayStartIndex}` : `${chartHistory.length + replayStartIndex} candles before replay`}
+          </p>}
         </form>
 
-        <section className={cn(
-          "grid min-h-0 min-w-0 gap-2 lg:grid-rows-[auto_minmax(0,1fr)_auto]",
-          position ? "lg:grid-cols-[minmax(0,1fr)_250px]" : "lg:grid-cols-1"
+        <section ref={replayPanelRef} className={cn(
+          "group/replay grid min-h-0 min-w-0 gap-2 lg:grid-rows-[auto_minmax(0,1fr)_auto]",
+          "[&:fullscreen]:grid-cols-1 [&:fullscreen]:grid-rows-[auto_minmax(0,1fr)_auto] [&:fullscreen]:gap-0 [&:fullscreen]:overflow-auto [&:fullscreen]:[direction:ltr]",
+          replayReady && position
+            ? "lg:grid-cols-[minmax(0,1fr)_250px] [&:fullscreen]:grid-rows-[auto_minmax(20rem,1fr)_auto_auto] md:[&:fullscreen]:grid-cols-[minmax(0,1fr)_250px] md:[&:fullscreen]:grid-rows-[auto_minmax(14rem,1fr)_auto]"
+            : "lg:grid-cols-1"
         )}>
-          <div className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-2 shadow-sm dark:border-slate-800 dark:bg-slate-950 sm:flex-row sm:items-center sm:justify-between lg:col-start-1 lg:row-start-1">
-            <div className="flex items-center gap-3">
+          <div dir={direction} className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-2 shadow-sm group-[:fullscreen]/replay:col-start-1 group-[:fullscreen]/replay:row-start-1 group-[:fullscreen]/replay:rounded-none dark:border-slate-800 dark:bg-slate-950 sm:flex-row sm:items-center sm:justify-between lg:col-start-1 lg:row-start-1">
+            {replayReady ? <><div className="flex items-center gap-3">
               <div className="rounded-xl bg-slate-100 p-2.5 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                 <Crosshair className="h-5 w-5" />
               </div>
               <div>
                 <div className="text-sm font-semibold text-slate-900 dark:text-white">{t.positionTools}</div>
-                <div className="mt-1 flex flex-wrap items-center gap-2 text-[10px] font-semibold" dir="ltr">
-                  {([
-                    ["EMA 20", "bg-orange-500"],
-                    ["EMA 50", "bg-blue-600"],
-                    ["EMA 100", "bg-emerald-500"],
-                    ["EMA 200", "bg-purple-500"],
-                  ] as const).map(([label, color]) => (
-                    <span key={label} className="inline-flex items-center gap-1 text-slate-500 dark:text-slate-400">
-                      <span className={cn("h-1.5 w-3 rounded-full", color)} />
-                      {label}
-                    </span>
-                  ))}
-                </div>
+                <p className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">{t.chartTools}</p>
+                {replayReady && (activeReplay?.imported || activeReplay?.source === "broker") && <p className="mt-1 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  {activeReplay.source === "broker" ? t.brokerHistory : language === "fa" ? "دادهٔ تاریخی واردشده" : "User-imported historical data"}
+                </p>}
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <button type="button" onClick={() => createPosition("LONG")} disabled={!currentCandle} className="inline-flex h-9 items-center gap-2 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-40">
+              <button type="button" onClick={() => createPosition("LONG")} disabled={!replayReady || !currentCandle || pickingReplayStart || loading} className="inline-flex h-9 items-center gap-2 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-40">
                 <TrendingUp className="h-4 w-4" />
                 {t.longPosition}
               </button>
-              <button type="button" onClick={() => createPosition("SHORT")} disabled={!currentCandle} className="inline-flex h-9 items-center gap-2 rounded-lg bg-rose-600 px-3 text-xs font-semibold text-white transition hover:bg-rose-500 disabled:cursor-not-allowed disabled:opacity-40">
+              <button type="button" onClick={() => createPosition("SHORT")} disabled={!replayReady || !currentCandle || pickingReplayStart || loading} className="inline-flex h-9 items-center gap-2 rounded-lg bg-rose-600 px-3 text-xs font-semibold text-white transition hover:bg-rose-500 disabled:cursor-not-allowed disabled:opacity-40">
                 <TrendingDown className="h-4 w-4" />
                 {t.shortPosition}
               </button>
-              <button type="button" onClick={() => setPosition(null)} disabled={!position} className="inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800">
+              <button type="button" onClick={() => setPosition(null)} disabled={!replayReady || !position || pickingReplayStart || loading} className="inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800">
                 <Trash2 className="h-4 w-4" />
                 {t.clearPosition}
               </button>
+              <button type="button" onClick={returnToLive} disabled={loading} className="inline-flex h-9 items-center gap-2 rounded-lg border border-emerald-200 px-3 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 disabled:opacity-40 dark:border-emerald-500/40 dark:text-emerald-300 dark:hover:bg-emerald-500/10">
+                <Activity className="h-4 w-4" />{language === "fa" ? "بازگشت به چارت زنده" : "Back to live chart"}
+              </button>
             </div>
+            </> : <>
+              <div className="flex min-h-9 items-center gap-2 px-2.5 text-sm font-semibold text-slate-700 dark:text-slate-200">
+                <Activity className={cn("h-4 w-4", live?.candles.length ? "text-emerald-600 dark:text-emerald-400" : "text-slate-400")} />
+                <span>{selectedAccount?.broker || "MetaTrader 5"}</span>
+              </div>
+              {!returningToReplay && canResumeReplay && <button type="button" disabled={loading || !canLoadHistory}
+                onClick={resumeReplay}
+                className="hidden h-9 items-center gap-2 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 group-[:fullscreen]/replay:inline-flex dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
+                <Play className="h-4 w-4" />{language === "fa" ? "ادامهٔ بازپخش" : "Resume replay"}
+              </button>}
+            </>}
           </div>
 
           <ReplayChart
-            symbol={activeSymbol}
-            timeframe={activeTimeframe}
-            candles={visibleCandles}
-            emptyMessage={t.empty}
-            loadingMessage={t.chartLoading}
-            position={position}
+            live={!replayReady && !returningToReplay}
+            chartKey={!replayReady ? `live:${accountId}` : undefined}
+            sessionId={replayReady ? sessionId : null}
+            symbol={replayReady ? activeSymbol : symbol}
+            timeframe={pickingReplayStart ? activeTimeframe : replayReady ? displayedTimeframe : timeframe}
+            candles={pickingReplayStart ? loading ? [] : allReplayCandles : replayReady ? chartCandles : live?.candles ?? []}
+            emptyMessage={canLoadHistory ? live?.error || t.empty : waitingForMt5}
+            loadingMessage={loading || returningToReplay || replayReady ? t.chartLoading : language === "fa" ? "دریافت کندل‌های زنده از MT5…" : "Loading live MT5 candles…"}
+            loading={loading || returningToReplay || (replayReady ? chartLoading && timeframe !== displayedTimeframe : canLoadHistory && !live)}
+            language={language}
+            onTimeframeChange={changeTimeframe}
+            onPause={() => setPlaying(false)}
+            startPicker={replayReady && sessionId && allReplayCandles.length > 1 ? {
+              active: pickingReplayStart,
+              onToggle: toggleReplayStart,
+              onSelect: time => void startReplayAt(time),
+            } : undefined}
+            position={replayReady ? position : null}
             onPositionChange={changePositionLevel}
             entryLocked={positionHasAdvanced}
-            className="lg:col-start-1 lg:row-start-2"
+            fullscreenContainerRef={replayPanelRef}
+            className="lg:col-start-1 lg:row-start-2 group-[:fullscreen]/replay:col-start-1 group-[:fullscreen]/replay:row-start-2 group-[:fullscreen]/replay:h-full group-[:fullscreen]/replay:rounded-none group-[:fullscreen]/replay:border-0"
           />
 
-          {position ? (
-            <div className={cn(
-              "rounded-xl border bg-white p-3 shadow-sm dark:bg-slate-950 lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:min-h-0 lg:overflow-y-auto",
+          {replayReady && position && !pickingReplayStart ? (
+            <div dir={direction} className={cn(
+              "min-w-0 rounded-xl border bg-white p-3 shadow-sm dark:bg-slate-950 lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:min-h-0 lg:overflow-y-auto",
+              "group-[:fullscreen]/replay:col-start-1 group-[:fullscreen]/replay:row-start-4 group-[:fullscreen]/replay:rounded-none md:group-[:fullscreen]/replay:col-start-2 md:group-[:fullscreen]/replay:row-span-3 md:group-[:fullscreen]/replay:row-start-1 md:group-[:fullscreen]/replay:min-h-0 md:group-[:fullscreen]/replay:overflow-y-auto",
               levelsValid ? "border-slate-200 dark:border-slate-800" : "border-rose-300 dark:border-rose-500/40"
             )}>
               <div className="flex flex-col gap-3">
@@ -1131,18 +1574,18 @@ export function BacktestReplayWorkspace({
             </div>
           ) : null}
 
-          <div className="rounded-xl border border-slate-200 bg-white p-2.5 shadow-sm dark:border-slate-800 dark:bg-slate-950 lg:col-start-1 lg:row-start-3">
+          {replayReady && <div dir={direction} className="rounded-xl border border-slate-200 bg-white p-2.5 shadow-sm dark:border-slate-800 dark:bg-slate-950 lg:col-start-1 lg:row-start-3 group-[:fullscreen]/replay:col-start-1 group-[:fullscreen]/replay:row-start-3 group-[:fullscreen]/replay:rounded-none">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex flex-wrap items-center gap-2">
-                <button type="button" onClick={() => setPlaying((value) => !value)} disabled={!candles.length || replayFinished} className="inline-flex h-10 min-w-24 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-40">
+                <button type="button" onClick={() => setPlaying((value) => !value)} disabled={!replayReady || !candles.length || replayFinished || pickingReplayStart || loading} className="inline-flex h-10 min-w-24 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-40">
                   {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
                   {playing ? t.pause : t.play}
                 </button>
-                <button type="button" onClick={nextCandle} disabled={!candles.length || replayFinished} className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">
+                <button type="button" onClick={nextCandle} disabled={!replayReady || !candles.length || replayFinished || pickingReplayStart || loading} className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">
                   <StepForward className="h-4 w-4" />
                   {t.next}
                 </button>
-                <button type="button" onClick={restartReplay} disabled={!candles.length} className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">
+                <button type="button" onClick={() => void startReplayAt()} disabled={!replayReady || !sessionId || !candles.length || pickingReplayStart || loading} className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">
                   <RotateCcw className="h-4 w-4" />
                   {t.reset}
                 </button>
@@ -1159,10 +1602,11 @@ export function BacktestReplayWorkspace({
 
               <div className="min-w-0 text-sm text-slate-600 dark:text-slate-300">
                 <div className="font-semibold text-slate-900 dark:text-white">
-                  {candles.length ? `${t.candle} ${revealedReplayCount} ${t.of} ${replayCandleCount}` : t.noData}
+                  {replayReady && candles.length ? `${t.candle} ${revealedReplayCount} ${t.of} ${replayCandleCount}` : t.noData}
                 </div>
                 <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  {candles.length ? `${t.currentCandle}: ${formatCandleTime(currentCandle?.time, language)}` : t.ready}
+                  {replayReady && candles.length ? `${t.currentCandle}: ${formatCandleTime(currentCandle?.time, language)}` : t.ready}
+                  {activeReplay && displayedTimeframe !== activeTimeframe && <span className="ms-2">{t.replayTimeframe} <bdi>{activeTimeframe}</bdi></span>}
                 </div>
               </div>
             </div>
@@ -1187,9 +1631,9 @@ export function BacktestReplayWorkspace({
                 <span>{Math.round(progress)}%</span>
               </div>
             </div>
-          </div>
+          </div>}
 
-          <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-800 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-200 lg:hidden">
+          <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-800 group-[:fullscreen]/replay:hidden dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-200 lg:hidden">
             {t.phaseNote}
           </p>
         </section>

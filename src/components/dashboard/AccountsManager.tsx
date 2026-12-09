@@ -33,6 +33,7 @@ export function AccountsManager({
   const [showForm, setShowForm] = useState(false);
   const [message, setMessage] = useState("");
   const [messageKind, setMessageKind] = useState<"error" | "success">("error");
+  const [connectedAccountId, setConnectedAccountId] = useState<string | null>(null);
   const router = useRouter();
   const { language, t } = useLanguage();
 
@@ -46,25 +47,38 @@ export function AccountsManager({
     const parameters = new URLSearchParams(window.location.search);
     const ctrader = parameters.get("ctrader");
     if (ctrader === "connected") {
-      const count = Number(parameters.get("accounts") || 1);
+      const added = Number(parameters.get("added") || 0);
+      const reconnected = Number(parameters.get("reconnected") || 0);
+      const accountId = parameters.get("accountId");
+      setConnectedAccountId(initialAccounts.some((account) => account.id === accountId) ? accountId : null);
       setMessageKind("success");
-      setMessage(
-        language === "fa"
-          ? `${count} حساب cTrader متصل شد و همگام‌سازی اولیه آغاز می‌شود.`
-          : `${count} cTrader account${count === 1 ? "" : "s"} connected. Initial sync will begin shortly.`
-      );
+      if (added > 0) {
+        setMessage(language === "fa"
+          ? `${added} حساب جدید cTrader اضافه شد. همگام‌سازی اولیه به‌زودی شروع می‌شود.`
+          : `${added} new cTrader account${added === 1 ? "" : "s"} added. Initial sync will begin shortly.`);
+      } else if (reconnected > 0) {
+        setMessage(language === "fa"
+          ? `اتصال ${reconnected} حساب cTrader برقرار شد.`
+          : `${reconnected} cTrader account${reconnected === 1 ? "" : "s"} reconnected.`);
+      } else {
+        setMessage(language === "fa"
+          ? "حساب‌های انتخاب‌شده از قبل متصل هستند. برای افزودن حسابی با شناسهٔ دیگر، در صفحهٔ cTrader وارد همان شناسه شوید."
+          : "The selected accounts are already connected. To add an account under a different cTrader ID, sign in with that ID on the cTrader page.");
+      }
     } else if (ctrader === "error") {
       setMessageKind("error");
       setMessage(parameters.get("message") || (language === "fa" ? "اتصال cTrader ناموفق بود." : "cTrader connection failed."));
     }
     if (ctrader) {
       parameters.delete("ctrader");
-      parameters.delete("accounts");
+      parameters.delete("added");
+      parameters.delete("reconnected");
+      parameters.delete("accountId");
       parameters.delete("message");
       const query = parameters.toString();
       window.history.replaceState({}, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
     }
-  }, [language]);
+  }, [initialAccounts, language]);
 
   async function saveAccount(payload: Record<string, string | undefined>) {
     const isEditing = Boolean(editingAccount);
@@ -127,10 +141,18 @@ export function AccountsManager({
       </div>
 
       {message ? (
-        <div className={messageKind === "success"
+        <div role={messageKind === "success" ? "status" : "alert"} className={messageKind === "success"
           ? "rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200"
           : "rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200"}>
           {message}
+          {messageKind === "success" && connectedAccountId ? (
+            <Link
+              href={`/dashboard?accountId=${encodeURIComponent(connectedAccountId)}`}
+              className="ms-3 font-semibold underline underline-offset-2"
+            >
+              {language === "fa" ? "نمایش در داشبورد" : "View in dashboard"}
+            </Link>
+          ) : null}
         </div>
       ) : null}
 

@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { authErrorResponse } from "@/lib/server-auth";
 
+export { addDays, PAID_SUBSCRIPTION_STATUSES } from "@/lib/payment-period";
+
 export const PAYMENT_NETWORKS = ["TRC20", "ERC20", "BEP20"] as const;
 export const ACTIVE_SUBSCRIPTION_STATUSES = ["ACTIVE", "TRIAL", "MANUAL"] as const;
-export const PAID_SUBSCRIPTION_STATUSES = ["ACTIVE", "MANUAL"] as const;
 
 export type PaymentNetworkValue = (typeof PAYMENT_NETWORKS)[number];
 
@@ -23,12 +24,6 @@ export function handleApiError(error: unknown, fallbackMessage: string) {
   }
 
   return apiError(fallbackMessage, 500);
-}
-
-export function addDays(date: Date, days: number) {
-  const next = new Date(date);
-  next.setDate(next.getDate() + days);
-  return next;
 }
 
 export function parsePageLimit(searchParams: URLSearchParams) {
@@ -92,8 +87,12 @@ export function serializePayment(payment: any) {
     return null;
   }
 
+  const { tronAddressIndex, tronVerifiedTxid, ...details } = payment;
+  delete details.nextVerificationAt;
   return {
-    ...payment,
+    ...details,
+    automaticVerification: tronAddressIndex != null,
+    txid: tronVerifiedTxid ?? details.txid,
     amount: decimalToString(payment.amount),
     plan: serializePlan(payment.plan),
     subscription: serializeSubscription(payment.subscription),

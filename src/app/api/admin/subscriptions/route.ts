@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/server-auth";
+import { expireOldSubscriptions } from "@/lib/subscription";
 import {
   apiError,
   apiJson,
@@ -29,6 +30,8 @@ export async function GET(request: Request) {
     if (status && !STATUSES.includes(status)) {
       return apiError("Invalid subscription status filter", 400);
     }
+
+    await expireOldSubscriptions();
 
     const where: Record<string, unknown> = {
       ...(status ? { status } : {}),

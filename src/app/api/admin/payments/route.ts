@@ -49,6 +49,7 @@ export async function GET(request: Request) {
         ? {
             OR: [
               { txid: { contains: search, mode: "insensitive" } },
+              { tronVerifiedTxid: { contains: search, mode: "insensitive" } },
               {
                 user: {
                   OR: [

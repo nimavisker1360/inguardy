@@ -18,7 +18,7 @@ export type TradingAccountDto = {
   tradeLockerAccountId: string | null;
   lastConnectedAt: string | null;
   lastSyncAt: string | null;
-  ingestionMode: "MANUAL" | "EA_LEGACY" | "DIRECT_MT5" | "DIRECT_CTRADER" | "DIRECT_TRADELOCKER";
+  ingestionMode: "MANUAL" | "EA_LEGACY" | "DIRECT_MT4" | "DIRECT_MT5" | "DIRECT_CTRADER" | "DIRECT_TRADELOCKER";
   directConnection: Mt5DirectConnectionDto | null;
   ctraderConnection: CtraderDirectConnectionDto | null;
   tradeLockerConnection: TradeLockerConnectionDto | null;

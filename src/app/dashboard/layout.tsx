@@ -2,9 +2,11 @@ import type { ReactNode } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
+import { SubscriptionExpiryRefresh } from "@/components/subscription/SubscriptionExpiryRefresh";
 import { SubscriptionStatusBanner } from "@/components/subscription/SubscriptionStatusBanner";
 import { DASHBOARD_THEME_COOKIE_KEY, parseDashboardTheme } from "@/lib/dashboard-theme";
 import { getCurrentUser, getSession, isAdminPanelOnlyUser, isAdminUser } from "@/lib/server-auth";
+import { marketAccess } from "@/server/market-intelligence/access";
 import {
   getSubscriptionShellState,
   requireActiveSubscription,
@@ -36,7 +38,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
     throw error;
   }
   const { banner, subscription } = await getSubscriptionShellState(session.user.id, activeSubscription);
-  const cookieStore = await cookies();
+  const [cookieStore, market] = await Promise.all([cookies(), user ? marketAccess(user).catch(() => null) : null]);
   const initialTheme = parseDashboardTheme(cookieStore.get(DASHBOARD_THEME_COOKIE_KEY)?.value);
   const subscriptionBanner = banner ? (
     <SubscriptionStatusBanner
@@ -54,6 +56,8 @@ export default async function DashboardLayout({ children }: { children: ReactNod
   return (
     <DashboardShell
       showAdmin={isAdminUser(user)}
+      showMarket={market?.market}
+      showRadar={Boolean(market?.simulation || market?.demo)}
       initialTheme={initialTheme}
       userId={session.user.id}
       userName={user?.name}
@@ -61,6 +65,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
       userImage={user?.image}
       topContent={subscriptionBanner}
     >
+      {activeSubscription && <SubscriptionExpiryRefresh remainingMs={activeSubscription.expiresAt.getTime() - Date.now()} />}
       {children}
     </DashboardShell>
   );

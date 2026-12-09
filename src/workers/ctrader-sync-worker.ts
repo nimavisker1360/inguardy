@@ -1,6 +1,7 @@
 import { loadEnvConfig } from "@next/env";
 import { CtraderDirectConnectionStatus } from "@prisma/client";
 import { prisma } from "../lib/prisma";
+import { subscribedUserWhere } from "../lib/subscription-policy";
 import {
   acquireCtraderConnectionLease,
   CTRADER_SYNC_WORKER_ID,
@@ -55,6 +56,7 @@ async function poll() {
   const connections = await prisma.ctraderDirectConnection.findMany({
     where: {
       enabled: true,
+      user: subscribedUserWhere(),
       status: { not: CtraderDirectConnectionStatus.DISCONNECTED },
     },
     orderBy: [{ lastAttemptAt: "asc" }, { createdAt: "asc" }],

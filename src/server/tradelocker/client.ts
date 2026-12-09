@@ -124,8 +124,12 @@ async function requestJson<T>(input: {
           await providerErrorMessage(response)
         );
         if ((classified.code === "RATE_LIMITED" || classified.code === "UNAVAILABLE") && attempt < MAX_RETRIES) {
-          const retryAfter = Number(response.headers.get("retry-after"));
-          await new Promise((resolve) => setTimeout(resolve, Number.isFinite(retryAfter) ? retryAfter * 1000 : 400 * 2 ** attempt));
+          const retryHeader = response.headers.get("retry-after");
+          const retryAfter = retryHeader === null ? NaN : Number(retryHeader);
+          const delay = Number.isFinite(retryAfter) && retryAfter >= 0
+            ? Math.min(retryAfter * 1000, 10_000)
+            : 400 * 2 ** attempt;
+          await new Promise((resolve) => setTimeout(resolve, delay));
           continue;
         }
         throw new TradeLockerApiError(classified.code, classified.status, input.path);

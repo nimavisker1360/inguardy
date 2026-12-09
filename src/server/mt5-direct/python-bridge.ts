@@ -1,9 +1,8 @@
 import { spawn } from "child_process";
 import path from "path";
+import type { Candle } from "@/server/market/market-data-service";
 
-// A cold bridge recovery can include two 30s IPC attempts plus a terminal
-// restart and broker authorization. Keep the HTTP client alive for that full
-// recovery window so the single-threaded bridge is not abandoned mid-request.
+// Allow time for terminal discovery, IPC attachment, and broker authorization.
 const DEFAULT_TIMEOUT_MS = 150_000;
 const MAX_OUTPUT_BYTES = 50 * 1024 * 1024;
 
@@ -122,7 +121,14 @@ export type Mt5BridgeSuccess = {
   deals: Mt5BridgeDeal[];
   historyOrders: Mt5BridgeOrder[];
   symbols: Mt5BridgeSymbol[];
+  historyThrough?: string;
+  reconciliation?: {
+    deals: Mt5BridgeDeal[];
+    historyOrders: Mt5BridgeOrder[];
+    positionIds: string[];
+  };
   chart?: Mt5BridgeChart;
+  candles?: Candle[];
 };
 
 type Mt5BridgeFailure = {
@@ -158,26 +164,55 @@ function bridgeConfiguration() {
   return { pythonPath, terminalPath, scriptPath, bridgeUrl, bridgeSecret };
 }
 
-async function runPersistentBridge(
+async function requestPersistentBridge<T extends { ok: true }>(
   bridgeUrl: string,
   bridgeSecret: string,
   payload: string,
   timeoutMs: number
 ) {
-  const response = await fetch(`${bridgeUrl.replace(/\/$/, "")}/bridge`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...(bridgeSecret ? { "X-MT5-Bridge-Secret": bridgeSecret } : {}),
-    },
-    body: payload,
-    signal: AbortSignal.timeout(timeoutMs),
-  });
-  const result = (await response.json()) as Mt5BridgeResult;
+  let response: Response;
+  let result: T | Mt5BridgeFailure;
+  try {
+    response = await fetch(`${bridgeUrl.replace(/\/$/, "")}/bridge`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(bridgeSecret ? { "X-MT5-Bridge-Secret": bridgeSecret } : {}),
+      },
+      body: payload,
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (error) {
+    const timedOut = error instanceof Error && ["TimeoutError", "AbortError"].includes(error.name);
+    throw new Mt5BridgeError(
+      timedOut ? "MT5 connection timed out" : "The MT5 connection service could not be reached",
+      timedOut ? "MT5_TIMEOUT" : "MT5_BRIDGE_UNAVAILABLE"
+    );
+  }
+  try {
+    result = (await response.json()) as T | Mt5BridgeFailure;
+    if (!result || typeof result.ok !== "boolean") throw new Error("Invalid response");
+  } catch {
+    throw new Mt5BridgeError("The MT5 connection service returned an invalid response", "MT5_INVALID_RESPONSE");
+  }
   if (!response.ok || !result.ok) {
     const failure = result as Mt5BridgeFailure;
     throw new Mt5BridgeError(failure.error || "MT5 bridge request failed", failure.errorCode);
   }
+  return result;
+}
+
+export async function getOpenMt5ReplayAccounts() {
+  const { bridgeUrl, bridgeSecret } = bridgeConfiguration();
+  if (!bridgeUrl) return [];
+  const result = await requestPersistentBridge<{ ok: true; accounts: { login: string; server: string }[] }>(
+    bridgeUrl, bridgeSecret, JSON.stringify({ operation: "replay_accounts" }), 8000,
+  );
+  return Array.isArray(result.accounts) ? result.accounts.filter(account => typeof account?.login === "string" && typeof account.server === "string") : [];
+}
+
+async function runPersistentBridge(bridgeUrl: string, bridgeSecret: string, payload: string, timeoutMs: number) {
+  const result = await requestPersistentBridge<Mt5BridgeSuccess>(bridgeUrl, bridgeSecret, payload, timeoutMs);
   if (!result.terminal?.connected) {
     throw new Mt5BridgeError(
       "MetaTrader is open but is not connected to the broker",
@@ -188,16 +223,19 @@ async function runPersistentBridge(
 }
 
 export async function runMt5Bridge(input: {
-  operation: "snapshot" | "sync" | "chart";
+  operation: "snapshot" | "sync" | "chart" | "candles";
+  platform?: "MT4" | "MT5";
   server: string;
   login: string;
   password: string;
   from?: Date;
   to?: Date;
+  positionIds?: string[];
   symbol?: string;
   capturedAt?: Date;
   timeframe?: string;
   bars?: number;
+  live?: boolean;
   stage?: "entry" | "exit";
   direction?: "BUY" | "SELL";
   entryPrice?: number;
@@ -211,16 +249,19 @@ export async function runMt5Bridge(input: {
 
   const payload = JSON.stringify({
     operation: input.operation,
+    platform: input.platform,
     terminalPath,
     server: input.server,
     login: input.login,
     password: input.password,
     from: input.from?.toISOString(),
     to: input.to?.toISOString(),
+    positionIds: input.positionIds,
     symbol: input.symbol,
     capturedAt: input.capturedAt?.toISOString(),
     timeframe: input.timeframe,
     bars: input.bars,
+    live: input.live,
     stage: input.stage,
     direction: input.direction,
     entryPrice: input.entryPrice,
@@ -231,6 +272,12 @@ export async function runMt5Bridge(input: {
 
   if (bridgeUrl) {
     return runPersistentBridge(bridgeUrl, bridgeSecret, payload, timeoutMs);
+  }
+  if (input.platform === "MT4") {
+    throw new Mt5BridgeError("The MT4 connection service is unavailable", "MT4_BRIDGE_UNAVAILABLE");
+  }
+  if (input.operation === "candles") {
+    throw new Mt5BridgeError("The MT5 connection service is unavailable", "MT5_BRIDGE_UNAVAILABLE");
   }
 
   return new Promise<Mt5BridgeSuccess>((resolve, reject) => {

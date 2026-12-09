@@ -1,4 +1,5 @@
 import os from "os";
+import { boundedHistoryBatch } from "@/server/history-import";
 import {
   CtraderDirectConnectionStatus,
   Prisma,
@@ -50,20 +51,28 @@ export async function getValidCtraderAccessToken(grantId: string) {
     if (accessToken) return accessToken;
   }
 
-  const refreshToken = decryptCtraderToken(grant.refreshTokenEncrypted);
-  if (!refreshToken) throw new Error("cTrader refresh token is unavailable");
-  const refreshed = await refreshCtraderAccessToken(refreshToken);
-  const updated = await prisma.ctraderOAuthGrant.update({
-    where: { id: grant.id },
-    data: {
-      accessTokenEncrypted: encryptCtraderToken(refreshed.accessToken),
-      refreshTokenEncrypted: encryptCtraderToken(refreshed.refreshToken),
-      accessTokenExpiresAt: new Date(Date.now() + refreshed.expiresIn * 1000),
-    },
-  });
-  const accessToken = decryptCtraderToken(updated.accessTokenEncrypted);
-  if (!accessToken) throw new Error("Refreshed cTrader token could not be decrypted");
-  return accessToken;
+  // Multiple account connections share a rotating refresh token. Coordinate
+  // across web/worker processes and re-read after obtaining the database lock.
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "CtraderOAuthGrant" WHERE "id" = ${grantId} FOR UPDATE`;
+    const locked = await tx.ctraderOAuthGrant.findUniqueOrThrow({ where: { id: grantId } });
+    if (locked.accessTokenExpiresAt.getTime() > Date.now() + TOKEN_REFRESH_BUFFER_MS) {
+      const current = decryptCtraderToken(locked.accessTokenEncrypted);
+      if (current) return current;
+    }
+    const refreshToken = decryptCtraderToken(locked.refreshTokenEncrypted);
+    if (!refreshToken) throw new Error("cTrader refresh token is unavailable");
+    const refreshed = await refreshCtraderAccessToken(refreshToken);
+    await tx.ctraderOAuthGrant.update({
+      where: { id: grantId },
+      data: {
+        accessTokenEncrypted: encryptCtraderToken(refreshed.accessToken),
+        refreshTokenEncrypted: encryptCtraderToken(refreshed.refreshToken),
+        accessTokenExpiresAt: new Date(Date.now() + refreshed.expiresIn * 1000),
+      },
+    });
+    return refreshed.accessToken;
+  }, { maxWait: 30_000, timeout: 30_000 });
 }
 
 export async function acquireCtraderConnectionLease(
@@ -126,7 +135,6 @@ export async function synchronizeCtraderConnection(connectionId: string) {
   const connection = await prisma.ctraderDirectConnection.findUnique({ where: { id: connectionId } });
   if (!connection || !connection.enabled) throw new Error("cTrader connection is not enabled");
 
-  const accessToken = await getValidCtraderAccessToken(connection.grantId);
   const range = syncRange(connection);
   await prisma.ctraderDirectConnection.update({
     where: { id: connection.id },
@@ -140,13 +148,21 @@ export async function synchronizeCtraderConnection(connectionId: string) {
   });
 
   try {
-    const snapshot = await fetchCtraderSnapshot({
-      environment: environment(connection.environment),
-      ctidTraderAccountId: connection.ctidTraderAccountId,
-      accessToken,
-      from: range.from,
-      to: range.to,
+    const accessToken = await getValidCtraderAccessToken(connection.grantId);
+    const batch = await boundedHistoryBatch<CtraderAccountSnapshot>({
+      from: range.from, to: range.to,
+      size: snapshot => snapshot.deals.length,
+      fetch: to => fetchCtraderSnapshot({
+        environment: environment(connection.environment),
+        ctidTraderAccountId: connection.ctidTraderAccountId,
+        accessToken,
+        from: range.from,
+        to,
+      }),
     });
+    const snapshot = batch.snapshot;
+    range.to = batch.to;
+    range.willBeActive = range.to.getTime() >= Date.now() - RECONCILIATION_OVERLAP_MS;
     const now = new Date();
     const result = await prisma.$transaction(
       async (tx) => {
@@ -203,7 +219,7 @@ export async function synchronizeCtraderConnection(connectionId: string) {
     );
     let screenshotResult = { captured: 0, errors: [] as string[] };
     try {
-      screenshotResult = await captureCtraderTradeScreenshots(connection, accessToken);
+      if (range.willBeActive) screenshotResult = await captureCtraderTradeScreenshots(connection, accessToken);
     } catch (error) {
       screenshotResult.errors.push(errorMessage(error));
     }
@@ -234,3 +250,4 @@ export async function inspectCtraderAccount(input: {
     to: now,
   });
 }
+

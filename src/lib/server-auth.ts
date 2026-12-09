@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { cache } from "react";
 import { auth } from "@/lib/auth";
 import prisma from "@/lib/prisma";
+import { getAdminEmails } from "@/lib/subscription-policy";
 
 export class ApiAuthError extends Error {
   status: number;
@@ -58,13 +59,6 @@ export async function requireUser() {
   }
 
   return user;
-}
-
-export function getAdminEmails() {
-  return (process.env.ADMIN_EMAILS || "")
-    .split(",")
-    .map((email) => email.trim().toLowerCase())
-    .filter(Boolean);
 }
 
 export function isAdminUser(user: { role?: string | null; email?: string | null } | null | undefined) {

@@ -325,7 +325,7 @@ export async function getPropFirmChallengesForUser(userId: string) {
                   lte: window.end,
                 },
               },
-              select: { profitLoss: true, commission: true, swap: true, closedAt: true },
+              select: { source: true, profitLoss: true, commission: true, swap: true, closedAt: true },
             }),
             prisma.trade.findMany({
               where: {
@@ -334,7 +334,7 @@ export async function getPropFirmChallengesForUser(userId: string) {
                 status: TradeStatus.OPEN,
                 openedAt: { gte: window.start, lte: window.end },
               },
-              select: { profitLoss: true, commission: true, swap: true },
+              select: { source: true, profitLoss: true, commission: true, swap: true },
             }),
             prisma.accountEquitySnapshot.findFirst({
               where: {
@@ -640,6 +640,11 @@ export async function getDashboardOverviewData(
   const requestedAccountId = options.accountId?.trim() || "";
   const activeAccountId =
     accounts.find((account) => account.id === requestedAccountId)?.id ??
+    accounts.find(({ directConnection }) =>
+      directConnection?.enabled &&
+      directConnection.status === "ACTIVE" &&
+      directConnection.lastSyncAt
+    )?.id ??
     accounts[0]?.id ??
     null;
   const tradeWhere: Prisma.TradeWhereInput = {
@@ -657,11 +662,8 @@ export async function getDashboardOverviewData(
 
   const [
     totalTrades,
-    totalPnl,
     openTrades,
     notReviewedTrades,
-    closedTrades,
-    winningTrades,
     reviewedTrades,
     dailyJournalEntries,
     preTradeCheckEntries,
@@ -674,10 +676,6 @@ export async function getDashboardOverviewData(
     prisma.trade.count({
       where: tradeWhere,
     }),
-    prisma.trade.aggregate({
-      where: tradeWhere,
-      _sum: { profitLoss: true },
-    }),
     prisma.trade.count({
       where: { ...tradeWhere, status: "OPEN" },
     }),
@@ -688,16 +686,6 @@ export async function getDashboardOverviewData(
           { strategyReview: null },
           { strategyReview: { followedPlan: "NOT_REVIEWED" } },
         ],
-      },
-    }),
-    prisma.trade.count({
-      where: { ...tradeWhere, status: "CLOSED" },
-    }),
-    prisma.trade.count({
-      where: {
-        ...tradeWhere,
-        status: "CLOSED",
-        profitLoss: { gt: 0 },
       },
     }),
     prisma.trade.count({
@@ -743,7 +731,10 @@ export async function getDashboardOverviewData(
         symbol: true,
         direction: true,
         status: true,
+        source: true,
         profitLoss: true,
+        commission: true,
+        swap: true,
         openedAt: true,
         closedAt: true,
       },
@@ -751,15 +742,27 @@ export async function getDashboardOverviewData(
     }),
   ]);
 
+  const performance = performanceTrades.map((trade) => ({
+    id: trade.id,
+    symbol: trade.symbol,
+    direction: trade.direction,
+    status: trade.status,
+    profitLoss: trade.profitLoss === null ? 0 : netTradePnl(trade),
+    openedAt: trade.openedAt ? serializeDate(trade.openedAt) : null,
+    closedAt: trade.closedAt ? serializeDate(trade.closedAt) : null,
+  }));
+  const closedTrades = performance.filter((trade) => trade.status === "CLOSED");
+  const winningTrades = closedTrades.filter((trade) => trade.profitLoss > 0);
+
   return {
     activeAccountId,
     accounts: accounts.map((account) => serializeAccount(account)),
     trades: trades.map(serializeTrade),
     stats: {
       totalTrades,
-      closedTrades,
-      totalPnl: Number(totalPnl._sum.profitLoss ?? 0),
-      winRate: calculateWinRate(closedTrades, winningTrades),
+      closedTrades: closedTrades.length,
+      totalPnl: Number(closedTrades.reduce((sum, trade) => sum + trade.profitLoss, 0).toFixed(2)),
+      winRate: calculateWinRate(closedTrades.length, winningTrades.length),
       openTrades,
       notReviewedTrades,
     },
@@ -773,15 +776,7 @@ export async function getDashboardOverviewData(
       { key: "checklists", value: checklistTemplates, href: "/journal/checklists" },
       { key: "propFirms", value: propFirmChallenges, href: accountScopedHref("/dashboard/prop-firms") },
     ],
-    performanceTrades: performanceTrades.map((trade) => ({
-      id: trade.id,
-      symbol: trade.symbol,
-      direction: trade.direction,
-      status: trade.status,
-      profitLoss: Number(trade.profitLoss ?? 0),
-      openedAt: trade.openedAt ? serializeDate(trade.openedAt) : null,
-      closedAt: trade.closedAt ? serializeDate(trade.closedAt) : null,
-    })),
+    performanceTrades: performance,
   };
 }
 

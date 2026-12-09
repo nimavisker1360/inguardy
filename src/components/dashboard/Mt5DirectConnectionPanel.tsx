@@ -11,11 +11,12 @@ function maskedLogin(login: string) {
   return `${"*".repeat(Math.min(login.length - 4, 6))}${login.slice(-4)}`;
 }
 
-function formatSyncDate(value: string | null, language: string) {
+function formatSyncDate(value: string | null, language: string, timeZone: string) {
   if (!value) return language === "fa" ? "هنوز انجام نشده" : "Not synced yet";
   return new Intl.DateTimeFormat(language === "fa" ? "fa-IR" : "en-US", {
     dateStyle: "medium",
     timeStyle: "short",
+    timeZone,
   }).format(new Date(value));
 }
 
@@ -31,34 +32,56 @@ export function Mt5DirectConnectionPanel({
   const [connection, setConnection] = useState(account.directConnection);
   const [busy, setBusy] = useState<"sync" | "disconnect" | null>(null);
   const [message, setMessage] = useState("");
+  const [timeZone, setTimeZone] = useState("UTC");
+  const monitorConnection = connection?.enabled && connection.status !== "DISCONNECTED";
 
   useEffect(() => setConnection(account.directConnection), [account.directConnection]);
+  useEffect(() => setTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone), []);
 
   useEffect(() => {
-    if (!connection?.enabled || connection.status === "DISCONNECTED") return;
+    if (!monitorConnection || busy) return;
 
+    const controller = new AbortController();
+    let timer: number | undefined;
     const refreshStatus = async () => {
-      const response = await fetch(`/api/trading-accounts/${account.id}/sync-status`, {
-        cache: "no-store",
-      });
-      const result = (await response.json()) as ApiResult<{
-        directConnection: Mt5DirectConnectionDto | null;
-      }>;
-      if (response.ok && result.data?.directConnection) {
-        setConnection(result.data.directConnection);
+      let delay = 15_000;
+      try {
+        const response = await fetch(`/api/trading-accounts/${account.id}/sync-status`, {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (!response.ok) return;
+        const result = (await response.json()) as ApiResult<{
+          directConnection: Mt5DirectConnectionDto | null;
+        }>;
+        const latest = result.data?.directConnection;
+        if (!result.success || !latest || controller.signal.aborted) return;
+        setConnection(latest);
+        if (latest.status === "CONNECTING" || latest.status === "INITIAL_SYNC" || latest.status === "PENDING") {
+          delay = 5_000;
+        }
+      } catch {
+        // Keep the last known status while a refresh is unavailable.
+      } finally {
+        if (!controller.signal.aborted) timer = window.setTimeout(refreshStatus, delay);
       }
     };
 
-    const interval = window.setInterval(refreshStatus, 15_000);
-    return () => window.clearInterval(interval);
-  }, [account.id, connection?.enabled, connection?.status]);
+    void refreshStatus();
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [account.id, busy, monitorConnection]);
 
   if (!connection) return null;
 
   const statusLabels: Record<Mt5DirectConnectionDto["status"], string> = {
     PENDING: isFa ? "در صف اتصال" : "Pending",
-    CONNECTING: isFa ? "در حال اتصال" : "Connecting",
-    INITIAL_SYNC: isFa ? "همگام‌سازی اولیه" : "Initial sync",
+    CONNECTING: connection.lastSyncAt
+      ? isFa ? "در حال به‌روزرسانی معاملات" : "Updating trades"
+      : isFa ? "در حال اتصال" : "Connecting",
+    INITIAL_SYNC: isFa ? "در حال وارد کردن تاریخچه" : "Importing trade history",
     ACTIVE: isFa ? "همگام‌سازی فعال" : "Sync active",
     ERROR: isFa ? "خطای اتصال" : "Connection error",
     DISCONNECTED: isFa ? "قطع شده" : "Disconnected",
@@ -85,15 +108,15 @@ export function Mt5DirectConnectionPanel({
       const response = await fetch(`/api/trading-accounts/${account.id}/${action}`, {
         method: "POST",
       });
-      const result = (await response.json()) as ApiResult<unknown>;
+      const result = (await response.json()) as ApiResult<{ status: Mt5DirectConnectionDto["status"] }>;
       if (!response.ok || !result.success) {
         throw new Error(result.message || (isFa ? "عملیات انجام نشد." : "Action failed."));
       }
       setMessage(
         action === "sync"
-          ? isFa
-            ? "همگام‌سازی با موفقیت انجام شد."
-            : "Synchronization completed."
+          ? result.data?.status === "INITIAL_SYNC"
+            ? isFa ? "وارد کردن تاریخچه در حال ادامه است." : "Trade history is still importing."
+            : isFa ? "همگام‌سازی با موفقیت انجام شد." : "Synchronization completed."
           : isFa
             ? "اتصال قطع شد."
             : "Connection disconnected."
@@ -123,7 +146,7 @@ export function Mt5DirectConnectionPanel({
             <StatusIcon className={cn("h-4 w-4", connection.status === "CONNECTING" && "animate-pulse")} />
           </span>
           <div className="min-w-0">
-            <p className="text-sm font-semibold text-white">{statusLabels[connection.status]}</p>
+            <p role="status" className="text-sm font-semibold text-white">{statusLabels[connection.status]}</p>
             <p className="mt-0.5 truncate text-xs text-slate-400" dir="ltr">
               {connection.server} / {maskedLogin(connection.login)}
             </p>
@@ -159,7 +182,7 @@ export function Mt5DirectConnectionPanel({
         <div className="flex items-center gap-2 rounded-lg border border-slate-800 bg-[#111827] px-3 py-2 text-slate-300">
           <Server className="h-4 w-4 shrink-0 text-slate-500" />
           <span>{isFa ? "آخرین همگام‌سازی:" : "Last sync:"}</span>
-          <span className="ms-auto text-slate-100">{formatSyncDate(connection.lastSyncAt, language)}</span>
+          <span className="ms-auto text-slate-100">{formatSyncDate(connection.lastSyncAt, language, timeZone)}</span>
         </div>
         <div className="flex items-center gap-2 rounded-lg border border-slate-800 bg-[#111827] px-3 py-2 text-slate-300">
           <span>{isFa ? "رکوردهای بروکر" : "Broker deals"}</span>

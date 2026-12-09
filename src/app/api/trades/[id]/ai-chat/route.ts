@@ -3,6 +3,7 @@ import { z } from "zod";
 import prisma from "@/lib/prisma";
 import { authErrorResponse, requireUser } from "@/lib/server-auth";
 import { requireFeatureAccess, subscriptionAccessResponse } from "@/lib/subscription";
+import { aiQuotaResponse } from "@/server/ai/daily-quota";
 import { GeminiClientError } from "@/server/ai/gemini-client";
 import { answerTradeChat, TradeChatNotFoundError } from "@/server/ai/trade-chat-service";
 
@@ -18,15 +19,6 @@ const requestSchema = z.object({
   message: "Message required",
 });
 
-const buckets = new Map<string, number[]>();
-function rateLimited(userId: string) {
-  const now = Date.now();
-  const recent = (buckets.get(userId) ?? []).filter((time) => now - time < 600_000);
-  if (recent.length >= 20) return true;
-  buckets.set(userId, [...recent, now]);
-  return false;
-}
-
 async function loadMessages(userId: string, tradeId: string) {
   return prisma.tradeAIChatMessage.findMany({
     where: { userId, tradeId },
@@ -41,6 +33,8 @@ function activeSession<T extends { isIntro: boolean }>(messages: T[]) {
 }
 
 function errorResponse(error: unknown) {
+  const quota = aiQuotaResponse(error);
+  if (quota) return quota;
   const auth = authErrorResponse(error);
   if (auth) return auth;
   const access = subscriptionAccessResponse(error);
@@ -83,9 +77,6 @@ export async function POST(request: Request, context: RouteContext) {
       return NextResponse.json({ ok: true, messages: history });
     }
     await requireFeatureAccess(user.id, "aiAnalysis");
-    if (rateLimited(user.id)) {
-      return NextResponse.json({ ok: false, error: "Too many requests. Please try again later." }, { status: 429 });
-    }
 
     const recentConversation = history.slice(-9).map((message) => ({
       role: message.role === "assistant" ? "assistant" as const : "user" as const,

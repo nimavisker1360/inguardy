@@ -19,6 +19,7 @@ import { RiskNotificationBell } from "@/components/dashboard/RiskNotificationBel
 import { DashboardSignOutButton } from "@/components/dashboard/DashboardSignOutButton";
 import { useDashboardTheme } from "@/components/dashboard/dashboard-theme";
 import { LanguageSwitcher } from "@/components/language-switcher";
+import { InguardyBrand } from "@/components/layout/InguardyBrand";
 import type { DashboardTheme } from "@/lib/dashboard-theme";
 import { useLanguage } from "@/lib/language-context";
 import { cn } from "@/lib/utils";
@@ -150,6 +151,8 @@ export function DashboardShell({
   children,
   topContent,
   showAdmin = false,
+  showMarket = false,
+  showRadar = false,
   initialTheme = "light",
   userName = "Trader",
   userEmail,
@@ -158,6 +161,8 @@ export function DashboardShell({
   children: ReactNode;
   topContent?: ReactNode;
   showAdmin?: boolean;
+  showMarket?: boolean;
+  showRadar?: boolean;
   initialTheme?: DashboardTheme;
   userId?: string;
   userName?: string | null;
@@ -169,6 +174,7 @@ export function DashboardShell({
   const { theme, isDark, applyTheme } = useDashboardTheme(initialTheme);
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [desktopViewport, setDesktopViewport] = useState(false);
   const normalizedPathname = pathname.replace(/\/+$/, "") || "/";
   const isBacktestWorkspace = normalizedPathname === "/dashboard/backtest";
   const isPerformanceDashboard = normalizedPathname === "/dashboard";
@@ -206,6 +212,14 @@ export function DashboardShell({
     setMobileSidebarOpen(false);
   }, [pathname]);
 
+  useEffect(() => {
+    const media = window.matchMedia("(min-width: 1024px)");
+    const update = () => setDesktopViewport(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+
   function toggleSidebar() {
     if (window.matchMedia("(min-width: 1024px)").matches) {
       setDesktopSidebarOpen((value) => !value);
@@ -225,26 +239,19 @@ export function DashboardShell({
       dir="ltr"
     >
       <header className="dashboard-topbar fixed inset-x-0 top-0 z-40 h-[60px] border-b border-white/[0.06] bg-[#12151b] text-white shadow-[0_1px_0_rgba(255,255,255,0.03)]">
-        <div className="flex h-full items-center justify-between gap-4 px-4 sm:px-5">
-          <div className="flex min-w-0 items-center gap-3">
+        <div className="flex h-full items-center justify-between gap-4 px-4 max-[359px]:gap-2 max-[359px]:px-2 sm:px-5">
+          <div className="flex min-w-0 items-center gap-3 max-[359px]:gap-1">
             <button
               type="button"
               onClick={toggleSidebar}
               aria-label={language === "fa" ? "باز و بسته کردن منوی کناری" : "Toggle sidebar"}
-              aria-expanded={desktopSidebarOpen || mobileSidebarOpen}
+              aria-expanded={desktopViewport ? desktopSidebarOpen : mobileSidebarOpen}
               className="dashboard-menu-toggle dashboard-topbar-control grid h-9 w-9 shrink-0 place-items-center rounded-lg"
             >
               <Menu className="h-5 w-5" />
             </button>
-            <Link href="/dashboard/home" aria-label="Ingyardy home" className="flex min-w-0 items-center">
-              <Image
-                src="/images/logo.png"
-                alt="Ingyardy"
-                width={515}
-                height={141}
-                priority
-                className="h-7 w-auto max-w-[145px] object-contain brightness-0 invert sm:max-w-[165px]"
-              />
+            <Link href="/dashboard/home" aria-label="Inguardy home" className="flex min-w-0 items-center">
+              <InguardyBrand onDark />
             </Link>
           </div>
 
@@ -260,13 +267,13 @@ export function DashboardShell({
               )}
             >
               <Image
-                src="/images/ingyardy-ai.png"
+                src="/images/inguardy-ai.png"
                 alt=""
                 width={128}
                 height={128}
                 className="h-6 w-6 shrink-0 object-contain drop-shadow-[0_0_6px_rgba(56,189,248,0.28)]"
               />
-              <span className="hidden sm:inline">Ingyardy AI</span>
+              <span className="hidden sm:inline">Inguardy AI</span>
             </Link>
             <RiskNotificationBell />
             <UserMenu
@@ -287,7 +294,7 @@ export function DashboardShell({
             desktopSidebarOpen ? "w-[244px]" : "w-[72px]"
           )}
         >
-          <DashboardSidebarNavigation isDark showAdmin={showAdmin} collapsed={!desktopSidebarOpen} />
+          <DashboardSidebarNavigation isDark showAdmin={showAdmin} showMarket={showMarket} showRadar={showRadar} collapsed={!desktopSidebarOpen} />
         </aside>
 
         <button
@@ -301,11 +308,11 @@ export function DashboardShell({
         />
         <aside
           className={cn(
-            "dashboard-sidebar fixed bottom-0 left-0 top-[60px] z-30 w-[280px] overflow-hidden border-e border-white/[0.05] bg-[#15191f] shadow-2xl transition-transform duration-200 lg:hidden",
-            mobileSidebarOpen ? "translate-x-0" : "-translate-x-full"
+            "dashboard-sidebar fixed bottom-0 left-0 top-[60px] z-30 w-[280px] max-w-[calc(100vw-1.5rem)] overflow-hidden border-e border-white/[0.05] bg-[#15191f] shadow-2xl transition-[transform,visibility] duration-200 lg:hidden",
+            mobileSidebarOpen ? "visible translate-x-0" : "invisible -translate-x-full"
           )}
         >
-          <DashboardSidebarNavigation isDark showAdmin={showAdmin} mobileDrawer />
+          <DashboardSidebarNavigation isDark showAdmin={showAdmin} showMarket={showMarket} showRadar={showRadar} mobileDrawer />
         </aside>
 
         <div

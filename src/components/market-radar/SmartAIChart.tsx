@@ -58,6 +58,7 @@ type SmartAIChartProps = {
   candles?: SmartChartCandle[];
   zones?: SmartChartZone[];
   currentPrice?: number;
+  historical?: boolean;
   structure?: SmartChartStructure;
   invalidation?: number;
 };
@@ -142,6 +143,7 @@ export function SmartAIChart({
   candles = [],
   zones = [],
   currentPrice,
+  historical,
   structure,
   invalidation,
 }: SmartAIChartProps) {
@@ -284,7 +286,7 @@ export function SmartAIChart({
         lineWidth: 2,
         lineStyle: LineStyle.Solid,
         axisLabelVisible: true,
-        title: "Current",
+        title: historical ? "Last imported close" : "Current",
       });
     }
 
@@ -325,7 +327,7 @@ export function SmartAIChart({
       chartRef.current = null;
       seriesRef.current = null;
     };
-  }, [chartCandles, currentPrice, invalidation, isDark, syncOverlays]);
+  }, [chartCandles, currentPrice, historical, invalidation, isDark, syncOverlays]);
 
   useEffect(() => {
     syncOverlays();

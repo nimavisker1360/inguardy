@@ -1,0 +1,20 @@
+[Unit]
+Description=Inguardy Market Intelligence demo feed
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+User=tradivix
+Group=tradivix
+WorkingDirectory=/opt/tradivix/app
+Environment=NODE_ENV=production
+RuntimeDirectory=inguardy-market-intelligence
+ExecStart=/usr/bin/flock -n /run/inguardy-market-intelligence/worker.lock /usr/local/bin/node --env-file=.env --import tsx src/workers/market-intelligence-worker.ts
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

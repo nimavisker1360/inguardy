@@ -167,9 +167,10 @@ export async function projectCtraderPositions(
     );
     const moneyDigits = snapshot.positionPnlMoneyDigits;
     const floatingPnl = openPosition
-      ? money(pnlByPosition.get(externalPositionId), moneyDigits) ||
-        money(openPosition.swap, openPosition.moneyDigits ?? snapshot.trader.moneyDigits) +
-          money(openPosition.commission, openPosition.moneyDigits ?? snapshot.trader.moneyDigits)
+      ? pnlByPosition.has(externalPositionId)
+        ? money(pnlByPosition.get(externalPositionId), moneyDigits)
+        : money(openPosition.swap, openPosition.moneyDigits ?? snapshot.trader.moneyDigits) +
+            money(openPosition.commission, openPosition.moneyDigits ?? snapshot.trader.moneyDigits)
       : realizedPnl;
     const netPnl = openPosition ? realizedPnl + floatingPnl : realizedPnl;
     const lotSize = lotSizes.get(symbolId) || 10_000_000;
@@ -191,7 +192,7 @@ export async function projectCtraderPositions(
       takeProfit: takeProfit === null ? undefined : new Prisma.Decimal(takeProfit),
       currentStopLoss: stopLoss === null ? undefined : new Prisma.Decimal(stopLoss),
       currentTakeProfit: takeProfit === null ? undefined : new Prisma.Decimal(takeProfit),
-      lotSize: new Prisma.Decimal(openLots ?? entryLots ?? 0),
+      lotSize: new Prisma.Decimal(openLots ?? (entryLots || numeric(existing?.lotSize))),
       profitLoss: new Prisma.Decimal(netPnl),
       commission: new Prisma.Decimal(commission),
       swap: new Prisma.Decimal(swap),

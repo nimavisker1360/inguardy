@@ -17,7 +17,6 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   try {
     const user = await requireUser();
-
     await assertUserCanUseJournal(user.id);
 
     const body = await request.json().catch(() => null) as { platform?: unknown } | null;
@@ -34,40 +33,19 @@ export async function POST(request: Request) {
       journalSecretEncrypted: encryptJournalSecret(secret),
     };
 
-    const existingAccount = await prisma.tradingAccount.findFirst({
-      where: {
+    // Each newly generated key owns a separate account, including pending keys.
+    // Reusing a placeholder here could invalidate a key already being installed.
+    const account = await prisma.tradingAccount.create({
+      data: {
         userId: user.id,
         name: pendingAccountName,
+        broker: null,
         platform,
-        mt5AccountNumber: null,
+        currency: "USD",
+        ...secretData,
       },
-      orderBy: { createdAt: "desc" },
-      select: { id: true },
+      select: { id: true, name: true },
     });
-
-    const account = existingAccount
-      ? await prisma.tradingAccount.update({
-          where: { id: existingAccount.id },
-          data: secretData,
-          select: {
-            id: true,
-            name: true,
-          },
-        })
-      : await prisma.tradingAccount.create({
-          data: {
-            userId: user.id,
-            name: pendingAccountName,
-            broker: null,
-            platform,
-            currency: "USD",
-            ...secretData,
-          },
-          select: {
-            id: true,
-            name: true,
-          },
-        });
 
     return NextResponse.json(
       {

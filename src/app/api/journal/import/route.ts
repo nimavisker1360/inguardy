@@ -11,6 +11,7 @@ import {
 } from "@/lib/subscription";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 120;
 
 function textFromArrayBuffer(buffer: ArrayBuffer) {
   const bytes = Buffer.from(buffer);

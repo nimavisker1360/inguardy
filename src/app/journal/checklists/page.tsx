@@ -39,35 +39,6 @@ const ITEM_SECTIONS = [
   "Custom",
 ];
 
-const FA_DEFAULT_TEXT: Record<string, string> = {
-  "Pre Trade Checklist": "چک‌لیست قبل از معامله",
-  "Risk Management Checklist": "چک‌لیست مدیریت ریسک",
-  "Psychology Checklist": "چک‌لیست روانشناسی",
-  "Core checks before entering a trade.": "بررسی‌های اصلی قبل از ورود به معامله",
-  "Position sizing and account protection checks.": "بررسی حجم پوزیشن و محافظت از حساب",
-  "Mental state review before and during execution.": "بررسی وضعیت ذهنی قبل و حین اجرا",
-  "Trend direction is clear": "جهت روند مشخص است",
-  "Setup matches my strategy": "ستاپ با استراتژی من هماهنگ است",
-  "Entry level is valid": "سطح ورود معتبر است",
-  "Stop Loss is defined": "حد ضرر مشخص است",
-  "Take Profit is defined": "حد سود مشخص است",
-  "Risk/Reward is at least 1:2": "ریسک به ریوارد حداقل ۱:۲ است",
-  "Lot size is calculated correctly": "حجم معامله درست محاسبه شده است",
-  "No high-impact news nearby": "خبر مهم نزدیک معامله وجود ندارد",
-  "I am not entering because of FOMO": "به خاطر ترس از جا ماندن وارد نمی‌شوم",
-  "I accept the risk before entering": "قبل از ورود، ریسک معامله را پذیرفته‌ام",
-  "Risk per trade is within my limit": "ریسک هر معامله داخل حد مجاز من است",
-  "Daily loss limit is not reached": "حد ضرر روزانه پر نشده است",
-  "No over-leveraging": "اهرم بیش از حد استفاده نشده است",
-  "Stop Loss is placed before entry": "حد ضرر قبل از ورود ثبت شده است",
-  "Trade does not violate my plan": "معامله خلاف پلن من نیست",
-  "I feel calm": "آرام هستم",
-  "I am not revenge trading": "در حال معامله انتقامی نیستم",
-  "I am not chasing the market": "بازار را تعقیب نمی‌کنم",
-  "I can accept a loss": "می‌توانم ضرر این معامله را بپذیرم",
-  "This trade follows my plan": "این معامله مطابق پلن من است",
-};
-
 type ChecklistItem = {
   id?: string;
   title: string;
@@ -192,33 +163,6 @@ export default function ChecklistManagementPage() {
     const translated = t(`journal.checklistsPage.templateDescriptions.${key}`);
     return translated.startsWith("journal.") ? value : translated;
   };
-  const translatedDefaultText = (value: string | null | undefined) => {
-    if (!value || !isRtl) {
-      return value || "";
-    }
-
-    const directTranslation = FA_DEFAULT_TEXT[value];
-
-    if (directTranslation) {
-      return directTranslation;
-    }
-
-    const titleKey = value.replace(/\s+/g, "");
-    const titleTranslation = t(`journal.checklistsPage.templateTitles.${titleKey}`);
-
-    if (!titleTranslation.startsWith("journal.")) {
-      return titleTranslation;
-    }
-
-    const itemKey = value.replace(/[^a-zA-Z0-9]+/g, "");
-    const itemTranslation = t(`journal.checklistsPage.defaultItems.${itemKey}`);
-
-    if (!itemTranslation.startsWith("journal.")) {
-      return itemTranslation;
-    }
-
-    return templateDescription(value);
-  };
 
   const filteredChecklists = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -279,15 +223,15 @@ export default function ChecklistManagementPage() {
   function openEditForm(checklist: ChecklistTemplate) {
     setForm({
       id: checklist.id,
-      title: translatedDefaultText(checklist.title),
-      description: checklist.description ? translatedDefaultText(checklist.description) : "",
+      title: checklist.title,
+      description: checklist.description || "",
       category: checklist.category || "Custom",
       isActive: checklist.isActive,
       isDefault: checklist.isDefault,
       items: checklist.items.map((item, index) => ({
         id: item.id,
-        title: translatedDefaultText(item.title),
-        description: item.description ? translatedDefaultText(item.description) : "",
+        title: item.title,
+        description: item.description || "",
         section: item.section || "Custom",
         isRequired: item.isRequired,
         isCritical: item.isCritical,

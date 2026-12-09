@@ -9,6 +9,7 @@ User=tradivix
 Group=tradivix
 WorkingDirectory=/opt/tradivix/app
 Environment=NODE_ENV=production
+Environment=TRADELOCKER_DIRECT_SYNC_ENABLED=true
 Environment=HOME=/opt/tradivix
 ExecStart=/usr/local/bin/node /opt/tradivix/app/node_modules/tsx/dist/cli.mjs src/workers/tradelocker-sync-worker.ts
 Restart=always

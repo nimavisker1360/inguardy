@@ -206,8 +206,10 @@ export function TradeAIReviewPanel({
     setMessage("");
 
     try {
+      const query = new URLSearchParams({ language });
+      if (regenerate) query.set("regenerate", "true");
       const response = await fetch(
-        `/api/trades/${trade.id}/ai-review${regenerate ? "?regenerate=true" : ""}`,
+        `/api/trades/${trade.id}/ai-review?${query}`,
         { method: "POST" }
       );
       const data = (await response.json()) as ReviewResponse;

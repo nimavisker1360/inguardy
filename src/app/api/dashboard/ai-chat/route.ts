@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireFeatureAccess, subscriptionAccessResponse } from "@/lib/subscription";
 import { authErrorResponse, requireUser } from "@/lib/server-auth";
+import { aiQuotaResponse } from "@/server/ai/daily-quota";
 import { GeminiClientError } from "@/server/ai/gemini-client";
 import {
   answerJournalQuestion,
@@ -32,43 +33,23 @@ const requestSchema = z.object({
   }),
 });
 
-const RATE_WINDOW_MS = 10 * 60 * 1_000;
-const RATE_LIMIT = 20;
-const requestBuckets = new Map<string, number[]>();
-
-function errorText(language: "en" | "fa", key: "invalid" | "lastUser" | "rate" | "unavailable" | "failed") {
+function errorText(language: "en" | "fa", key: "invalid" | "lastUser" | "unavailable" | "failed") {
   const copy = {
     en: {
       invalid: "The message is not valid.",
       lastUser: "The last message must be from the user.",
-      rate: "Too many requests. Please try again in a few minutes.",
-      unavailable: "Ingyardy AI is temporarily unavailable. Please try again.",
-      failed: "Ingyardy AI could not answer this question.",
+      unavailable: "Inguardy AI is temporarily unavailable. Please try again.",
+      failed: "Inguardy AI could not answer this question.",
     },
     fa: {
       invalid: "پیام ارسال‌شده معتبر نیست.",
       lastUser: "آخرین پیام باید از طرف کاربر باشد.",
-      rate: "تعداد درخواست‌ها زیاد است؛ چند دقیقه دیگر دوباره تلاش کنید.",
       unavailable: "در حال حاضر پاسخ‌گویی هوش مصنوعی ممکن نیست؛ دوباره تلاش کنید.",
       failed: "پاسخ‌گویی به سؤال با خطا روبه‌رو شد.",
     },
   } as const;
 
   return copy[language][key];
-}
-
-function rateLimited(userId: string) {
-  const now = Date.now();
-  const recent = (requestBuckets.get(userId) || []).filter((time) => now - time < RATE_WINDOW_MS);
-
-  if (recent.length >= RATE_LIMIT) {
-    requestBuckets.set(userId, recent);
-    return true;
-  }
-
-  recent.push(now);
-  requestBuckets.set(userId, recent);
-  return false;
 }
 
 export async function POST(request: Request) {
@@ -94,13 +75,6 @@ export async function POST(request: Request) {
       );
     }
 
-    if (rateLimited(user.id)) {
-      return NextResponse.json(
-        { ok: false, error: errorText(responseLanguage, "rate") },
-        { status: 429 }
-      );
-    }
-
     await requireFeatureAccess(user.id, "aiAnalysis");
     const result = await answerJournalQuestion({
       userId: user.id,
@@ -111,6 +85,9 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ ok: true, ...result });
   } catch (error) {
+    const quotaResponse = aiQuotaResponse(error);
+    if (quotaResponse) return quotaResponse;
+
     const authResponse = authErrorResponse(error);
     if (authResponse) return authResponse;
 

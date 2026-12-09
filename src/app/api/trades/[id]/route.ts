@@ -1,5 +1,6 @@
-import { Prisma } from "@prisma/client";
+import { Prisma, TradeStatus } from "@prisma/client";
 import { deleteUserTrade } from "@/lib/journal/delete-trades";
+import { MANUAL_CLOSE_PNL_REQUIRED } from "@/lib/journal/prisma-trades";
 import { prisma } from "@/lib/prisma";
 import { closeTriggeredPropFirmChallenges } from "@/lib/prop-firms";
 import { getCurrentUserId, unauthorizedResponse } from "@/lib/server-auth";
@@ -192,34 +193,35 @@ export async function PATCH(request: Request, context: RouteContext) {
 
     const trade = await prisma.$transaction(async (tx) => {
       const txDb = tx as any;
-      const existing = await txDb.trade.findUnique({ where: { id } });
-
-      if (!existing || existing.userId !== userId) {
+      const [ownedTrade] = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM "Trade" WHERE id = ${id} AND "userId" = ${userId} FOR UPDATE
+      `;
+      if (!ownedTrade) {
         throw new Prisma.PrismaClientKnownRequestError("Trade not found", {
           code: "P2025",
           clientVersion: Prisma.prismaVersion.client,
         });
       }
 
+      const existing = await txDb.trade.findUniqueOrThrow({ where: { id } });
       const brokerDataLocked = isImportedTradeSource(existing.source, existing.setup);
       const updateData = brokerDataLocked ? stripBrokerDataFields(data) : data;
 
       if (!brokerDataLocked) {
         const merged = { ...existing, ...updateData };
+        const closingTrade = merged.status === TradeStatus.CLOSED && existing.status !== TradeStatus.CLOSED;
+        const clearingClosedPnl = merged.status === TradeStatus.CLOSED && updateData.profitLoss === null;
+        if ((closingTrade && updateData.profitLoss == null) || clearingClosedPnl) {
+          return { needsPnl: true as const };
+        }
         const metrics = calculateTradeMetrics({
           status: merged.status,
           direction: merged.direction,
           entryPrice: merged.entryPrice,
           exitPrice: merged.exitPrice,
           stopLoss: merged.stopLoss,
-          lotSize: merged.lotSize,
-          profitLoss: body.profitLoss,
           rr: body.rr,
         });
-
-        if (metrics.profitLoss !== undefined && body.profitLoss === undefined) {
-          updateData.profitLoss = metrics.profitLoss;
-        }
 
         if (metrics.rr !== undefined && body.rr === undefined) {
           updateData.rr = metrics.rr;
@@ -256,17 +258,21 @@ export async function PATCH(request: Request, context: RouteContext) {
         }
       }
 
-      return txDb.trade.findUnique({
+      const trade = await txDb.trade.findUnique({
         where: { id: updated.id },
         include: tradeInclude,
       });
+      return { needsPnl: false as const, trade };
     });
 
-    if (trade?.status === "CLOSED") {
-      await closeTriggeredPropFirmChallenges(userId, { accountId: trade.accountId });
+    if (trade.needsPnl) {
+      return apiResponse({ success: false, message: MANUAL_CLOSE_PNL_REQUIRED }, 400);
+    }
+    if (trade.trade?.status === "CLOSED") {
+      await closeTriggeredPropFirmChallenges(userId, { accountId: trade.trade.accountId });
     }
 
-    return apiResponse({ success: true, data: trade });
+    return apiResponse({ success: true, data: trade.trade });
   } catch (error) {
 
     if (

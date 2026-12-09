@@ -1,4 +1,4 @@
-import { Prisma } from "@prisma/client";
+import { Prisma, TradeStatus } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { deleteUserTrade } from "@/lib/journal/delete-trades";
 import { prisma } from "@/lib/prisma";
@@ -8,6 +8,7 @@ import {
   buildManualTradeUpdateData,
   journalTradeInclude,
   lockImportedBrokerUpdate,
+  MANUAL_CLOSE_PNL_REQUIRED,
   serializeJournalTrade,
 } from "@/lib/journal/prisma-trades";
 import {
@@ -129,10 +130,13 @@ export async function PATCH(request: Request, context: RouteContext) {
     }
 
     const trade = await prisma.$transaction(async (tx) => {
-      const existing = await tx.trade.findFirst({
-        where: { id, userId },
-        select: { source: true, setup: true, userId: true },
-      });
+      const [existing] = await tx.$queryRaw<
+        { source: string; setup: string | null; status: TradeStatus }[]
+      >`
+        SELECT source, setup, status FROM "Trade"
+        WHERE id = ${id} AND "userId" = ${userId}
+        FOR UPDATE
+      `;
 
       if (!existing) {
         throw new Prisma.PrismaClientKnownRequestError("Trade not found", {
@@ -141,9 +145,16 @@ export async function PATCH(request: Request, context: RouteContext) {
         });
       }
 
-      if (built.data.accountId) {
+      const data = lockImportedBrokerUpdate(existing, built.data);
+      const closingTrade = data.status === TradeStatus.CLOSED && existing.status !== TradeStatus.CLOSED;
+      const clearingClosedPnl = (data.status ?? existing.status) === TradeStatus.CLOSED && data.profitLoss === null;
+      if ((closingTrade && data.profitLoss == null) || clearingClosedPnl) {
+        return null;
+      }
+
+      if (data.accountId) {
         const account = await tx.tradingAccount.findFirst({
-          where: { id: String(built.data.accountId), userId },
+          where: { id: String(data.accountId), userId },
           select: { id: true },
         });
 
@@ -157,10 +168,14 @@ export async function PATCH(request: Request, context: RouteContext) {
 
       return tx.trade.update({
         where: { id },
-        data: lockImportedBrokerUpdate(existing, built.data),
+        data,
         include: journalTradeInclude,
       });
     });
+
+    if (!trade) {
+      return validationResponse([MANUAL_CLOSE_PNL_REQUIRED]);
+    }
 
     if (trade.status === "CLOSED") {
       await closeTriggeredPropFirmChallenges(userId, { accountId: trade.accountId });

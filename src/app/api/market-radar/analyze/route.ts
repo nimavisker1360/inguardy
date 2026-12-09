@@ -3,25 +3,30 @@ import { z } from "zod";
 import { claimMarketRadarAnalysis } from "@/lib/market-radar-access";
 import { authErrorResponse, requireUser } from "@/lib/server-auth";
 import { subscriptionAccessResponse } from "@/lib/subscription";
+import { aiQuotaResponse } from "@/server/ai/daily-quota";
 import { GeminiClientError } from "@/server/ai/gemini-client";
 import { analyzeMarketWithGemini } from "@/server/ai/market-radar-service";
 import { MarketDataProviderError } from "@/server/market/market-data-service";
+import { twelveDataLicensed } from "@/server/market/twelve-data-access";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const requestSchema = z.object({
-  symbol: z.string().trim().min(1).max(48),
+  symbol: z.string().trim().min(1).max(48).regex(/^[A-Za-z0-9:._\/!#-]+$/),
   timeframe: z.string().trim().min(1).max(12),
 });
 
 function jsonError(error: string, status: number, extra: Record<string, unknown> = {}) {
-  return NextResponse.json({ ok: false, error, ...extra }, { status });
+  return NextResponse.json({ ok: false, error, ...extra }, { status, headers: { "Cache-Control": "private, no-store" } });
 }
 
 export async function POST(request: Request) {
   try {
     const user = await requireUser();
+    if (!twelveDataLicensed("ai-market-radar")) {
+      return jsonError("Provider analysis is unavailable. Use an authorized historical CSV in AI Market Radar.", 403);
+    }
 
     const body = requestSchema.safeParse(await request.json().catch(() => null));
 
@@ -30,7 +35,7 @@ export async function POST(request: Request) {
     }
 
     const analysisAccess = await claimMarketRadarAnalysis(user.id);
-    const result = await analyzeMarketWithGemini(body.data);
+    const result = await analyzeMarketWithGemini({ userId: user.id, ...body.data });
 
     return NextResponse.json({
       ok: true,
@@ -39,8 +44,11 @@ export async function POST(request: Request) {
       indicators: result.indicators,
       analysis: result.analysis,
       analysisAccess,
-    });
+    }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
+    const quotaResponse = aiQuotaResponse(error);
+    if (quotaResponse) return quotaResponse;
+
     const authResponse = authErrorResponse(error);
 
     if (authResponse) {

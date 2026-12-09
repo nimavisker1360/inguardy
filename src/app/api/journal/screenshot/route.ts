@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { resolveJournalUploadConnection } from "@/lib/journal/connections";
 import { journalScreenshotRequestSchema } from "@/lib/journal/validators";
+import { assertUserCanUseJournal, JournalSubscriptionError } from "@/server/mt5/subscription-service";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -50,6 +51,8 @@ export async function POST(request: Request) {
       return jsonError("Unauthorized", 401);
     }
 
+    await assertUserCanUseJournal(connection.userId);
+
     if (screenshotBeforeConnection(parsed.data.capturedAt, connection.connectedAt)) {
       return NextResponse.json({
         success: true,
@@ -83,6 +86,10 @@ export async function POST(request: Request) {
       legacyConnection: connection.legacy,
     });
   } catch (error) {
+    if (error instanceof JournalSubscriptionError) {
+      return jsonError(error.message, error.status);
+    }
+
     const message =
       error instanceof Error ? error.message : "Failed to upload screenshot";
     const isValidationError =

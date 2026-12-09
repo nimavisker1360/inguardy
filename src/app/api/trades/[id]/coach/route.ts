@@ -5,6 +5,7 @@ import prisma from "@/lib/prisma";
 import { evaluateCoachAction } from "@/lib/journal/trade-coach-comparison";
 import { authErrorResponse, requireUser } from "@/lib/server-auth";
 import { requireFeatureAccess, subscriptionAccessResponse } from "@/lib/subscription";
+import { aiQuotaResponse } from "@/server/ai/daily-quota";
 import { GeminiClientError } from "@/server/ai/gemini-client";
 import {
   CoachTradeNotFoundError,
@@ -34,6 +35,8 @@ function payload(context: Awaited<ReturnType<typeof loadTradeCoachContext>>) {
 }
 
 function errorResponse(error: unknown) {
+  const quota = aiQuotaResponse(error);
+  if (quota) return quota;
   const auth = authErrorResponse(error);
   if (auth) return auth;
   const access = subscriptionAccessResponse(error);
@@ -74,7 +77,7 @@ export async function POST(request: Request, context: RouteContext) {
     if (action === "suggest") {
       if (!view.own) {
         await requireFeatureAccess(user.id, "aiAnalysis");
-        const suggestion = await suggestCoachAction(view.rows, language);
+        const suggestion = await suggestCoachAction(user.id, view.rows, language);
         try {
           await prisma.tradeCoachCommitment.create({ data: {
             userId: user.id,

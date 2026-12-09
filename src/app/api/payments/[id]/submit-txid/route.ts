@@ -31,13 +31,14 @@ export async function POST(request: Request, context: RouteContext) {
       return apiError("txid must be at least 20 characters", 400);
     }
 
-    const db = prisma as any;
+    const db = prisma;
     const payment = await db.payment.findUnique({
       where: { id },
       select: {
         id: true,
         userId: true,
         status: true,
+        tronAddressIndex: true,
       },
     });
 
@@ -49,13 +50,17 @@ export async function POST(request: Request, context: RouteContext) {
       return apiError("Forbidden", 403);
     }
 
+    if (payment.tronAddressIndex !== null) {
+      return apiError("This payment is verified automatically", 409);
+    }
+
     if (!SUBMITTABLE_STATUSES.includes(payment.status)) {
       return apiError("TXID cannot be submitted for this payment status", 400);
     }
 
     const duplicate = await db.payment.findFirst({
       where: {
-        txid,
+        OR: [{ txid }, { tronVerifiedTxid: txid.toLowerCase() }],
         id: { not: payment.id },
       },
       select: { id: true },
@@ -65,8 +70,8 @@ export async function POST(request: Request, context: RouteContext) {
       return apiError("This TXID has already been submitted", 409);
     }
 
-    const updatedPayment = await db.payment.update({
-      where: { id: payment.id },
+    const changed = await db.payment.updateMany({
+      where: { id: payment.id, status: payment.status },
       data: {
         txid,
         status: "UNDER_REVIEW",
@@ -74,6 +79,11 @@ export async function POST(request: Request, context: RouteContext) {
         rejectionReason: null,
         rejectedAt: null,
       },
+    });
+    if (!changed.count) return apiError("Payment status has changed", 409);
+
+    const updatedPayment = await db.payment.findUniqueOrThrow({
+      where: { id: payment.id },
       include: {
         plan: true,
         subscription: {

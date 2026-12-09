@@ -25,7 +25,6 @@ export async function GET(request: Request) {
     authorizeUrl.searchParams.set("client_id", clientId);
     authorizeUrl.searchParams.set("redirect_uri", redirectUri);
     authorizeUrl.searchParams.set("scope", "accounts");
-    authorizeUrl.searchParams.set("product", "web");
     authorizeUrl.searchParams.set("state", state);
 
     const response = NextResponse.redirect(authorizeUrl);

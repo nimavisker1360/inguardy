@@ -9,9 +9,11 @@ import { useLanguage } from "@/lib/language-context";
 export function NewTradingAccountPage({
   canUseAutoSync,
   initialPlatformId,
+  returnTo,
 }: {
   canUseAutoSync: boolean;
   initialPlatformId?: string;
+  returnTo?: "/dashboard" | "/dashboard/home";
 }) {
   const router = useRouter();
   const { t } = useLanguage();
@@ -30,7 +32,11 @@ export function NewTradingAccountPage({
         setErrorMessage(result.message || t("dashboard.accounts.saveFailed"));
         return;
       }
-      router.push("/dashboard/accounts");
+      if (returnTo && result.data) {
+        router.replace(`${returnTo}?accountId=${encodeURIComponent(result.data.id)}`);
+      } else {
+        router.push("/dashboard/accounts");
+      }
       router.refresh();
     } catch {
       setErrorMessage(t("dashboard.accounts.saveFailed"));
@@ -44,7 +50,10 @@ export function NewTradingAccountPage({
       initialPlatformId={initialPlatformId}
       canUseAutoSync={canUseAutoSync}
       errorMessage={errorMessage}
-      onClose={() => router.push("/dashboard/accounts")}
+      onClose={() => {
+        if (returnTo) router.replace(returnTo);
+        else router.push("/dashboard/accounts");
+      }}
       onSaveManual={saveManualAccount}
       onAccountsChanged={async () => { router.refresh(); }}
     />

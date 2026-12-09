@@ -522,6 +522,9 @@ function inferDirectionFromPrices(input: {
   exitPrice?: string | null;
   profitLoss?: string | null;
 }) {
+  // Fees can turn a favorable price move into a net loss. The broker's
+  // explicit side is authoritative when present.
+  if (input.direction) return input.direction;
   const entry = numericValue(input.entryPrice);
   const exit = numericValue(input.exitPrice);
   const profit = numericValue(input.profitLoss);
@@ -539,9 +542,10 @@ function inferDirectionFromPrices(input: {
 
 function mergeKey(row: ImportedTradeRow) {
   const ticket = optionalString(row.ticket);
+  const accountScope = JSON.stringify([row.accountName ?? "", row.broker ?? "", row.platform ?? ""]);
 
   if (ticket) {
-    return `ticket:${ticket}`;
+    return `${accountScope}:ticket:${ticket}`;
   }
 
   const symbol = optionalString(row.symbol)?.toUpperCase();
@@ -550,7 +554,7 @@ function mergeKey(row: ImportedTradeRow) {
   const entryPrice = parseNumberString(row.entryPrice);
 
   if (symbol && direction && entryTime && entryPrice) {
-    return `fallback:${symbol}:${direction}:${entryTime}:${entryPrice}`;
+    return `${accountScope}:fallback:${symbol}:${direction}:${entryTime}:${entryPrice}`;
   }
 
   return null;
@@ -574,7 +578,7 @@ function numericValue(value: unknown) {
 function isMt5DetailOnlyRow(row: ImportedTradeRow) {
   const profit = numericValue(row.profitLoss);
 
-  return hasStopOrTarget(row) && (profit === null || profit === 0);
+  return hasStopOrTarget(row) && !row.exitPrice && !row.exitTime && (profit === null || profit === 0);
 }
 
 function sameSymbol(left: ImportedTradeRow, right: ImportedTradeRow) {
@@ -949,157 +953,108 @@ export async function importTradesForUser(input: {
   };
   const source =
     input.kind === "mt5-html" ? MT5_HTML_IMPORT_SOURCE : EXCEL_JOURNAL_IMPORT_SOURCE;
-  const limitedRows = input.rows.slice(0, 500);
+  // Commit bounded batches; a retry safely updates already committed tickets.
+  // A partial report is never evidence that existing trades should be deleted.
+  for (let offset = 0; offset < input.rows.length; offset += 100) {
+    await prisma.$transaction(async (tx) => {
+      // Concurrent uploads must not create duplicate account cards or trades.
+      await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${input.userId} FOR UPDATE`;
+      for (const [zeroIndex, row] of input.rows.slice(offset, offset + 100).entries()) {
+        const index = offset + zeroIndex + 2;
+        const validated = validateRow(row, index, input.kind);
 
-  if (input.rows.length > limitedRows.length) {
-    result.warnings.push("Only the first 500 rows were imported.");
-  }
-
-  const mt5Tickets =
-    input.kind === "mt5-html"
-      ? Array.from(
-          new Set(
-            limitedRows
-              .map(
-                (row) =>
-                  optionalString(row.ticket) ||
-                  optionalString(row.orderTicket) ||
-                  optionalString(row.dealTicket)
-              )
-              .filter((ticket): ticket is string => Boolean(ticket))
-          )
-        )
-      : [];
-  const mt5Dates =
-    input.kind === "mt5-html"
-      ? limitedRows
-          .flatMap((row) => [parseDateValue(row.entryTime), parseDateValue(row.exitTime)])
-          .filter((date): date is Date => date instanceof Date)
-      : [];
-  const mt5DateRange =
-    mt5Dates.length > 0
-      ? {
-          gte: new Date(Math.min(...mt5Dates.map((date) => date.getTime()))),
-          lte: new Date(Math.max(...mt5Dates.map((date) => date.getTime()))),
-        }
-      : null;
-
-  await prisma.$transaction(async (tx) => {
-    const cleanedAccountIds = new Set<string>();
-
-    for (const [zeroIndex, row] of limitedRows.entries()) {
-      const index = zeroIndex + 2;
-      const validated = validateRow(row, index, input.kind);
-
-      if (validated.skipped) {
-        result.skipped += 1;
-        continue;
-      }
-
-      if (validated.errors.length > 0 || !validated.data) {
-        result.skipped += 1;
-        result.errors.push(...validated.errors);
-        continue;
-      }
-
-      const accountId = await ensureImportAccount(
-        tx,
-        input.userId,
-        row,
-        input.fallbackAccountName,
-        input.kind
-      );
-
-      if (input.kind === "mt5-html" && !cleanedAccountIds.has(accountId)) {
-        const cleanupConditions: Prisma.TradeWhereInput[] = [
-          {
-            profitLoss: "0",
-            exitPrice: null,
-          },
-        ];
-
-        if (mt5Tickets.length > 0 && mt5DateRange) {
-          cleanupConditions.push({
-            mt5Ticket: { notIn: mt5Tickets },
-            openedAt: mt5DateRange,
-          });
+        if (validated.skipped) {
+          result.skipped += 1;
+          continue;
         }
 
-        await tx.trade.deleteMany({
+        if (validated.errors.length > 0 || !validated.data) {
+          result.skipped += 1;
+          result.errors.push(...validated.errors);
+          continue;
+        }
+
+        const accountId = await ensureImportAccount(
+          tx,
+          input.userId,
+          row,
+          input.fallbackAccountName,
+          input.kind
+        );
+
+        const metrics = calculateTradeMetrics(validated.data);
+        const data = {
+          userId: input.userId,
+          accountId,
+          source,
+          symbol: validated.data.symbol,
+          direction: validated.data.direction,
+          status: validated.data.status,
+          entryPrice: validated.data.entryPrice,
+          exitPrice: validated.data.exitPrice,
+          stopLoss: validated.data.stopLoss,
+          takeProfit: validated.data.takeProfit,
+          initialStopLoss: validated.data.stopLoss,
+          initialTakeProfit: validated.data.takeProfit,
+          currentStopLoss: validated.data.stopLoss,
+          currentTakeProfit: validated.data.takeProfit,
+          lotSize: validated.data.lotSize,
+          riskAmount: validated.data.riskAmount,
+          profitLoss: validated.data.profitLoss ?? metrics.profitLoss ?? null,
+          commission: validated.data.commission,
+          swap: validated.data.swap,
+          rr: validated.data.rr ?? metrics.rr ?? null,
+          mt5Ticket: validated.data.mt5Ticket,
+          setup: validated.data.setup,
+          session: validated.data.session,
+          emotion: validated.data.emotion,
+          mistake: validated.data.mistake,
+          notes: validated.data.notes,
+          openedAt: validated.data.openedAt,
+          closedAt: validated.data.closedAt,
+        };
+        const existing = await tx.trade.findFirst({
           where: {
             userId: input.userId,
             accountId,
-            source: MT5_HTML_IMPORT_SOURCE,
-            OR: cleanupConditions,
+            ...(data.mt5Ticket
+              ? { mt5Ticket: data.mt5Ticket }
+              : {
+                mt5Ticket: null,
+                source,
+                symbol: data.symbol,
+                direction: data.direction,
+                openedAt: data.openedAt,
+                entryPrice: data.entryPrice,
+              }),
           },
+          select: { id: true },
         });
-        cleanedAccountIds.add(accountId);
-      }
 
-      const metrics = calculateTradeMetrics(validated.data);
-      const data = {
-        userId: input.userId,
-        accountId,
-        source,
-        symbol: validated.data.symbol,
-        direction: validated.data.direction,
-        status: validated.data.status,
-        entryPrice: validated.data.entryPrice,
-        exitPrice: validated.data.exitPrice,
-        stopLoss: validated.data.stopLoss,
-        takeProfit: validated.data.takeProfit,
-        initialStopLoss: validated.data.stopLoss,
-        initialTakeProfit: validated.data.takeProfit,
-        currentStopLoss: validated.data.stopLoss,
-        currentTakeProfit: validated.data.takeProfit,
-        lotSize: validated.data.lotSize,
-        riskAmount: validated.data.riskAmount,
-        profitLoss: validated.data.profitLoss ?? metrics.profitLoss ?? null,
-        commission: validated.data.commission,
-        swap: validated.data.swap,
-        rr: validated.data.rr ?? metrics.rr ?? null,
-        mt5Ticket: validated.data.mt5Ticket,
-        setup: validated.data.setup,
-        session: validated.data.session,
-        emotion: validated.data.emotion,
-        mistake: validated.data.mistake,
-        notes: validated.data.notes,
-        openedAt: validated.data.openedAt,
-        closedAt: validated.data.closedAt,
-      };
-      const existing = await tx.trade.findFirst({
-        where: {
-          userId: input.userId,
-          accountId,
-          OR: [
-            ...(data.mt5Ticket ? [{ mt5Ticket: data.mt5Ticket }] : []),
-            {
-              source,
-              symbol: data.symbol,
-              direction: data.direction,
-              openedAt: data.openedAt,
-              entryPrice: data.entryPrice,
+        if (existing) {
+          await tx.trade.update({
+            where: { id: existing.id },
+            data: {
+              ...data,
+              // Replay updates provider facts without replacing journal edits.
+              notes: undefined,
+              setup: undefined,
+              session: undefined,
+              emotion: undefined,
+              mistake: undefined,
             },
-          ],
-        },
-        select: { id: true },
-      });
+          });
+          result.updated += 1;
+        } else {
+          const trade = await tx.trade.create({ data });
+          await attachDefaultChecklistsToTrade(tx, trade.id);
+          result.created += 1;
+        }
 
-      if (existing) {
-        await tx.trade.update({
-          where: { id: existing.id },
-          data,
-        });
-        result.updated += 1;
-      } else {
-        const trade = await tx.trade.create({ data });
-        await attachDefaultChecklistsToTrade(tx, trade.id);
-        result.created += 1;
+        result.imported += 1;
       }
-
-      result.imported += 1;
-    }
-  });
+    }, { timeout: 60_000 });
+  }
 
   return result;
 }

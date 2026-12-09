@@ -1,6 +1,7 @@
 import { loadEnvConfig } from "@next/env";
 import { Mt5DirectConnectionStatus } from "@prisma/client";
 import { prisma } from "../lib/prisma";
+import { subscribedUserWhere } from "../lib/subscription-policy";
 import {
   acquireMt5ConnectionLease,
   MT5_SYNC_WORKER_ID,
@@ -13,6 +14,9 @@ loadEnvConfig(process.cwd());
 const POLL_INTERVAL_MS = Number(process.env.MT5_SYNC_POLL_INTERVAL_MS || 2_000);
 const MAX_CONNECTIONS_PER_POLL = Number(process.env.MT5_SYNC_CONNECTION_LIMIT || 10);
 const CATCHUP_BATCHES = Number(process.env.MT5_SYNC_CATCHUP_BATCHES || 4);
+const MULTI_ACCOUNT_SYNC_INTERVAL_MS = 30_000;
+const FAILED_ACCOUNT_RETRY_INTERVAL_MS = 60_000;
+const MT4_SYNC_INTERVAL_MS = 120_000;
 
 let stopping = false;
 
@@ -49,25 +53,54 @@ async function syncConnection(connectionId: string) {
   }
 }
 
-async function poll() {
+async function poll(platform: "MT4" | "MT5") {
   if (process.env.MT5_DIRECT_SYNC_ENABLED !== "true") {
     return;
   }
 
   const connections = await prisma.mt5DirectConnection.findMany({
     where: {
+      platform,
       enabled: true,
+      user: subscribedUserWhere(),
       credentialEncrypted: { not: null },
       status: { not: Mt5DirectConnectionStatus.DISCONNECTED },
     },
     orderBy: [{ lastAttemptAt: "asc" }, { createdAt: "asc" }],
     take: MAX_CONNECTIONS_PER_POLL,
-    select: { id: true },
+    select: { id: true, lastAttemptAt: true, status: true },
   });
 
+  const now = Date.now();
   for (const connection of connections) {
     if (stopping) break;
+    const age = connection.lastAttemptAt ? now - connection.lastAttemptAt.getTime() : Infinity;
+    if (
+      (platform === "MT4" && connection.status === Mt5DirectConnectionStatus.ACTIVE && age < MT4_SYNC_INTERVAL_MS) ||
+      (connection.status === Mt5DirectConnectionStatus.ERROR && age < FAILED_ACCOUNT_RETRY_INTERVAL_MS) ||
+      (connections.length > 1 &&
+        connection.status === Mt5DirectConnectionStatus.ACTIVE &&
+        age < MULTI_ACCOUNT_SYNC_INTERVAL_MS)
+    ) {
+      continue;
+    }
     await syncConnection(connection.id);
+  }
+}
+
+async function pollContinuously(platform: "MT4" | "MT5") {
+  while (!stopping) {
+    try {
+      await poll(platform);
+    } catch (error) {
+      log("mt5_worker_poll_failed", {
+        platform,
+        error: error instanceof Error ? error.message.slice(0, 500) : "Unknown error",
+      });
+    }
+    if (!stopping) {
+      await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+    }
   }
 }
 
@@ -79,18 +112,7 @@ async function main() {
     ),
     pythonConfigured: Boolean(process.env.MT5_PYTHON_PATH),
   });
-  while (!stopping) {
-    try {
-      await poll();
-    } catch (error) {
-      log("mt5_worker_poll_failed", {
-        error: error instanceof Error ? error.message.slice(0, 500) : "Unknown error",
-      });
-    }
-    if (!stopping) {
-      await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
-    }
-  }
+  await Promise.all([pollContinuously("MT5"), pollContinuously("MT4")]);
   await prisma.$disconnect();
   log("mt5_worker_stopped");
 }

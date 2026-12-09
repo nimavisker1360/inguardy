@@ -2,6 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   Activity,
   ArrowLeft,
@@ -241,9 +242,16 @@ function signed(value: number, digits = 2) {
   return `${value > 0 ? "+" : ""}${value.toFixed(digits)}`;
 }
 
+function replayHref(accountId: string | null, sessionId: string | null) {
+  return accountId && sessionId
+    ? `/dashboard/backtest?${new URLSearchParams({ replay: sessionId, account: accountId })}`
+    : "/dashboard/backtest";
+}
+
 export function BacktestReportsWorkspace() {
   const { language } = useLanguage();
   const t = copy[language];
+  const searchParams = useSearchParams();
   const [filters, setFilters] = useState(emptyFilters);
   const [history, setHistory] = useState<NonNullable<HistoryResponse["history"]> | null>(null);
   const [loading, setLoading] = useState(true);
@@ -343,7 +351,7 @@ export function BacktestReportsWorkspace() {
             <h1 className="mt-1 text-2xl font-black tracking-tight text-slate-950 dark:text-white">{t.title}</h1>
             <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{t.description}</p>
           </div>
-          <Link href="/dashboard/backtest" className="inline-flex h-10 items-center gap-2 rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white transition hover:bg-blue-500">
+          <Link href={replayHref(searchParams.get("account"), searchParams.get("replay"))} className="inline-flex h-10 items-center gap-2 rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white transition hover:bg-blue-500">
             <ArrowLeft className="h-4 w-4" />
             {t.openReplay}
           </Link>
@@ -467,6 +475,11 @@ export function BacktestReportsWorkspace() {
           <div className="max-h-[90vh] w-full max-w-6xl overflow-hidden rounded-3xl bg-white shadow-2xl dark:bg-slate-950">
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4 dark:border-slate-800"><div><h2 className="text-lg font-black text-slate-900 dark:text-white">{t.details}: <span dir="ltr">{selected.symbol} · {selected.timeframe}</span></h2><p className="mt-1 text-xs text-slate-500">{selected.account?.name || "—"} · {selected.playbook?.name || t.allPlaybooks}</p></div><button type="button" onClick={() => setSelected(null)} aria-label={t.close} className="rounded-xl border border-slate-200 p-2 text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-900"><X className="h-5 w-5" /></button></div>
             <div className="max-h-[calc(90vh-76px)] overflow-auto p-5">
+              {selected.accountId && selected.currentCandleTime && (
+                <Link href={replayHref(selected.accountId, selected.id)} className="mb-4 inline-flex rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50 dark:border-slate-700 dark:text-blue-300 dark:hover:bg-slate-800">
+                  {language === "fa" ? "ادامه از آخرین کندل این بک‌تست" : "Resume from this replay’s last candle"}
+                </Link>
+              )}
               <div className="mb-4 grid gap-3 sm:grid-cols-4">{[[t.trades, selected.summary.totalTrades], [t.winRate, `${selected.summary.winRate.toFixed(0)}%`], [t.netPnl, `${signed(selected.summary.netProfitLoss)} USD`], [t.totalR, `${signed(selected.summary.netR)}R`]].map(([label, value]) => <div key={String(label)} className="rounded-xl bg-slate-50 p-3 dark:bg-slate-900"><div className="text-xs text-slate-500">{label}</div><div className="mt-1 text-lg font-black tabular-nums text-slate-900 dark:text-white" dir="ltr">{value}</div></div>)}</div>
               <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800"><table className="w-full min-w-[1000px] text-sm"><thead className="bg-slate-50 text-xs text-slate-500 dark:bg-slate-900"><tr><th className="px-3 py-2 text-start">{t.direction}</th><th className="px-3 py-2">{t.entry}</th><th className="px-3 py-2">{t.stopLoss}</th><th className="px-3 py-2">{t.takeProfit}</th><th className="px-3 py-2">{t.exit}</th><th className="px-3 py-2">{t.risk}</th><th className="px-3 py-2">{t.volume}</th><th className="px-3 py-2">R</th><th className="px-3 py-2">P/L</th><th className="px-3 py-2">{t.reason}</th><th className="px-3 py-2">{t.time}</th></tr></thead><tbody className="divide-y divide-slate-100 dark:divide-slate-800">{selected.trades.filter((trade) => trade.status === "WON" || trade.status === "LOST").map((trade) => <tr key={trade.id}><td className={cn("px-3 py-2.5 font-bold", trade.direction === "LONG" ? "text-emerald-600" : "text-rose-600")}>{trade.direction}</td>{[trade.entry, trade.stopLoss, trade.takeProfit, trade.exitPrice].map((value, index) => <td key={index} className="px-3 py-2.5 text-center tabular-nums" dir="ltr">{value == null ? "—" : value}</td>)}<td className="px-3 py-2.5 text-center tabular-nums">{trade.riskAmount.toFixed(2)}</td><td className="px-3 py-2.5 text-center tabular-nums">{trade.volume ?? "—"}</td><td className={cn("px-3 py-2.5 text-center font-bold tabular-nums", (trade.resultR ?? 0) > 0 ? "text-emerald-600" : "text-rose-600")}>{trade.resultR == null ? "—" : `${signed(trade.resultR)}R`}</td><td className={cn("px-3 py-2.5 text-center font-bold tabular-nums", (trade.profitLoss ?? 0) > 0 ? "text-emerald-600" : "text-rose-600")}>{trade.profitLoss == null ? "—" : `${signed(trade.profitLoss)} USD`}</td><td className="px-3 py-2.5 text-center text-xs">{trade.closeReason || "—"}</td><td className="px-3 py-2.5 text-center text-xs text-slate-500">{formatDate(trade.closedAt)}</td></tr>)}{!selected.trades.some((trade) => trade.status === "WON" || trade.status === "LOST") ? <tr><td colSpan={11} className="px-4 py-10 text-center text-slate-400">{t.noTrades}</td></tr> : null}</tbody></table></div>
             </div>

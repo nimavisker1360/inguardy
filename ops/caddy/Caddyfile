@@ -4,11 +4,6 @@
 }
 
 inguardy.com {
-	handle /journal_screenshots/* {
-		root * /opt/tradivix/app/public
-		file_server
-	}
-
 	handle {
 		reverse_proxy 127.0.0.1:3002
 	}

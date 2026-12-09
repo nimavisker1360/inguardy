@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { useLanguage } from "@/lib/language-context";
 import {
   AdminCard,
   EmptyState,
@@ -20,7 +21,36 @@ import {
   thClass,
 } from "@/components/admin/AdminUI";
 
+const nileReport = {
+  en: {
+    title: "Nile test result",
+    context: "November 28, 2026 · Isolated TRON testnet",
+    payment: "Payment",
+    paymentResult: "1 test USDT confirmed",
+    subscription: "Subscription",
+    subscriptionResult: "30 days activated automatically",
+    sweep: "Sweep",
+    sweepResult: "1 test USDT returned to the test wallet",
+    depositReceipt: "View deposit receipt",
+    sweepReceipt: "View Sweep receipt",
+  },
+  fa: {
+    title: "نتیجهٔ آزمون Nile",
+    context: "۲۸ نوامبر ۲۰۲۶ · محیط آزمایشی ایزولهٔ ترون",
+    payment: "پرداخت",
+    paymentResult: "۱ USDT آزمایشی تأیید شد",
+    subscription: "اشتراک",
+    subscriptionResult: "اشتراک ۳۰روزه خودکار فعال شد",
+    sweep: "تجمیع وجه",
+    sweepResult: "۱ USDT آزمایشی به کیف پول آزمایشی برگشت",
+    depositReceipt: "مشاهدهٔ رسید واریز",
+    sweepReceipt: "مشاهدهٔ رسید تجمیع",
+  },
+};
+
 export default function AdminPaymentsPage() {
+  const { language } = useLanguage();
+  const report = nileReport[language];
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -80,6 +110,28 @@ export default function AdminPaymentsPage() {
 
   return (
     <div className="space-y-4">
+      <div className="flex justify-end">
+        <Button asChild variant="outline"><Link href="/admin/payments/treasury">TRON treasury</Link></Button>
+      </div>
+      <section id="nile-test-result" aria-labelledby="nile-test-heading" className="scroll-mt-20">
+        <AdminCard>
+          <h2 id="nile-test-heading" className="font-semibold">{report.title}</h2>
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">{report.context}</p>
+          <dl className="mt-4 grid gap-3 sm:grid-cols-3">
+            <div><dt className="text-sm text-slate-600 dark:text-slate-400">{report.payment}</dt><dd className="font-medium">{report.paymentResult}</dd></div>
+            <div><dt className="text-sm text-slate-600 dark:text-slate-400">{report.subscription}</dt><dd className="font-medium">{report.subscriptionResult}</dd></div>
+            <div><dt className="text-sm text-slate-600 dark:text-slate-400">{report.sweep}</dt><dd className="font-medium">{report.sweepResult}</dd></div>
+          </dl>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button asChild size="sm" variant="outline">
+              <a href="https://nile.tronscan.org/#/transaction/975b8995590b4fd1068455c127c8a7293be0a75b115fcb10df4bd297e344b7c3" target="_blank" rel="noreferrer">{report.depositReceipt}</a>
+            </Button>
+            <Button asChild size="sm" variant="outline">
+              <a href="https://nile.tronscan.org/#/transaction/a5b77132cdf0a1dcc196d23cd67817a182664f623cc0cc2c1882e08ddc814ed3" target="_blank" rel="noreferrer">{report.sweepReceipt}</a>
+            </Button>
+          </div>
+        </AdminCard>
+      </section>
       <AdminCard>
         <div className="grid gap-3 md:grid-cols-[1fr_180px_160px_auto]">
           <input className={inputClass} placeholder="Search by email or TXID" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
@@ -126,8 +178,10 @@ export default function AdminPaymentsPage() {
                       <td className={tdClass}>
                         <div className="flex gap-2">
                           <Button asChild size="sm"><Link href={`/admin/payments/${payment.id}`}>View</Link></Button>
-                          <Button type="button" size="sm" disabled={!["UNDER_REVIEW", "WAITING_TXID"].includes(payment.status)} onClick={() => mutate(payment.id, "confirm")}>Confirm</Button>
-                          <Button type="button" size="sm" variant="destructive" disabled={payment.status === "REJECTED"} onClick={() => mutate(payment.id, "reject")}>Reject</Button>
+                          {!payment.automaticVerification && <>
+                            <Button type="button" size="sm" disabled={!["UNDER_REVIEW", "WAITING_TXID"].includes(payment.status)} onClick={() => mutate(payment.id, "confirm")}>Confirm</Button>
+                            <Button type="button" size="sm" variant="destructive" disabled={["REJECTED", "CONFIRMED"].includes(payment.status)} onClick={() => mutate(payment.id, "reject")}>Reject</Button>
+                          </>}
                           <Button type="button" size="sm" variant="ghost" disabled={!payment.txid} onClick={() => navigator.clipboard.writeText(payment.txid).then(() => toast.success("TXID copied"))}>Copy</Button>
                           {explorer && <Button asChild size="sm" variant="outline" className="border-slate-700 text-slate-100 hover:bg-slate-800"><a href={explorer} target="_blank" rel="noreferrer">Explorer</a></Button>}
                         </div>

@@ -1,0 +1,81 @@
+.market-workspace {
+  --mi-bg: #f0f5fa;
+  --mi-card: #fff;
+  --mi-soft: #f6f9fc;
+  --mi-chart: #f9fbfd;
+  --mi-border: #dce5ef;
+  --mi-text: #13243b;
+  --mi-muted: #556980;
+  --mi-accent: #075ea4;
+  --mi-cyan: #e0f0fc;
+  --mi-positive: #08775c;
+  --mi-negative: #b92e50;
+  --mi-warning: #815509;
+  color: var(--mi-text);
+  min-width: 0;
+}
+
+.market-radar-summary {
+  border-inline-start: 3px solid var(--mi-accent);
+}
+html[data-dashboard-theme="dark"] .market-workspace {
+  --mi-bg: #0a111e;
+  --mi-card: #101b2b;
+  --mi-soft: #142237;
+  --mi-chart: #0c1522;
+  --mi-border: #26374b;
+  --mi-text: #e7eef8;
+  --mi-muted: #a1b2c9;
+  --mi-accent: #70c8ff;
+  --mi-cyan: #122d46;
+  --mi-positive: #5ee4bc;
+  --mi-negative: #ff90a0;
+  --mi-warning: #f5c675;
+}
+.market-workspace:fullscreen { background: var(--mi-bg); overflow: auto; padding: 16px; }
+.market-workspace:fullscreen .market-replay-controls,
+.market-workspace.fixed .market-replay-controls { top: 0; }
+.market-workspace a:focus-visible, .market-workspace button:focus-visible,
+.market-workspace select:focus-visible, .market-workspace input:focus-visible {
+  outline: 2px solid var(--mi-accent);
+  outline-offset: 2px;
+}
+.market-workspace select, .market-workspace input { color-scheme: light; }
+html[data-dashboard-theme="dark"] .market-workspace select, html[data-dashboard-theme="dark"] .market-workspace input { color-scheme: dark; }
+.market-grid { background-image: linear-gradient(var(--mi-border) 1px, transparent 1px), linear-gradient(90deg, var(--mi-border) 1px, transparent 1px); background-size: 60px 44px; }
+
+.market-tradingview-panel {
+  display: flex;
+  flex-direction: column;
+  height: clamp(29rem, 72dvh, 52rem);
+}
+.market-tradingview:fullscreen { background: var(--mi-bg); padding: 1rem; }
+.market-tradingview:fullscreen .market-tradingview-panel,
+.market-tradingview.fixed .market-tradingview-panel { height: 100%; }
+.market-tradingview-embed {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+.market-tradingview-frame,
+.market-tradingview-frame .tradingview-widget-container { width: 100%; height: 100%; }
+.market-tradingview-embed .tradingview-widget-copyright {
+  padding: 0 0.5rem;
+  text-align: center;
+  font-size: 13px;
+  line-height: 32px;
+  color: var(--mi-muted);
+}
+.market-tradingview-embed .blue-text { color: var(--mi-accent); }
+.market-tradingview-status {
+  position: absolute;
+  inset: 0 0 32px;
+  display: grid;
+  place-items: center;
+  background: var(--mi-chart);
+}
+
+@media (max-width: 479px) {
+  .market-order-book td, .market-order-book th { padding-inline: 0.5rem; }
+  .market-order-book td { font-variant-numeric: tabular-nums; }
+}

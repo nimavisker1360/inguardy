@@ -1,6 +1,7 @@
 import { Prisma, TradeStatus } from "@prisma/client";
 import { serializeTrade, tradeListInclude } from "@/lib/dashboard-data";
 import { deleteAllUserTrades } from "@/lib/journal/delete-trades";
+import { MANUAL_CLOSE_PNL_REQUIRED } from "@/lib/journal/prisma-trades";
 import { prisma } from "@/lib/prisma";
 import { closeTriggeredPropFirmChallenges } from "@/lib/prop-firms";
 import { getCurrentUserId, unauthorizedResponse } from "@/lib/server-auth";
@@ -48,6 +49,11 @@ function buildTradeCreateData(body: Record<string, unknown>) {
     return { error: "Invalid trade date" };
   }
 
+  const profitLoss = decimalValue(body.profitLoss);
+  if (status === TradeStatus.CLOSED && profitLoss === undefined) {
+    return { error: MANUAL_CLOSE_PNL_REQUIRED };
+  }
+
   const metrics = calculateTradeMetrics({
     ...body,
     direction,
@@ -67,7 +73,7 @@ function buildTradeCreateData(body: Record<string, unknown>) {
       takeProfit: decimalValue(body.takeProfit),
       lotSize: decimalValue(body.lotSize),
       riskAmount: decimalValue(body.riskAmount),
-      profitLoss: decimalValue(body.profitLoss) ?? metrics.profitLoss,
+      profitLoss,
       commission: decimalValue(body.commission),
       swap: decimalValue(body.swap),
       rr: decimalValue(body.rr) ?? metrics.rr,

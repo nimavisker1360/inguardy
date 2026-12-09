@@ -6,18 +6,23 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   BarChart3,
+  BellRing,
   BookOpenCheck,
   BrainCircuit,
+  CandlestickChart,
   BriefcaseBusiness,
   Calculator,
   CalendarDays,
   ChevronDown,
   ClipboardCheck,
+  Clock3,
   CreditCard,
   FileText,
   Gauge,
+  Grid3X3,
   History,
   Home,
+  Layers2,
   ListChecks,
   PlaySquare,
   Settings,
@@ -26,6 +31,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useLanguage } from "@/lib/language-context";
+import { marketPath } from "@/lib/market-intelligence/types";
 import { cn } from "@/lib/utils";
 
 type SidebarItem = {
@@ -47,6 +53,7 @@ type SidebarGroup = {
 const primaryItems: SidebarItem[] = [
   { labelKey: "dashboard.nav.home", labelEn: "Home", labelFa: "خانه", href: "/dashboard/home", icon: Home },
   { labelKey: "dashboard.nav.dashboard", labelEn: "Dashboard", labelFa: "داشبورد", href: "/dashboard", icon: Gauge },
+  { labelKey: "academy.title", labelEn: "Learning Path", labelFa: "مسیر یادگیری", href: "/dashboard/academy", icon: BookOpenCheck },
   { labelKey: "dashboard.nav.trades", labelEn: "Trades", labelFa: "معاملات", href: "/journal", aliases: ["/dashboard/trades"], icon: ListChecks },
   { labelKey: "dashboard.nav.calendar", labelEn: "Day View", labelFa: "نمای روزانه", href: "/journal/calendar", icon: CalendarDays },
   { labelKey: "dashboard.nav.reports", labelEn: "Reports", labelFa: "گزارش‌ها", href: "/dashboard/reports", icon: FileText },
@@ -77,7 +84,7 @@ const sidebarGroups: SidebarGroup[] = [
     labelEn: "More insights",
     labelFa: "تحلیل بیشتر",
     items: [
-      { labelKey: "dashboard.nav.aiAssistant", labelEn: "Ingyardy AI", labelFa: "هوش مصنوعی اینگاردی", href: "/dashboard/ai-reader", icon: Sparkles },
+      { labelKey: "dashboard.nav.aiAssistant", labelEn: "Inguardy AI", labelFa: "هوش مصنوعی اینگاردی", href: "/dashboard/ai-reader", icon: Sparkles },
       { labelKey: "dashboard.nav.analytics", labelEn: "Analytics", labelFa: "تحلیل‌ها", href: "/journal/analytics", icon: BarChart3 },
     ],
   },
@@ -86,6 +93,7 @@ const sidebarGroups: SidebarGroup[] = [
     labelFa: "بازار",
     items: [
       { labelKey: "dashboard.nav.marketRadar", labelEn: "Market Scanner", labelFa: "اسکن بازار", href: "/dashboard/market-radar", icon: BrainCircuit },
+      { labelKey: "dashboard.nav.priceAlerts", labelEn: "Price Alerts", labelFa: "هشدار قیمت", href: "/dashboard/price-alerts", icon: BellRing },
       { labelKey: "dashboard.nav.economicCalendar", labelEn: "Economic Calendar", labelFa: "تقویم اقتصادی", href: "/economic-calendar", icon: CalendarDays },
     ],
   },
@@ -105,6 +113,19 @@ const adminGroup: SidebarGroup = {
   labelFa: "ادمین",
   items: [
     { labelKey: "dashboard.nav.admin", labelEn: "Admin", labelFa: "ادمین", href: "/admin/dashboard", icon: ShieldCheck },
+  ],
+};
+
+const marketGroup: SidebarGroup = {
+  labelEn: "Market Intelligence",
+  labelFa: "هوش بازار",
+  items: [
+    { labelKey: "market.overview", labelEn: "Market Overview", labelFa: "نمای کلی بازار", href: marketPath, icon: ListChecks },
+    { labelKey: "market.chart", labelEn: "Live Market Chart", labelFa: "نمودار بازار", href: marketPath + "/chart", icon: CandlestickChart },
+    { labelKey: "market.volatility", labelEn: "Volatility Heatmap", labelFa: "نقشهٔ حرارتی نوسان", href: marketPath + "/volatility", icon: Grid3X3 },
+    { labelKey: "market.density", labelEn: "Price Density Map", labelFa: "نقشهٔ تراکم قیمت", href: marketPath + "/price-density", icon: BarChart3 },
+    { labelKey: "market.sessions", labelEn: "Session Analysis", labelFa: "تحلیل نشست‌ها", href: marketPath + "/sessions", icon: Clock3 },
+    { labelKey: "market.radar", labelEn: "Liquidity Radar", labelFa: "رادار نقدینگی", href: marketPath + "/liquidity-radar", icon: Layers2 },
   ],
 };
 
@@ -130,7 +151,7 @@ function isActiveNavItem(pathname: string, item: SidebarItem) {
     return pathname === "/journal" || tradeDetail || Boolean(item.aliases?.some((alias) => pathname === alias || pathname.startsWith(`${alias}/`)));
   }
 
-  if (item.href === "/dashboard" || item.href === "/premium") {
+  if (item.href === "/dashboard" || item.href === "/premium" || item.href === marketPath) {
     return pathname === item.href || Boolean(item.aliases?.some((alias) => pathname === alias || pathname.startsWith(`${alias}/`)));
   }
 
@@ -149,15 +170,22 @@ type SidebarTooltip = {
 
 function NavigationList({
   showAdmin,
+  showMarket,
+  showRadar,
   pathname,
   collapsed,
 }: {
   showAdmin: boolean;
+  showMarket: boolean;
+  showRadar: boolean;
   pathname: string;
   collapsed: boolean;
 }) {
   const { language, t } = useLanguage();
-  const groups = showAdmin ? [...sidebarGroups, adminGroup] : sidebarGroups;
+  const groups = sidebarGroups.flatMap(group => group.labelEn === "Market" && showMarket ? [
+    group, { ...marketGroup, items: marketGroup.items.filter(item => item.href !== marketPath + "/liquidity-radar" || showRadar) }
+  ] : [group]);
+  if (showAdmin) groups.push(adminGroup);
   const [tooltip, setTooltip] = useState<SidebarTooltip | null>(null);
   const tooltipTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -187,7 +215,6 @@ function NavigationList({
     const label = item.href === "/journal/calendar"
       ? language === "fa" ? item.labelFa : item.labelEn
       : localizedDashboardText(language, translated, item.labelKey, item.labelEn, item.labelFa);
-
     return (
       <Link
         key={item.href}
@@ -214,7 +241,7 @@ function NavigationList({
             active && "dashboard-sidebar-icon-active"
           )}
         />
-        {!collapsed ? <span className="dashboard-sidebar-label truncate">{label}</span> : null}
+        {!collapsed && <span className="dashboard-sidebar-label truncate">{label}</span>}
       </Link>
     );
   }
@@ -271,11 +298,15 @@ function NavigationList({
 
 export function DashboardSidebarNavigation({
   showAdmin = false,
+  showMarket = false,
+  showRadar = false,
   mobileDrawer = false,
   collapsed = false,
 }: {
   isDark: boolean;
   showAdmin?: boolean;
+  showMarket?: boolean;
+  showRadar?: boolean;
   mobileDrawer?: boolean;
   collapsed?: boolean;
 }) {
@@ -287,12 +318,12 @@ export function DashboardSidebarNavigation({
       data-dashboard-tour="nav"
       dir={language === "fa" ? "rtl" : "ltr"}
       className={cn(
-        "h-full overflow-y-auto py-5",
+        "h-full overflow-y-auto overflow-x-hidden py-5",
         collapsed ? "px-2" : "px-3",
         mobileDrawer && "pb-8"
       )}
     >
-      <NavigationList showAdmin={showAdmin} pathname={pathname} collapsed={collapsed} />
+      <NavigationList showAdmin={showAdmin} showMarket={showMarket} showRadar={showRadar} pathname={pathname} collapsed={collapsed} />
     </nav>
   );
 }

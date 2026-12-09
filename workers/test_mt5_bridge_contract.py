@@ -1,7 +1,8 @@
 import unittest
 from collections import namedtuple
+from unittest.mock import Mock
 
-from mt5_bridge_contract import collect_symbol_infos
+from mt5_bridge_contract import collect_symbol_infos, reconcile_position_history
 
 
 Item = namedtuple("Item", ["symbol"])
@@ -32,6 +33,33 @@ class FakeMt5:
 
 
 class BridgeContractTest(unittest.TestCase):
+    def test_recovers_absent_positions_without_a_date_window_or_duplicate_deals(self):
+        mt5 = Mock()
+        deal = Mock(ticket=100)
+        order = Mock(ticket=200)
+        mt5.history_deals_get.return_value = [deal]
+        mt5.history_orders_get.return_value = [order]
+        positions = [Mock(identifier=42, ticket=99)]
+        deals, orders, ids = reconcile_position_history(mt5, ["42", "43", "43"], positions)
+        self.assertEqual(ids, ["43"])
+        self.assertEqual(deals, [deal])
+        self.assertEqual(orders, [order])
+        mt5.history_deals_get.assert_called_once_with(position=43)
+        mt5.history_orders_get.assert_called_once_with(position=43)
+
+    def test_broker_error_is_not_treated_as_empty_history(self):
+        mt5 = Mock()
+        mt5.history_deals_get.return_value = None
+        mt5.history_orders_get.return_value = []
+        with self.assertRaises(RuntimeError):
+            reconcile_position_history(mt5, ["43"], [])
+
+    def test_invalid_position_ids_do_not_query_the_broker(self):
+        mt5 = Mock()
+        with self.assertRaises(ValueError):
+            reconcile_position_history(mt5, ["0"], [])
+        mt5.history_deals_get.assert_not_called()
+
     def test_collects_symbols_from_every_source_and_deduplicates(self):
         mt5 = FakeMt5()
         symbols = collect_symbol_infos(

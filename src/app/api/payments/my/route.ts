@@ -4,12 +4,19 @@ import { apiJson, handleApiError, serializePayment } from "@/lib/payments-api";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const user = await requireUser();
-    const db = prisma as any;
-    const payments = await db.payment.findMany({
-      where: { userId: user.id },
+    const billing = new URL(request.url).searchParams.get("pendingAutomatic");
+    const pendingAutomatic = billing === "yearly" || billing === "monthly";
+    const payments = await prisma.payment.findMany({
+      where: pendingAutomatic ? {
+        userId: user.id,
+        status: "PENDING",
+        tronAddressIndex: { not: null },
+        quotedDurationDays: billing === "yearly" ? { gte: 360, lte: 366 } : { lt: 360 },
+      } : { userId: user.id },
+      take: pendingAutomatic ? 1 : undefined,
       include: {
         plan: true,
         subscription: {

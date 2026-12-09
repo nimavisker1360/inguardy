@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserId, unauthorizedResponse } from "@/lib/server-auth";
+import { netTradePnl } from "@/lib/prop-firm-rule-sync";
 import {
   buildTradeWhere,
   journalTradeInclude,
@@ -8,15 +9,6 @@ import {
 } from "@/lib/journal/prisma-trades";
 
 export const dynamic = "force-dynamic";
-
-function toNumber(value: unknown) {
-  if (value === null || value === undefined) {
-    return 0;
-  }
-
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : 0;
-}
 
 export async function GET(request: Request) {
   try {
@@ -48,37 +40,34 @@ export async function GET(request: Request) {
     });
     const closedTrades = trades.filter((trade) => trade.status === "CLOSED");
     const openTrades = trades.filter((trade) => trade.status === "OPEN");
-    const wins = closedTrades.filter((trade) => toNumber(trade.profitLoss) > 0);
-    const losses = closedTrades.filter((trade) => toNumber(trade.profitLoss) < 0);
-    const breakEven = closedTrades.filter(
-      (trade) => toNumber(trade.profitLoss) === 0
-    );
-    const totalPnL = trades.reduce(
-      (total, trade) => total + toNumber(trade.profitLoss),
-      0
-    );
-    const grossProfit = wins.reduce(
-      (total, trade) => total + toNumber(trade.profitLoss),
-      0
-    );
-    const grossLoss = losses.reduce(
-      (total, trade) => total + Math.abs(toNumber(trade.profitLoss)),
-      0
-    );
-    const bestTrade = trades.reduce<(typeof trades)[number] | null>(
-      (best, trade) =>
-        !best || toNumber(trade.profitLoss) > toNumber(best.profitLoss)
-          ? trade
-          : best,
+    const closedResults = closedTrades
+      .filter((trade) => trade.profitLoss !== null)
+      .map((trade) => ({ trade, pnl: netTradePnl(trade) }));
+    const wins = closedResults.filter(({ pnl }) => pnl > 0);
+    const losses = closedResults.filter(({ pnl }) => pnl < 0);
+    const breakEven = closedResults.filter(({ pnl }) => pnl === 0);
+    const grossProfit = wins.reduce((total, { pnl }) => total + pnl, 0);
+    const grossLoss = losses.reduce((total, { pnl }) => total - pnl, 0);
+    const bestTrade = closedResults.reduce<(typeof closedResults)[number] | null>(
+      (best, result) => !best || result.pnl > best.pnl ? result : best,
       null
     );
-    const worstTrade = trades.reduce<(typeof trades)[number] | null>(
-      (worst, trade) =>
-        !worst || toNumber(trade.profitLoss) < toNumber(worst.profitLoss)
-          ? trade
-          : worst,
+    const worstTrade = closedResults.reduce<(typeof closedResults)[number] | null>(
+      (worst, result) => !worst || result.pnl < worst.pnl ? result : worst,
       null
     );
+    const closeTime = (trade: (typeof trades)[number]) =>
+      (trade.closedAt ?? trade.openedAt ?? trade.createdAt).getTime();
+    closedResults.sort((a, b) => closeTime(a.trade) - closeTime(b.trade));
+    const pnlCurve = [0];
+    const sampleEvery = Math.max(1, Math.ceil(closedResults.length / 60));
+    let runningPnl = 0;
+    closedResults.forEach(({ pnl }, index) => {
+      runningPnl += pnl;
+      if ((index + 1) % sampleEvery === 0 || index === closedResults.length - 1) {
+        pnlCurve.push(Number(runningPnl.toFixed(2)));
+      }
+    });
 
     return NextResponse.json({
       success: true,
@@ -88,19 +77,14 @@ export async function GET(request: Request) {
         losingTrades: losses.length,
         breakEvenTrades: breakEven.length,
         winRate:
-          closedTrades.length > 0 ? (wins.length / closedTrades.length) * 100 : 0,
-        totalPnL,
+          closedResults.length > 0 ? (wins.length / closedResults.length) * 100 : 0,
+        totalPnL: pnlCurve[pnlCurve.length - 1],
+        pnlCurve,
         averageWin: wins.length > 0 ? grossProfit / wins.length : 0,
-        averageLoss:
-          losses.length > 0
-            ? losses.reduce(
-                (total, trade) => total + toNumber(trade.profitLoss),
-                0
-              ) / losses.length
-            : 0,
+        averageLoss: losses.length > 0 ? -grossLoss / losses.length : 0,
         profitFactor: grossLoss > 0 ? grossProfit / grossLoss : null,
-        bestTrade: bestTrade ? serializeJournalTrade(bestTrade) : null,
-        worstTrade: worstTrade ? serializeJournalTrade(worstTrade) : null,
+        bestTrade: bestTrade ? serializeJournalTrade(bestTrade.trade) : null,
+        worstTrade: worstTrade ? serializeJournalTrade(worstTrade.trade) : null,
         openTrades: openTrades.length,
         closedTrades: closedTrades.length,
       },

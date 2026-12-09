@@ -9,7 +9,7 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/lib/backtest-report.test.ts src/lib/backtest-sessions.test.ts src/lib/backtest-simulation.test.ts src/lib/chart-indicators.test.ts src/lib/overtrade-guard.test.ts src/lib/position-sizing.test.ts src/lib/prop-firm-rule-sync.test.ts src/lib/risk-guardian/*.test.ts src/server/market/market-data-service.test.ts src/server/mt5-direct/*.test.ts src/server/tradelocker/*.test.ts",
+    "test": "tsx --test src/lib/backtest-replay.test.ts src/lib/backtest-report.test.ts src/lib/backtest-sessions.test.ts src/lib/backtest-simulation.test.ts src/lib/chart-indicators.test.ts src/lib/chart-analysis.test.ts src/lib/overtrade-guard.test.ts src/lib/position-sizing.test.ts src/lib/prop-firm-rule-sync.test.ts src/lib/risk-guardian/*.test.ts src/server/market/market-data-service.test.ts src/server/history-import.test.ts src/lib/journal/trade-import.test.ts src/server/mt5/*.test.ts src/server/ctrader/*.test.ts src/server/mt5-direct/*.test.ts src/server/tradelocker/*.test.ts",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
@@ -36,6 +36,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "embla-carousel-react": "^8.6.0",
+    "ethers": "6.17.0",
     "framer-motion": "^10.12.16",
     "lightweight-charts": "^5.2.0",
     "lucide-react": "^0.488.0",
@@ -62,6 +63,7 @@
     "eslint": "^9",
     "eslint-config-next": "15.3.0",
     "tailwindcss": "^4",
+    "tronweb": "6.5.2",
     "typescript": "^5"
   }
 }

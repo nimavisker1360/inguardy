@@ -108,6 +108,6 @@ export async function verifyJournalSecret(
   return {
     account,
     userId: account.userId,
-    shouldBindAccountNumber: false,
+    shouldBindAccountNumber: Boolean(incomingAccountNumber && !storedMt5AccountNumber),
   };
 }

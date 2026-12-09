@@ -71,9 +71,11 @@ export function parseMarketRadarJson(text: string) {
 }
 
 export async function analyzeMarketWithGemini({
+  userId,
   symbol,
   timeframe,
 }: {
+  userId: string;
   symbol: string;
   timeframe: string;
 }) {
@@ -104,6 +106,7 @@ export async function analyzeMarketWithGemini({
     candles,
   });
   const responseText = await generateGeminiJson(prompt, {
+    userId,
     systemInstruction: MARKET_RADAR_SYSTEM_INSTRUCTION,
     timeoutMs: 30_000,
   });

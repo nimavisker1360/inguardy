@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { generateGeminiJson } from "@/server/ai/gemini-client";
+import { AiQuotaError } from "@/server/ai/daily-quota";
 import {
   getLatestCandles,
   normalizeMarketSymbol,
@@ -8,16 +9,10 @@ import {
   type Candle as ProviderCandle,
 } from "@/server/market/market-data-service";
 import {
-  createMockCandles,
   detectMarketZones,
   type Candle,
   type ZonesResponse,
 } from "@/server/market/market-zones";
-
-export const MARKET_ZONES_DATA_WARNING_FA =
-  "دیتای واقعی بازار هنوز متصل نشده است. این تحلیل فقط برای تست رابط کاربری است.";
-export const MARKET_ZONES_DATA_WARNING_EN =
-  "Real market data is not connected yet. This analysis is only for testing the UI.";
 
 export const MARKET_ZONES_SYSTEM_INSTRUCTION = [
   "You are a Persian educational trading chart copilot.",
@@ -104,13 +99,16 @@ function buildZonesPrompt({
   symbol,
   timeframe,
   result,
+  historical,
 }: {
   symbol: string;
   timeframe: string;
   result: ZonesResultForPrompt;
+  historical: boolean;
 }) {
   return [
     "Explain this algorithmic zone analysis in Persian.",
+    historical ? "The input is user-imported historical data. Explain it as a past snapshot and use the last recorded close, never a current price." : "",
     "Rules:",
     "- Use only the provided currentPrice, nearestSupport, nearestResistance, invalidation, structure, and timeframe.",
     "- Do not create any new number or price level.",
@@ -141,17 +139,25 @@ function buildZonesPrompt({
   ].join("\n");
 }
 
-export async function explainMarketZonesWithGemini({
+async function explainMarketZonesWithGemini({
+  userId,
+  language,
   symbol,
   timeframe,
   result,
+  historical,
 }: {
+  userId: string;
+  language: "fa" | "en";
   symbol: string;
   timeframe: string;
   result: ZonesResultForPrompt;
+  historical: boolean;
 }) {
-  const prompt = buildZonesPrompt({ symbol, timeframe, result });
+  const prompt = buildZonesPrompt({ symbol, timeframe, result, historical });
   const responseText = await generateGeminiJson(prompt, {
+    userId,
+    language,
     systemInstruction: MARKET_ZONES_SYSTEM_INSTRUCTION,
     timeoutMs: 25_000,
   });
@@ -160,13 +166,17 @@ export async function explainMarketZonesWithGemini({
 }
 
 export async function analyzeMarketZones({
+  userId,
   symbol,
   timeframe,
   language,
+  historicalCandles,
 }: {
+  userId: string;
   symbol: string;
   timeframe: string;
   language: "fa" | "en";
+  historicalCandles?: ProviderCandle[];
 }): Promise<ZonesResponse & { dataWarning?: string; marketDataProviderConfigured: boolean }> {
   const normalizedSymbol = normalizeMarketSymbol(symbol);
   const normalizedTimeframe = normalizeMarketTimeframe(timeframe);
@@ -175,16 +185,16 @@ export async function analyzeMarketZones({
     throw new Error("Unsupported timeframe");
   }
 
-  const marketDataProviderConfigured = Boolean(process.env.TWELVE_DATA_API_KEY);
-  const candles = marketDataProviderConfigured
-    ? normalizeProviderCandles(
+  const providerCandles = historicalCandles ??
+    normalizeProviderCandles(
         await getLatestCandles({
           symbol: normalizedSymbol,
           timeframe: normalizedTimeframe,
           limit: 220,
         })
-      ).map(toNumericCandle)
-    : createMockCandles(normalizedSymbol, normalizedTimeframe, 220);
+      );
+  if (providerCandles.length < 40) throw new Error("Insufficient candle data for analysis");
+  const candles = providerCandles.map(toNumericCandle);
 
   const algorithmicResult = detectMarketZones(candles, { language, maxZones: 14 });
   const resultBase = {
@@ -193,21 +203,25 @@ export async function analyzeMarketZones({
     disclaimer: algorithmicResult.disclaimer,
   };
   const aiSummary = await explainMarketZonesWithGemini({
+    userId,
+    language,
     symbol: normalizedSymbol,
     timeframe: normalizedTimeframe,
     result: resultBase,
-  }).catch(() => buildFallbackSummary(resultBase, language));
+    historical: Boolean(historicalCandles),
+  }).catch((error: unknown) => {
+    if (error instanceof AiQuotaError) throw error;
+    return buildFallbackSummary(resultBase, language);
+  });
 
   return {
     symbol: normalizedSymbol,
     timeframe: normalizedTimeframe,
     ...resultBase,
     aiSummary,
-    marketDataProviderConfigured,
-    dataWarning: marketDataProviderConfigured
-      ? undefined
-      : language === "fa"
-        ? MARKET_ZONES_DATA_WARNING_FA
-        : MARKET_ZONES_DATA_WARNING_EN,
+    marketDataProviderConfigured: !historicalCandles,
+    dataWarning: historicalCandles ? (language === "fa"
+      ? "دادهٔ تاریخی واردشده. این نمودار وضعیت زندهٔ بازار را نشان نمی‌دهد."
+      : "User-imported historical data. The displayed levels describe the file’s last recorded close.") : undefined,
   };
 }

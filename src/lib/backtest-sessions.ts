@@ -27,13 +27,17 @@ export const createBacktestSessionSchema = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .refine((value) => !Number.isNaN(Date.parse(`${value}T23:59:59.000Z`))),
   historySize: z.number().int().min(120).max(1000),
+  historyDays: z.union([z.literal(0), z.literal(7)]).default(7),
   speed: z.number().int().min(100).max(5000).default(700),
+  replayStartTime: z.string().datetime().optional(),
   currentCandleTime: z.string().datetime().nullable().optional(),
 });
 
 export const updateBacktestSessionSchema = createBacktestSessionSchema
+  .omit({ historyDays: true, replayStartTime: true })
   .partial()
   .extend({
+    startReplay: z.literal(true).optional(),
     activePosition: backtestPositionSchema.nullable().optional(),
     trade: backtestPositionSchema.extend({
       riskReward: z.number().finite().nonnegative().max(1000),
@@ -43,7 +47,8 @@ export const updateBacktestSessionSchema = createBacktestSessionSchema
       closedAt: z.string().datetime().nullable().optional(),
     }).optional(),
   })
-  .refine((value) => Object.keys(value).length > 0, "No session changes were provided");
+  .refine((value) => Object.keys(value).length > 0, "No session changes were provided")
+  .refine((value) => !value.startReplay || Boolean(value.currentCandleTime), "A candle time is required to start a replay");
 
 export const backtestSessionInclude = {
   trades: {
@@ -85,8 +90,10 @@ export function serializeBacktestSession(session: BacktestSessionRecord) {
     timeframe: session.timeframe,
     endDate: session.endDate.toISOString().slice(0, 10),
     historySize: session.historySize,
+    historyDays: session.historyDays,
     speed: session.speed,
     status: session.status,
+    replayStartTime: session.replayStartTime?.toISOString() ?? null,
     currentCandleTime: session.currentCandleTime?.toISOString() ?? null,
     activePosition: session.activePosition,
     completedAt: session.completedAt?.toISOString() ?? null,

@@ -1,4 +1,5 @@
 import { TRADE_REVIEW_SYSTEM_INSTRUCTION } from "@/server/ai/trade-review-prompt";
+import { claimAiRequest, type AiRequestOwner } from "@/server/ai/daily-quota";
 
 type GeminiGenerateResponse = {
   candidates?: Array<{
@@ -22,13 +23,15 @@ export class GeminiClientError extends Error {
 
 export async function generateGeminiJson(
   prompt: string,
-  options: { systemInstruction?: string; timeoutMs?: number } = {}
+  options: AiRequestOwner & { systemInstruction?: string; timeoutMs?: number }
 ) {
   const apiKey = process.env.GEMINI_API_KEY;
 
   if (!apiKey) {
     throw new GeminiClientError("GEMINI_API_KEY is not configured");
   }
+
+  await claimAiRequest(options);
 
   const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
@@ -91,13 +94,15 @@ export async function generateGeminiJson(
 
 export async function generateGeminiText(
   messages: GeminiTextMessage[],
-  options: { systemInstruction: string; timeoutMs?: number }
+  options: AiRequestOwner & { systemInstruction: string; timeoutMs?: number }
 ) {
   const apiKey = process.env.GEMINI_API_KEY;
 
   if (!apiKey) {
     throw new GeminiClientError("GEMINI_API_KEY is not configured");
   }
+
+  await claimAiRequest(options);
 
   const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;

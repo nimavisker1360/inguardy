@@ -1,0 +1,21 @@
+# Market Replay chart tools — 2026-10-31
+
+Deployed to https://inguardy.com/dashboard/backtest on 2026-10-31.
+
+Market Replay uses the same `TradeAnalysisChart` tool implementation as the main trade review chart, with controlled replay candles and timeframe selection. The chart never requests market history itself in replay mode. Indicators, OHLC, magnet snapping and drawing coordinates use only revealed candles. Selecting a drawing tool pauses replay.
+
+Tools include crosshair/select, trend/ray/horizontal/vertical lines, parallel channels, Fibonacci retracement, rectangle, brush, text and measurement; drawing selection/drag handles, color/width/style, undo/redo, magnet, lock/hide and object tree. EMA, RSI, MACD and volume controls, candle/line display, appearance settings, percentage/log scales, range controls, fullscreen and PNG export match the main chart.
+
+Replay position Entry/SL/TP remain draggable on the main price pane and are included in PNG exports. Position levels expand automatic price scaling; dragging temporarily freezes scaling. Drawing capture and position handles use separate interaction layers. The chart keeps zoom during replay and refits on timeframe changes.
+
+Drawing documents are stored per replay session, with separate drawings for each timeframe. The new GET/PUT `/api/backtest/sessions/[id]/chart-analysis` endpoint requires authentication, scopes reads/updates to the session owner, validates the existing chart document schema and limits payload size. It updates only analysis, preserving the position and replay settings. The additive nullable `BacktestSession.chartAnalysis` JSONB column stores these documents. Browser drafts and save retry behavior reuse the main chart's existing persistence implementation. Sessions without a loaded/saved identity cannot edit drawings.
+
+Local validation: TypeScript passed. Targeted ESLint passed with two existing workspace effect dependency warnings. All 23 chart/replay/indicator/provider tests passed locally and on the server. Headless Chrome checks passed for shared tools, pan-stable anchors, replay advance with hidden future data, pause on draw, undo/redo, position dragging, RSI/MACD panes, PNG, fullscreen, timeframe isolation/refitting, save/reload, failed-save recovery, mobile/dark layout and absence of browser exceptions. Main trade chart drawing/save and failed-load recovery checks also passed.
+
+Production sources are restricted to the replay workspace/chart, shared trade analysis chart, the new analysis API, a merged Prisma schema and migration `20261031120000_replay_chart_tools`. Other local workspace changes are excluded. Backups, archives, source manifest and logs are under `/opt/tradivix/replay-tools-release-20261031/`.
+
+The final build passed against an isolated server before the public switch. Public-domain checks verified six source hashes, migration completion, authentication and owner isolation, malformed/oversized document rejection, real database save/read, preservation of positions/session settings, and main trade analysis API behavior. The provider returned 481 past XAUUSD M15 candles over exactly seven calendar days plus 500 hidden replay candles. Three existing replay sessions, two simulated trades and one journal metadata record were preserved.
+
+A real headless Chrome run against the public site passed for loading real market data, drawing save/reload through the account API, advancing replay without an extra history fetch, simulated position handles, desktop/mobile layout and absence of browser exceptions. Temporary verification users and their records were removed, private session fixtures were deleted, and the isolated preview service was stopped.
+
+Active build: `/opt/tradivix/app/.next-replay-tools-20261031`, selected by `/etc/systemd/system/inguardy-app.service.d/zzzzzz-replay-tools-build.conf` for `inguardy-app`. Previous build: `.next-replay-week-20261031`. Removing only the new override and restarting the service selects that previous build; the nullable additive database column is compatible with it. Initial verification logs also retain the automatic rollback caused by a missing account in a temporary test fixture, which was corrected before final verification.

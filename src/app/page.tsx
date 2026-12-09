@@ -7,6 +7,14 @@ import Image from "next/image";
 import { TradingViewTicker } from "@/components/TradingViewTicker";
 import { LandingHeroFeatures } from "@/components/landing/LandingHeroFeatures";
 import { LandingVideoStory } from "@/components/landing/LandingVideoStory";
+import {
+  aiDailyLimitLabel,
+  aiDailyResetLabel,
+  aiTrialLimitLabel,
+  isYearlyPlan,
+  MONTHLY_AI_DAILY_LIMIT,
+  YEARLY_AI_DAILY_LIMIT,
+} from "@/lib/ai-daily-limit";
 import { useLanguage, type Language } from "@/lib/language-context";
 import {
   ArrowRight,
@@ -29,6 +37,7 @@ import {
 
 type DashboardPlan = {
   id: string;
+  slug?: string;
   name: string;
   description?: string | null;
   priceUSDT: string;
@@ -142,9 +151,18 @@ const landingCopy = {
     },
     pricing: {
       eyebrow: "Dashboard Plans",
-      title: "Choose the plan that matches your trading workflow.",
+      title: "One journal. Every trading advantage.",
       description:
-        "Prices are loaded from the same active dashboard plan settings used on the premium payment page.",
+        "Start with a 10-day free trial. Choose monthly flexibility or save with a yearly plan.",
+      monthly: "Monthly",
+      yearly: "Yearly",
+      billingLabel: "Billing period",
+      perMonth: "USD / month",
+      billedMonthly: "Billed monthly. Full Pro access.",
+      billedYearly: "{amount} USD billed yearly · equivalent to {monthly} USD/month.",
+      saveYearly: "Save {amount} USD / year",
+      savePercent: "Save {percent}%",
+      proDescription: "Everything you need to track, review, and improve your trading.",
       unlockedFeatures: [
         "Unlimited trade journal",
         "MT5-ready screenshots",
@@ -162,7 +180,6 @@ const landingCopy = {
       freeFeatures: [
         "10 days of premium access",
         "MT5 journal sync trial",
-        "AI trade review access",
         "Advanced analytics preview",
         "Playbooks and checklists included",
       ],
@@ -183,7 +200,6 @@ const landingCopy = {
         checklists: "checklists",
       },
       features: {
-        aiIncluded: "AI trade review included",
         manualReview: "Manual review workflow",
         advancedAnalytics: "Advanced analytics included",
         coreAnalytics: "Core analytics",
@@ -355,9 +371,18 @@ const landingCopy = {
     },
     pricing: {
       eyebrow: "پلن‌های داشبورد",
-      title: "پلنی را انتخاب کنید که با جریان معاملاتی شما هماهنگ است.",
+      title: "یک ژورنال، تمام ابزارهای حرفه‌ای معامله‌گری.",
       description:
-        "قیمت‌ها از همان تنظیمات فعال پلن داشبورد که در صفحه پرداخت استفاده می‌شود بارگذاری می‌شوند.",
+        "با آزمایش رایگان ۱۰روزه شروع کنید؛ پرداخت ماهانه را انتخاب کنید یا با پرداخت سالانه کمتر بپردازید.",
+      monthly: "ماهانه",
+      yearly: "سالانه",
+      billingLabel: "دوره پرداخت",
+      perMonth: "دلار / ماه",
+      billedMonthly: "پرداخت ماهانه با دسترسی کامل Pro.",
+      billedYearly: "پرداخت سالانه {amount} دلار؛ معادل ماهی {monthly} دلار.",
+      saveYearly: "سالانه {amount} دلار صرفه‌جویی",
+      savePercent: "{percent}٪ تخفیف",
+      proDescription: "تمام ابزارهای موردنیاز برای ثبت، بررسی و بهبود معاملات شما.",
       unlockedFeatures: [
         "ژورنال معاملاتی نامحدود",
         "اسکرین‌شات آماده MT5",
@@ -375,7 +400,6 @@ const landingCopy = {
       freeFeatures: [
         "۱۰ روز دسترسی پریمیوم",
         "آزمایش همگام‌سازی ژورنال MT5",
-        "دسترسی به بررسی معامله با AI",
         "پیش‌نمایش تحلیل پیشرفته",
         "پلی‌بوک و چک‌لیست شامل می‌شود",
       ],
@@ -396,7 +420,6 @@ const landingCopy = {
         checklists: "چک‌لیست",
       },
       features: {
-        aiIncluded: "بررسی معامله با AI شامل می‌شود",
         manualReview: "جریان مرور دستی",
         advancedAnalytics: "تحلیل پیشرفته شامل می‌شود",
         coreAnalytics: "تحلیل پایه",
@@ -494,7 +517,7 @@ const fallbackDashboardPlans: DashboardPlan[] = [
     name: "Pro Yearly",
     description:
       "A full year of Pro access for traders who want the best long-term value.",
-    priceUSDT: "150.00",
+    priceUSDT: "144.00",
     durationDays: 365,
     maxTrades: null,
     maxScreenshots: null,
@@ -547,12 +570,12 @@ function planFeatures(
       copy.unlimited,
       language
     ),
-    plan.aiAnalysis ? copy.features.aiIncluded : copy.features.manualReview,
+    plan.aiAnalysis ? null : copy.features.manualReview,
     plan.advancedAnalytics
       ? copy.features.advancedAnalytics
       : copy.features.coreAnalytics,
     plan.exportEnabled ? copy.features.exportEnabled : copy.features.dashboardAccess,
-  ];
+  ].filter((feature) => feature !== null);
 }
 
 export default function Home() {
@@ -565,6 +588,7 @@ export default function Home() {
   const trialDays = (10).toLocaleString(language === "fa" ? "fa-IR" : "en-US");
   const [dashboardPlans, setDashboardPlans] = useState<DashboardPlan[]>([]);
   const [plansLoading, setPlansLoading] = useState(true);
+  const [billingPeriod, setBillingPeriod] = useState<"monthly" | "yearly">("monthly");
   const faqSectionRef = useRef<HTMLElement>(null);
   const [faqScrollProgress, setFaqScrollProgress] = useState(0);
 
@@ -639,6 +663,17 @@ export default function Home() {
   const visiblePricingPlans = dashboardPlans.length
     ? dashboardPlans
     : fallbackDashboardPlans;
+  const monthlyPlan = visiblePricingPlans.find((plan) => plan.slug === "pro-monthly")
+    ?? visiblePricingPlans.find((plan) => plan.durationDays >= 28 && plan.durationDays <= 31);
+  const yearlyPlan = visiblePricingPlans.find((plan) => plan.slug === "pro-yearly")
+    ?? visiblePricingPlans.find(isYearlyPlan);
+  const selectedPricingPlan = billingPeriod === "yearly" ? yearlyPlan : monthlyPlan;
+  const yearlySavings = monthlyPlan && yearlyPlan
+    ? Math.max(0, Number(monthlyPlan.priceUSDT) * 12 - Number(yearlyPlan.priceUSDT))
+    : 0;
+  const yearlyDiscount = monthlyPlan && Number(monthlyPlan.priceUSDT) > 0
+    ? Math.round(yearlySavings / (Number(monthlyPlan.priceUSDT) * 12) * 100)
+    : 0;
 
   const heroTools = [
     { icon: RefreshCw, label: copy.heroTools[0] },
@@ -1142,7 +1177,24 @@ export default function Home() {
             ))}
           </div>
 
-          <div className="grid gap-5 lg:grid-cols-3">
+          <div className="mb-10 flex justify-center">
+            <div role="group" aria-label={copy.pricing.billingLabel} className="inline-flex items-center rounded-full border border-slate-200 bg-slate-100/90 p-1.5 shadow-inner">
+              {(["monthly", "yearly"] as const).map((period) => (
+                <button key={period} type="button" aria-pressed={billingPeriod === period} aria-controls="pro-pricing-card"
+                  onClick={() => setBillingPeriod(period)}
+                  className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-bold transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 sm:px-7 ${billingPeriod === period ? "bg-white text-blue-700 shadow-sm" : "text-slate-500 hover:text-slate-900"}`}>
+                  {copy.pricing[period]}
+                  {period === "yearly" && yearlyDiscount > 0 && (
+                    <span className="rounded-full bg-emerald-100 px-2 py-1 text-[11px] font-bold text-emerald-800">
+                      {copy.pricing.savePercent.replace("{percent}", yearlyDiscount.toLocaleString(language === "fa" ? "fa-IR" : "en-US"))}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="mx-auto grid max-w-[960px] gap-6 md:grid-cols-2">
             <article className="relative flex min-h-[510px] flex-col overflow-hidden rounded-2xl border border-emerald-200 bg-white p-6 shadow-[0_26px_80px_rgba(15,23,42,0.10)] transition duration-300 hover:-translate-y-1">
               <div className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-emerald-400 via-blue-500 to-violet-500" />
               <div className="flex flex-wrap items-start justify-between gap-4">
@@ -1173,7 +1225,7 @@ export default function Home() {
                 </p>
               </div>
 
-              <div className="mt-7 grid gap-3">
+              <div className="mb-8 mt-7 grid gap-3">
                 {copy.pricing.freeFeatures.map((feature) => (
                   <div key={feature} className="flex items-start gap-3">
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
@@ -1184,126 +1236,82 @@ export default function Home() {
                 ))}
               </div>
 
-              <Button
-                asChild
-                className="mt-auto h-12 rounded-lg bg-emerald-600 text-sm font-bold text-white hover:bg-emerald-500"
-              >
-                <Link href="/login?redirect=%2Fdashboard" className="flex items-center justify-center gap-2">
-                  {copy.pricing.startFree}
-                  <ArrowRight className={`h-4 w-4 ${arrowClass}`} />
-                </Link>
-              </Button>
+              <div className="mt-auto space-y-4">
+                <p className="flex items-center gap-2 rounded-lg border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">
+                  <Bot aria-hidden="true" className="h-4 w-4 shrink-0" />
+                  {aiTrialLimitLabel[language]}
+                </p>
+                <Button asChild className="h-12 w-full rounded-lg bg-emerald-600 text-sm font-bold text-white hover:bg-emerald-500">
+                  <Link href="/login?redirect=%2Fdashboard" className="flex items-center justify-center gap-2">
+                    {copy.pricing.startFree}
+                    <ArrowRight className={`h-4 w-4 ${arrowClass}`} />
+                  </Link>
+                </Button>
+              </div>
             </article>
 
-            {visiblePricingPlans.map((plan, index) => {
-              const highlighted = index === 0;
+            {selectedPricingPlan && (() => {
+              const plan = selectedPricingPlan;
               const features = planFeatures(plan, copy.pricing, language);
-              const planName =
-                copy.pricing.planNames[
-                  plan.id as keyof typeof copy.pricing.planNames
-                ] ??
-                (language === "fa" && /monthly/i.test(plan.name)
-                  ? "Pro ماهانه"
-                  : language === "fa" && /yearly/i.test(plan.name)
-                    ? "Pro سالانه"
-                    : plan.name);
-              const planDescription =
-                copy.pricing.planDescriptions[
-                  plan.id as keyof typeof copy.pricing.planDescriptions
-                ] ??
-                (language === "fa"
-                  ? copy.pricing.fallbackPlanDescription
-                  : plan.description || copy.pricing.fallbackPlanDescription);
-              const durationDays = plan.durationDays.toLocaleString(
-                language === "fa" ? "fa-IR" : "en-US"
-              );
+              const aiLimit = isYearlyPlan(plan) ? YEARLY_AI_DAILY_LIMIT : MONTHLY_AI_DAILY_LIMIT;
+              const monthlyPrice = billingPeriod === "yearly" ? Number(plan.priceUSDT) / 12 : Number(plan.priceUSDT);
+              const displayMonthlyPrice = formatPlanPrice(String(monthlyPrice));
+              const billingDescription = billingPeriod === "yearly"
+                ? copy.pricing.billedYearly.replace("{amount}", formatPlanPrice(plan.priceUSDT)).replace("{monthly}", displayMonthlyPrice)
+                : copy.pricing.billedMonthly;
 
               return (
-                <article
-                  key={plan.id}
-                  className={`relative flex min-h-[510px] flex-col overflow-hidden rounded-2xl border p-6 shadow-[0_26px_80px_rgba(15,23,42,0.12)] transition duration-300 hover:-translate-y-1 ${
-                    highlighted
-                      ? "border-blue-300 bg-white ring-4 ring-blue-100/80"
-                      : "border-slate-200 bg-white/92"
-                  }`}
-                >
+                <article id="pro-pricing-card" className="relative flex flex-col overflow-hidden rounded-2xl border border-blue-300 bg-white p-6 shadow-[0_26px_80px_rgba(37,99,235,0.12)] ring-4 ring-blue-100/80 transition duration-300 hover:-translate-y-1 sm:p-7">
                   <div className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-blue-500 via-emerald-400 to-violet-500" />
                   <div className="flex flex-wrap items-start justify-between gap-4">
-                    <div className="min-w-0">
-                      <span
-                        className={`inline-flex rounded-full px-3 py-1 text-xs font-bold ${
-                          highlighted
-                            ? "bg-blue-600 text-white"
-                            : "bg-slate-100 text-slate-600"
-                        }`}
-                      >
-                        {highlighted
-                          ? copy.pricing.mostActive
-                          : copy.pricing.dashboardPlan}
-                      </span>
-                      <h3 className="mt-5 text-2xl font-bold tracking-normal text-slate-950">
-                        {planName}
-                      </h3>
+                    <div>
+                      <span className="inline-flex rounded-full bg-blue-600 px-3 py-1 text-xs font-bold text-white">{copy.pricing.mostActive}</span>
+                      <h3 className="mt-5 text-2xl font-bold text-slate-950">Inguardy Pro</h3>
                     </div>
-                    <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-black text-emerald-700">
-                      {durationDays} {copy.pricing.days}
-                    </span>
+                    <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-blue-700">{copy.pricing[billingPeriod]}</span>
                   </div>
-
-                  <div className="mt-7 rounded-xl border border-slate-200 bg-slate-50/85 p-5">
-                    <div className="flex flex-wrap items-end gap-2">
-                      <span className="text-5xl font-black tracking-normal text-slate-950">
-                        {formatPlanPrice(plan.priceUSDT)}
-                      </span>
-                      <span className="pb-2 text-sm font-bold text-slate-500">
-                        {copy.pricing.usdtForDays.replace(
-                          "{days}",
-                          durationDays
-                        )}
-                      </span>
+                  <p className="mt-3 text-sm leading-7 text-slate-500">{copy.pricing.proDescription}</p>
+                  <div aria-live="polite" aria-atomic="true" className="mt-6 rounded-xl border border-blue-100 bg-blue-50/60 p-5">
+                    <div className="flex flex-wrap items-baseline gap-2">
+                      <span dir="ltr" className="text-5xl font-black tracking-tight text-slate-950 sm:text-6xl">${displayMonthlyPrice}</span>
+                      <span className="text-sm font-semibold text-slate-500">{copy.pricing.perMonth}</span>
                     </div>
-                    <p className="mt-5 min-h-14 text-sm font-medium leading-7 text-slate-500">
-                      {planDescription}
-                    </p>
+                    <p className="mt-4 min-h-12 text-sm font-medium leading-6 text-slate-600">{billingDescription}</p>
+                    <div className="mt-2 min-h-6 text-sm font-bold text-emerald-700">
+                      {billingPeriod === "yearly" && yearlySavings > 0 ? copy.pricing.saveYearly.replace("{amount}", formatPlanPrice(String(yearlySavings))) : null}
+                    </div>
                   </div>
-
-                  <div className="mt-7 grid gap-3">
+                  <ul className="mb-8 mt-7 grid gap-3">
                     {features.map((feature) => (
-                      <div key={feature} className="flex items-start gap-3">
-                        <CheckCircle2
-                          className={`mt-0.5 h-4 w-4 shrink-0 ${
-                            highlighted ? "text-blue-600" : "text-emerald-500"
-                          }`}
-                        />
-                        <span className="text-sm font-semibold leading-6 text-slate-700">
-                          {feature}
-                        </span>
-                      </div>
+                      <li key={feature} className="flex items-start gap-3">
+                        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
+                        <span className="text-sm font-semibold leading-6 text-slate-700">{feature}</span>
+                      </li>
                     ))}
+                  </ul>
+                  <div className="mt-auto space-y-4">
+                    {plan.aiAnalysis && (
+                      <p aria-live="polite" className="flex items-center gap-2 rounded-lg border border-blue-100 bg-blue-50 px-4 py-3 text-sm font-semibold text-blue-800">
+                        <Bot aria-hidden="true" className="h-4 w-4 shrink-0" />
+                        {aiDailyLimitLabel(aiLimit, language)}
+                      </p>
+                    )}
+                    <Button asChild className="h-12 w-full rounded-lg bg-blue-600 text-sm font-bold text-white hover:bg-blue-500">
+                      <Link href={`/premium?billing=${billingPeriod}`} className="flex items-center justify-center gap-2">
+                        {copy.pricing.upgrade}<ArrowRight className={`h-4 w-4 ${arrowClass}`} />
+                      </Link>
+                    </Button>
                   </div>
-
-                  <Button
-                    asChild
-                    className={`mt-auto h-12 rounded-lg text-sm font-bold ${
-                      highlighted
-                        ? "bg-blue-600 text-white hover:bg-blue-500"
-                        : "border border-slate-200 bg-slate-950 text-white hover:bg-slate-800"
-                    }`}
-                  >
-                    <Link href="/premium" className="flex items-center justify-center gap-2">
-                      {copy.pricing.upgrade}
-                      <ArrowRight className={`h-4 w-4 ${arrowClass}`} />
-                    </Link>
-                  </Button>
                 </article>
               );
-            })}
+            })()}
           </div>
 
           <div className="mt-6 rounded-xl border border-blue-100 bg-blue-50/80 px-5 py-4 text-sm font-medium leading-7 text-blue-900">
             {plansLoading
               ? copy.pricing.loading
               : copy.pricing.loaded}
+            <p className="mt-2">{aiDailyResetLabel[language]}</p>
           </div>
         </div>
       </section>

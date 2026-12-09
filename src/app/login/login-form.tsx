@@ -23,21 +23,12 @@ function getSafeRedirectPath(value: string | null) {
     return "/dashboard";
   }
 
-  return value;
+  const url = new URL(value, "https://inguardy.local");
+  return `${url.pathname}${url.search}${url.hash}`;
 }
 
 function getRedirectParam(searchParams: URLSearchParams) {
   return searchParams.get("redirect") || searchParams.get("callbackURL");
-}
-
-function getPostSignInRedirectPath(redirectPath: string) {
-  const url = new URL(redirectPath, "https://inguardy.local");
-
-  if (url.pathname === "/dashboard") {
-    url.searchParams.set("addAccount", "1");
-  }
-
-  return `${url.pathname}${url.search}${url.hash}`;
 }
 
 function GoogleIcon() {
@@ -83,10 +74,6 @@ function LoginForm() {
     () => getSafeRedirectPath(getRedirectParam(searchParams)),
     [searchParams]
   );
-  const postSignInRedirectPath = useMemo(
-    () => getPostSignInRedirectPath(redirectPath),
-    [redirectPath]
-  );
   const signUpHref = `/sign-up?redirect=${encodeURIComponent(redirectPath)}`;
   const forgotPasswordHref = `/forgot-password?redirect=${encodeURIComponent(redirectPath)}`;
   const authError = searchParams.get("error");
@@ -101,9 +88,9 @@ function LoginForm() {
 
   useEffect(() => {
     if (session) {
-      router.replace(postSignInRedirectPath);
+      router.replace(redirectPath);
     }
-  }, [postSignInRedirectPath, router, session]);
+  }, [redirectPath, router, session]);
 
   useEffect(() => {
     const authErrorMessage = authError ? getSignInAuthErrorFallbackMessage(authError) : "";
@@ -122,7 +109,7 @@ function LoginForm() {
       const res = await signIn.email({
         email,
         password,
-        callbackURL: postSignInRedirectPath,
+        callbackURL: redirectPath,
       });
 
       if (res.error) {
@@ -130,7 +117,7 @@ function LoginForm() {
         return;
       }
 
-      router.replace(postSignInRedirectPath);
+      router.replace(redirectPath);
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Login failed");
@@ -146,7 +133,7 @@ function LoginForm() {
     try {
       const res = await signIn.social({
         provider: "google",
-        callbackURL: postSignInRedirectPath,
+        callbackURL: redirectPath,
         errorCallbackURL,
         disableRedirect: true,
       });

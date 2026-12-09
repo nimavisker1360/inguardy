@@ -1,6 +1,5 @@
 import { CtraderDirectConnectionStatus, Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
-import { accountSelect } from "@/lib/dashboard-data";
 import { getConfiguredSiteUrl } from "@/lib/deployment-url";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server-auth";
@@ -11,12 +10,9 @@ import {
   verifyCtraderOAuthState,
 } from "@/server/ctrader/oauth-state";
 import {
+  fetchCtraderAccountProfile,
   listCtraderAccounts,
-  type CtraderAccountDescriptor,
-  type CtraderAccountSnapshot,
-  type CtraderEnvironment,
 } from "@/server/ctrader/open-api-client";
-import { inspectCtraderAccount } from "@/server/ctrader/sync-service";
 import { encryptCtraderToken } from "@/server/ctrader/token-vault";
 
 export const dynamic = "force-dynamic";
@@ -26,8 +22,7 @@ const EARLIEST_HISTORY_DATE = new Date("2000-01-01T00:00:00.000Z");
 
 function destination(
   request: Request,
-  parameters: Record<string, string>,
-  pathname = "/dashboard/accounts"
+  parameters: Record<string, string>
 ) {
   const requestUrl = new URL(request.url);
   // `0.0.0.0` is a bind address for the server, not an address a browser can
@@ -43,7 +38,7 @@ function destination(
   const baseUrl = process.env.NODE_ENV !== "production" && isLocalRequest
     ? requestUrl
     : getConfiguredSiteUrl();
-  const url = new URL(pathname, baseUrl);
+  const url = new URL("/dashboard/accounts", baseUrl);
   for (const [key, value] of Object.entries(parameters)) url.searchParams.set(key, value);
   return url;
 }
@@ -85,156 +80,148 @@ export async function GET(request: Request) {
       throw new Error("No cTrader account was authorized");
     }
 
-    const profiles: Array<{
-      descriptor: CtraderAccountDescriptor;
-      environment: CtraderEnvironment;
-      ctidTraderAccountId: string;
-      snapshot: CtraderAccountSnapshot;
-    }> = [];
-    for (const descriptor of authorized.accounts) {
-      const ctidTraderAccountId = String(descriptor.ctidTraderAccountId);
-      const environment = descriptor.isLive ? "live" : "demo";
-      const snapshot = await inspectCtraderAccount({
-        environment,
-        ctidTraderAccountId,
-        accessToken: tokens.accessToken,
-      });
-      profiles.push({ descriptor, environment, ctidTraderAccountId, snapshot });
+    const authorizedIds = authorized.accounts.map((account) => String(account.ctidTraderAccountId));
+    const existingAccounts = await prisma.ctraderDirectConnection.findMany({
+      where: { userId: user.id, ctidTraderAccountId: { in: authorizedIds } },
+      select: { ctidTraderAccountId: true },
+    });
+    const existingIds = new Set(existingAccounts.map((account) => account.ctidTraderAccountId));
+    const newAccounts = authorized.accounts.filter((account) => !existingIds.has(String(account.ctidTraderAccountId)));
+    const profiles = new Map<string, Awaited<ReturnType<typeof fetchCtraderAccountProfile>>>();
+    // The OAuth account list is authoritative. Profile lookup is best-effort
+    // and must not prevent other accounts from being registered.
+    const profileDeadline = Date.now() + 15_000;
+    for (let start = 0; start < newAccounts.length && Date.now() < profileDeadline; start += 4) {
+      await Promise.all(newAccounts.slice(start, start + 4).map(async (descriptor) => {
+        const ctidTraderAccountId = String(descriptor.ctidTraderAccountId);
+        try {
+          const profile = await fetchCtraderAccountProfile({
+            environment: descriptor.isLive ? "live" : "demo",
+            ctidTraderAccountId,
+            accessToken: tokens.accessToken,
+          });
+          profiles.set(ctidTraderAccountId, profile);
+        } catch (error) {
+          console.warn("cTrader account profile will be loaded during sync", safeMessage(error));
+        }
+      }));
     }
 
     const connectedAt = new Date();
-    const accounts = await prisma.$transaction(
+    const result = await prisma.$transaction(
       async (tx) => {
-        const grant = await tx.ctraderOAuthGrant.upsert({
-          where: { userId: user.id },
-          create: {
+        await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${user.id} FOR NO KEY UPDATE`;
+        const ctidUserId = authorized.ctidUserId;
+        const knownGrant = ctidUserId
+          ? await tx.ctraderOAuthGrant.findUnique({ where: { userId_ctidUserId: { userId: user.id, ctidUserId } } })
+          : null;
+        // A legacy grant has no cTrader profile ID. A shared authorized account
+        // identifies it. When the provider omits a profile ID, use the same match.
+        const grantForAccounts = knownGrant ?? await tx.ctraderOAuthGrant.findFirst({
+          where: {
             userId: user.id,
-            accessTokenEncrypted: encryptCtraderToken(tokens.accessToken),
-            refreshTokenEncrypted: encryptCtraderToken(tokens.refreshToken),
-            accessTokenExpiresAt: new Date(Date.now() + tokens.expiresIn * 1000),
-            permissionScope: authorized.permissionScope,
-          },
-          update: {
-            accessTokenEncrypted: encryptCtraderToken(tokens.accessToken),
-            refreshTokenEncrypted: encryptCtraderToken(tokens.refreshToken),
-            accessTokenExpiresAt: new Date(Date.now() + tokens.expiresIn * 1000),
-            permissionScope: authorized.permissionScope,
+            ...(ctidUserId ? { ctidUserId: null } : {}),
+            connections: { some: { ctidTraderAccountId: { in: authorizedIds } } },
           },
         });
-        const authorizedIds = profiles.map((profile) => profile.ctidTraderAccountId);
-        await tx.ctraderDirectConnection.updateMany({
-          where: { userId: user.id, ctidTraderAccountId: { notIn: authorizedIds } },
-          data: {
-            enabled: false,
-            status: CtraderDirectConnectionStatus.DISCONNECTED,
-            leaseOwner: null,
-            leaseUntil: null,
-          },
-        });
+        const credential = {
+          accessTokenEncrypted: encryptCtraderToken(tokens.accessToken),
+          refreshTokenEncrypted: encryptCtraderToken(tokens.refreshToken),
+          accessTokenExpiresAt: new Date(connectedAt.getTime() + tokens.expiresIn * 1000),
+          permissionScope: authorized.permissionScope,
+        };
+        const grant = grantForAccounts
+          ? await tx.ctraderOAuthGrant.update({
+              where: { id: grantForAccounts.id },
+              data: { ...credential, ctidUserId: ctidUserId ?? grantForAccounts.ctidUserId },
+            })
+          : await tx.ctraderOAuthGrant.create({ data: { userId: user.id, ctidUserId, ...credential } });
 
-        const saved = [];
-        for (const profile of profiles) {
-          const { descriptor, snapshot, ctidTraderAccountId, environment } = profile;
-          const trader = snapshot.trader;
-          const traderLogin = String(trader.traderLogin || descriptor.traderLogin || "") || null;
-          const brokerName = trader.brokerName || descriptor.brokerTitleShort || "cTrader";
-          const asset = snapshot.assets.find(
-            (item) => String(item.assetId) === String(trader.depositAssetId)
-          );
-          const moneyDigits = Number.isFinite(Number(trader.moneyDigits)) ? Number(trader.moneyDigits) : 2;
-          const balance = Number(trader.balance) / 10 ** moneyDigits;
-          const existing = await tx.ctraderDirectConnection.findUnique({
-            where: {
-              userId_ctidTraderAccountId: { userId: user.id, ctidTraderAccountId },
+        if (authorized.complete) {
+          await tx.ctraderDirectConnection.updateMany({
+            where: { userId: user.id, grantId: grant.id, ctidTraderAccountId: { notIn: authorizedIds } },
+            data: {
+              enabled: false,
+              status: CtraderDirectConnectionStatus.DISCONNECTED,
+              leaseOwner: null,
+              leaseUntil: null,
             },
-            select: { id: true, accountId: true },
           });
-          let accountId = existing?.accountId;
-          if (!accountId) {
-            const created = await tx.tradingAccount.create({
-              data: {
-                userId: user.id,
-                name: traderLogin ? `cTrader ${traderLogin}` : `cTrader ${ctidTraderAccountId}`,
-                broker: brokerName,
-                platform: "cTrader",
-                currency: asset?.name || "USD",
-                balance: new Prisma.Decimal(Number.isFinite(balance) ? balance : 0),
-                ctraderAccountId: ctidTraderAccountId,
-                ingestionMode: "DIRECT_CTRADER",
-                journalEnabled: false,
-                lastConnectedAt: connectedAt,
-              },
-              select: { id: true },
-            });
-            accountId = created.id;
-          } else {
-            await tx.tradingAccount.update({
-              where: { id: accountId },
-              data: {
-                name: traderLogin ? `cTrader ${traderLogin}` : undefined,
-                broker: brokerName,
-                platform: "cTrader",
-                currency: asset?.name || undefined,
-                balance: Number.isFinite(balance) ? new Prisma.Decimal(balance) : undefined,
-                ctraderAccountId: ctidTraderAccountId,
-                ingestionMode: "DIRECT_CTRADER",
-                journalEnabled: false,
-                lastConnectedAt: connectedAt,
-              },
-            });
-          }
+        }
 
-          const registrationTimestamp = Number(trader.registrationTimestamp);
-          const registeredAt = Number.isFinite(registrationTimestamp)
-            ? new Date(registrationTimestamp)
-            : EARLIEST_HISTORY_DATE;
-          const historyStartAt = verified.historyMode === "new"
-            ? connectedAt
-            : registeredAt > EARLIEST_HISTORY_DATE
-              ? registeredAt
-              : EARLIEST_HISTORY_DATE;
+        const current = await tx.ctraderDirectConnection.findMany({
+          where: { userId: user.id, ctidTraderAccountId: { in: authorizedIds } },
+          select: { id: true, ctidTraderAccountId: true, enabled: true, status: true, cursorAt: true },
+        });
+        const currentById = new Map(current.map((connection) => [connection.ctidTraderAccountId, connection]));
+        const added: string[] = [];
+        let reconnected = 0;
+        for (const descriptor of authorized.accounts) {
+          const ctidTraderAccountId = String(descriptor.ctidTraderAccountId);
+          const environment = descriptor.isLive ? "live" : "demo";
+          const existing = currentById.get(ctidTraderAccountId);
           if (existing) {
+            const needsSync = !existing.enabled || existing.status === CtraderDirectConnectionStatus.ERROR;
             await tx.ctraderDirectConnection.update({
               where: { id: existing.id },
               data: {
                 grantId: grant.id,
-                traderLogin,
                 environment,
-                brokerName,
                 enabled: true,
-                status: CtraderDirectConnectionStatus.INITIAL_SYNC,
-                historyStartAt,
-                cursorAt: null,
-                lastError: null,
-                leaseOwner: null,
-                leaseUntil: null,
                 lastConnectedAt: connectedAt,
+                ...(needsSync ? {
+                  status: existing.cursorAt ? CtraderDirectConnectionStatus.ACTIVE : CtraderDirectConnectionStatus.INITIAL_SYNC,
+                  lastError: null,
+                } : {}),
               },
             });
-          } else {
-            await tx.ctraderDirectConnection.create({
-              data: {
-                userId: user.id,
-                accountId,
-                grantId: grant.id,
-                ctidTraderAccountId,
-                traderLogin,
-                environment,
-                brokerName,
-                status: CtraderDirectConnectionStatus.INITIAL_SYNC,
-                historyStartAt,
-                lastConnectedAt: connectedAt,
-              },
-            });
+            if (needsSync) reconnected++;
+            continue;
           }
-          saved.push(
-            await tx.tradingAccount.findUniqueOrThrow({
-              where: { id: accountId },
-              select: accountSelect,
-            })
-          );
+
+          const profile = profiles.get(ctidTraderAccountId);
+          const trader = profile?.trader;
+          const traderLogin = String(trader?.traderLogin || descriptor.traderLogin || "") || null;
+          const brokerName = trader?.brokerName || descriptor.brokerTitleShort || "cTrader";
+          const asset = profile?.assets.find((item) => String(item.assetId) === String(trader?.depositAssetId));
+          const balance = Number(trader?.balance) / 10 ** (trader?.moneyDigits ?? 2);
+          const registeredAt = new Date(Number(trader?.registrationTimestamp));
+          const historyStartAt = verified.historyMode === "new"
+            ? connectedAt
+            : registeredAt > EARLIEST_HISTORY_DATE && registeredAt <= connectedAt
+              ? registeredAt
+              : EARLIEST_HISTORY_DATE;
+          const account = await tx.tradingAccount.create({
+            data: {
+              userId: user.id,
+              name: `cTrader ${traderLogin || ctidTraderAccountId}`,
+              broker: brokerName,
+              platform: "cTrader",
+              currency: asset?.name || "USD",
+              balance: Number.isFinite(balance) ? new Prisma.Decimal(balance) : undefined,
+              ctraderAccountId: ctidTraderAccountId,
+              ingestionMode: "DIRECT_CTRADER",
+              journalEnabled: false,
+              lastConnectedAt: connectedAt,
+              ctraderConnection: {
+                create: {
+                  userId: user.id,
+                  grantId: grant.id,
+                  ctidTraderAccountId,
+                  traderLogin,
+                  environment,
+                  brokerName,
+                  status: CtraderDirectConnectionStatus.INITIAL_SYNC,
+                  historyStartAt,
+                  lastConnectedAt: connectedAt,
+                },
+              },
+            },
+            select: { id: true },
+          });
+          added.push(account.id);
         }
-        return saved;
+        return { added, reconnected };
       },
       { timeout: 60_000 }
     );
@@ -244,10 +231,10 @@ export async function GET(request: Request) {
         request,
         {
           ctrader: "connected",
-          accounts: String(accounts.length),
-          ...(accounts[0]?.id ? { accountId: accounts[0].id } : {}),
+          added: String(result.added.length),
+          reconnected: String(result.reconnected),
+          ...(result.added[0] ? { accountId: result.added[0] } : {}),
         },
-        "/dashboard"
       )
     );
   } catch (error) {

@@ -28,7 +28,9 @@ const navItems = [
   { label: "Payments", labelFa: "پرداخت‌ها", href: "/admin/payments", icon: CreditCard },
   { label: "Subscriptions", labelFa: "اشتراک‌ها", href: "/admin/subscriptions", icon: BadgeDollarSign },
   { label: "Plans", labelFa: "پلن‌ها", href: "/admin/plans", icon: ListChecks },
+  { label: "Learning Path", labelFa: "مسیر یادگیری", href: "/admin/academy", icon: ListChecks },
   { label: "Settings", labelFa: "تنظیمات", href: "/admin/settings", icon: Settings },
+  { label: "Market Intelligence", labelFa: "هوش بازار", href: "/admin/market-intelligence", icon: Gauge },
   { label: "Back to App", labelFa: "بازگشت به برنامه", href: "/dashboard", icon: ExternalLink },
 ];
 
@@ -37,8 +39,11 @@ const pageTitles: Record<string, { en: string; fa: string }> = {
   "/admin/users": { en: "Users", fa: "کاربران" },
   "/admin/payments": { en: "Payments", fa: "پرداخت‌ها" },
   "/admin/subscriptions": { en: "Subscriptions", fa: "اشتراک‌ها" },
+  "/admin/payments/treasury": { en: "TRON treasury", fa: "خزانهٔ ترون" },
   "/admin/plans": { en: "Plans", fa: "پلن‌ها" },
+  "/admin/academy": { en: "Learning Path", fa: "مسیر یادگیری" },
   "/admin/settings": { en: "Settings", fa: "تنظیمات" },
+  "/admin/market-intelligence": { en: "Market Intelligence", fa: "هوش بازار" },
 };
 
 export function AdminShell({

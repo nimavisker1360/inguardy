@@ -6,6 +6,7 @@ import { authErrorResponse, requireUser } from "@/lib/server-auth";
 import { encryptMt5Credential } from "@/server/mt5-direct/credential-vault";
 import { Mt5BridgeError } from "@/server/mt5-direct/python-bridge";
 import { testMt5Credentials } from "@/server/mt5-direct/sync-service";
+import { canLinkMt5Account } from "@/server/mt5-direct/account-link";
 import {
   assertUserCanUseJournal,
   JournalSubscriptionError,
@@ -20,8 +21,8 @@ function textValue(value: unknown) {
   return typeof value === "string" ? value.trim() : "";
 }
 
-function historyStart(body: Record<string, unknown>) {
-  if (body.historyMode === "new") {
+function historyStart(body: Record<string, unknown>, platform: "MT4" | "MT5") {
+  if (platform === "MT4" && body.historyMode === "new") {
     return new Date();
   }
 
@@ -40,41 +41,50 @@ export async function POST(request: Request) {
     const user = await requireUser();
     await assertUserCanUseJournal(user.id);
 
-    const body = (await request.json()) as Record<string, unknown>;
+    const body = await request.json().catch(() => null) as Record<string, unknown> | null;
+    if (!body || typeof body !== "object" || Array.isArray(body) ||
+        (body.platform !== undefined && body.platform !== "MT4" && body.platform !== "MT5")) {
+      return NextResponse.json({ success: false, message: "Choose MetaTrader 4 or MetaTrader 5" }, { status: 400 });
+    }
+    const platform = body.platform === "MT4" ? "MT4" : "MT5";
     const server = textValue(body.server);
-    const login = textValue(body.login);
+    const login = textValue(body.login).replace(/^0+(?=\d)/, "");
     const password = typeof body.password === "string" ? body.password : "";
     const requestedAccountId = textValue(body.accountId) || null;
 
-    if (!server || server.length > 160) {
+    if (!server || server.length > 160 || /[\r\n\x00]/.test(server)) {
       return NextResponse.json(
-        { success: false, message: "A valid MT5 broker server is required" },
+        { success: false, message: `A valid ${platform} broker server is required` },
         { status: 400 }
       );
     }
-    if (!/^\d{3,20}$/.test(login)) {
+    if (!/^\d{3,20}$/.test(login) || (platform === "MT4" && Number(login) > 2_147_483_647)) {
       return NextResponse.json(
-        { success: false, message: "A valid numeric MT5 login is required" },
+        { success: false, message: `A valid numeric ${platform} login is required` },
         { status: 400 }
       );
     }
-    if (!password || password.length > 512) {
+    if (!password || password.length > 512 || /[\r\n\x00]/.test(password)) {
       return NextResponse.json(
-        { success: false, message: "The MT5 account or investor password is required" },
+        { success: false, message: `The ${platform} account password is required` },
         { status: 400 }
       );
     }
 
-    const [snapshot, existingConnection, requestedAccount] = await Promise.all([
-      testMt5Credentials({ server, login, password }),
-      prisma.mt5DirectConnection.findUnique({
-        where: { userId_server_login: { userId: user.id, server, login } },
+    const [existingConnection, requestedAccount] = await Promise.all([
+      prisma.mt5DirectConnection.findFirst({
+        where: { userId: user.id, platform, server: { equals: server, mode: "insensitive" }, login },
         select: { id: true, accountId: true },
       }),
       requestedAccountId
         ? prisma.tradingAccount.findFirst({
             where: { id: requestedAccountId, userId: user.id },
-            select: { id: true },
+            select: {
+              id: true, platform: true, mt5AccountNumber: true,
+              ctraderAccountId: true, tradeLockerAccountId: true,
+              directConnection: { select: { id: true } },
+              _count: { select: { trades: true } },
+            },
           })
         : Promise.resolve(null),
     ]);
@@ -91,38 +101,49 @@ export async function POST(request: Request) {
       existingConnection.accountId !== requestedAccountId
     ) {
       return NextResponse.json(
-        { success: false, message: "This MT5 login is already connected" },
+        { success: false, message: `This ${platform} login is already connected` },
         { status: 409 }
       );
     }
-    if (String(snapshot.account.login) !== login) {
+    if (requestedAccount && !canLinkMt5Account(requestedAccount, existingConnection?.accountId === requestedAccount.id, platform)) {
       return NextResponse.json(
-        { success: false, message: "MT5 returned a different account login" },
+        { success: false, message: "This journal account already contains another trading account. Add a new account to preserve its history." },
+        { status: 409 }
+      );
+    }
+    const snapshot = await testMt5Credentials({ platform, server, login, password });
+    const brokerServer = snapshot.account.server;
+    if (
+      String(snapshot.account.login) !== login ||
+      !brokerServer || brokerServer.toLowerCase() !== server.toLowerCase()
+    ) {
+      return NextResponse.json(
+        { success: false, message: `${platform} returned a different broker account` },
         { status: 422 }
       );
     }
 
     const credentialEncrypted = encryptMt5Credential(password);
-    const startAt = historyStart(body);
+    const ingestionMode = platform === "MT4" ? "DIRECT_MT4" : "DIRECT_MT5";
+    const startAt = historyStart(body, platform);
     const connectedAt = new Date();
     const account = await prisma.$transaction(async (tx) => {
       let accountId = existingConnection?.accountId || requestedAccount?.id;
-      let connectionId = existingConnection?.id;
 
       if (!accountId) {
         const created = await tx.tradingAccount.create({
           data: {
             userId: user.id,
-            name: snapshot.account.name || `MT5 ${login}`,
-            broker: snapshot.account.company || server,
-            platform: "MT5",
+            name: snapshot.account.name || `${platform} ${login}`,
+            broker: snapshot.account.company || brokerServer,
+            platform,
             currency: snapshot.account.currency || "USD",
             balance:
               snapshot.account.balance === undefined
                 ? null
                 : new Prisma.Decimal(snapshot.account.balance),
             mt5AccountNumber: login,
-            ingestionMode: "DIRECT_MT5",
+            ingestionMode,
             journalEnabled: false,
             lastConnectedAt: connectedAt,
           },
@@ -134,15 +155,15 @@ export async function POST(request: Request) {
           where: { id: accountId },
           data: {
             name: snapshot.account.name || undefined,
-            broker: snapshot.account.company || server,
-            platform: "MT5",
+            broker: snapshot.account.company || brokerServer,
+            platform,
             currency: snapshot.account.currency || undefined,
             balance:
               snapshot.account.balance === undefined
                 ? undefined
                 : new Prisma.Decimal(snapshot.account.balance),
             mt5AccountNumber: login,
-            ingestionMode: "DIRECT_MT5",
+            ingestionMode,
             journalEnabled: false,
             lastConnectedAt: connectedAt,
           },
@@ -150,53 +171,44 @@ export async function POST(request: Request) {
       }
 
       if (existingConnection) {
-        await tx.mt5DirectConnection.update({
-          where: { id: existingConnection.id },
-          data: {
-            credentialEncrypted,
-            enabled: true,
-            status: Mt5DirectConnectionStatus.INITIAL_SYNC,
-            historyStartAt: startAt,
-            cursorAt: null,
-            lastError: null,
-            leaseOwner: null,
-            leaseUntil: null,
-            lastConnectedAt: connectedAt,
-          },
-        });
+        const connectionData = {
+          credentialEncrypted,
+          enabled: true,
+          status: Mt5DirectConnectionStatus.INITIAL_SYNC,
+          historyStartAt: startAt,
+          lastError: null,
+          leaseOwner: null,
+          leaseUntil: null,
+          lastConnectedAt: connectedAt,
+        };
+        // Resume only when the saved history already starts at the requested date.
+        const resumed = platform === "MT5" && body.historyMode === "new" && (
+          await tx.mt5DirectConnection.updateMany({
+            where: { id: existingConnection.id, historyStartAt: startAt },
+            data: connectionData,
+          })
+        ).count === 1;
+        if (!resumed) {
+          await tx.mt5DirectConnection.update({
+            where: { id: existingConnection.id },
+            data: { ...connectionData, cursorAt: null },
+          });
+        }
       } else {
-        const createdConnection = await tx.mt5DirectConnection.create({
+        await tx.mt5DirectConnection.create({
           data: {
             userId: user.id,
             accountId,
-            server,
+            platform,
+            server: brokerServer,
             login,
             credentialEncrypted,
             status: Mt5DirectConnectionStatus.INITIAL_SYNC,
             historyStartAt: startAt,
             lastConnectedAt: connectedAt,
           },
-          select: { id: true },
         });
-        connectionId = createdConnection.id;
       }
-
-      // A desktop MT5 terminal can keep only one broker account active at a
-      // time. Leaving older direct connections enabled makes the background
-      // worker repeatedly switch the visible terminal between accounts.
-      await tx.mt5DirectConnection.updateMany({
-        where: {
-          userId: user.id,
-          id: { not: connectionId },
-          enabled: true,
-        },
-        data: {
-          enabled: false,
-          status: Mt5DirectConnectionStatus.DISCONNECTED,
-          leaseOwner: null,
-          leaseUntil: null,
-        },
-      });
 
       return tx.tradingAccount.findUniqueOrThrow({
         where: { id: accountId },
@@ -226,13 +238,13 @@ export async function POST(request: Request) {
     }
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       return NextResponse.json(
-        { success: false, message: "This MT5 account is already connected" },
+        { success: false, message: "This MetaTrader account is already connected" },
         { status: 409 }
       );
     }
 
     return NextResponse.json(
-      { success: false, message: "Failed to save the MT5 connection" },
+      { success: false, message: "Failed to save the MetaTrader connection" },
       { status: 500 }
     );
   }

@@ -43,7 +43,7 @@ export async function POST(_request: Request, context: RouteContext) {
     }
 
     try {
-      const result = await synchronizeMt5Connection(account.directConnection.id);
+      const result = await synchronizeMt5Connection(account.directConnection.id, leaseOwner);
       return NextResponse.json({
         success: true,
         data: {

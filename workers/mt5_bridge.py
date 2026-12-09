@@ -6,7 +6,8 @@ import time
 from datetime import datetime, timedelta, timezone
 
 from mt5_chart import render_mt5_chart
-from mt5_bridge_contract import collect_symbol_infos
+from mt5_candles import CandleHistoryError, read_mt5_candles
+from mt5_bridge_contract import collect_symbol_infos, reconcile_position_history
 
 
 ID_FIELDS = {
@@ -164,7 +165,14 @@ def main():
             and str(account.server).casefold() == server.casefold()
         )
 
-        if not account_matches and operation != "snapshot":
+        if not account_matches:
+            if operation == "snapshot":
+                emit(safe_error(
+                    "MT5_ACCOUNT_NOT_ACTIVE",
+                    "Sign in to this broker account in MetaTrader 5 first. "
+                    "Use a separate MT5 terminal for each account you want to keep connected.",
+                ))
+                return 5
             active_login = getattr(account, "login", "another account")
             emit(
                 safe_error(
@@ -175,7 +183,7 @@ def main():
             )
             return 5
 
-        if not account_matches:
+        if operation == "snapshot":
             authorized = bool(
                 mt5.login(
                     numeric_login,
@@ -185,18 +193,17 @@ def main():
                 )
             )
             account = mt5.account_info()
-        else:
-            authorized = True
-
-        if not authorized:
+            if not authorized:
+                error = mt5.last_error()
+                emit(safe_error("MT5_AUTH_FAILED", f"MetaTrader account authorization failed ({error[0]}): {error[1]}"))
+                return 5
             account_matches = (
                 account is not None
                 and int(account.login) == numeric_login
                 and str(account.server).casefold() == server.casefold()
             )
             if not account_matches:
-                error = mt5.last_error()
-                emit(safe_error("MT5_AUTH_FAILED", f"MetaTrader account authorization failed ({error[0]}): {error[1]}"))
+                emit(safe_error("MT5_ACCOUNT_NOT_ACTIVE", "The active MetaTrader account changed during login."))
                 return 5
 
         terminal = mt5.terminal_info()
@@ -215,6 +222,19 @@ def main():
             "historyOrders": [],
             "symbols": [],
         }
+
+        if operation == "candles":
+            try:
+                response["candles"] = read_mt5_candles(mt5, request)
+            except CandleHistoryError as error:
+                emit(safe_error(error.code, str(error)))
+                return 10
+            current_account = mt5.account_info()
+            if current_account is None or int(current_account.login) != numeric_login or str(current_account.server).casefold() != server.casefold():
+                emit(safe_error("MT5_ACCOUNT_NOT_ACTIVE", "The MT5 account changed while reading candle history."))
+                return 5
+            emit(response)
+            return 0
 
         deals = []
         history_orders = []
@@ -257,6 +277,21 @@ def main():
                 emit(safe_error("ORDER_HISTORY_FAILED", f"Could not read order history ({error[0]}): {error[1]}"))
                 return 7
             response["historyOrders"] = [serialize_tuple(order) for order in history_orders]
+
+            try:
+                recovered_deals, recovered_orders, recovered_ids = reconcile_position_history(
+                    mt5, request.get("positionIds") or [], positions
+                )
+            except (ValueError, RuntimeError) as error:
+                emit(safe_error("RECONCILIATION_FAILED", str(error)))
+                return 7
+            response["reconciliation"] = {
+                "deals": [serialize_tuple(deal) for deal in recovered_deals],
+                "historyOrders": [serialize_tuple(order) for order in recovered_orders],
+                "positionIds": recovered_ids,
+            }
+            deals = list(deals) + recovered_deals
+            history_orders = list(history_orders) + recovered_orders
 
         response["symbols"] = [
             serialize_tuple(info)

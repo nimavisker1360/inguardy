@@ -40,7 +40,7 @@ const plans = [
   {
     name: "Pro Monthly",
     slug: "pro-monthly",
-    description: "Monthly Pro access paid manually with USDT.",
+    description: "Full Pro access for 15 USD per month, paid with USDT.",
     priceUSDT: "15",
     durationDays: 30,
     maxTrades: null,
@@ -57,8 +57,8 @@ const plans = [
   {
     name: "Pro Yearly",
     slug: "pro-yearly",
-    description: "Yearly Pro access paid manually with USDT.",
-    priceUSDT: "150",
+    description: "Full Pro access for 144 USD per year (12 USD/month), paid with USDT.",
+    priceUSDT: "144",
     durationDays: 365,
     maxTrades: null,
     maxScreenshots: null,

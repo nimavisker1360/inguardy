@@ -1,3 +1,9 @@
+import {
+  CTRADER_DIRECT_TRADE_SOURCE,
+  MT5_DIRECT_TRADE_SOURCE,
+  TRADELOCKER_DIRECT_TRADE_SOURCE,
+} from "@/lib/journal/trade-source";
+
 export const PROP_FIRM_RULE_PROFILES = [
   {
     id: "CUSTOM",
@@ -131,6 +137,7 @@ export function getPropFirmDayKey(date: Date, timeZone: string) {
 }
 
 export function netTradePnl(trade: {
+  source?: string | null;
   profitLoss?: unknown;
   commission?: unknown;
   swap?: unknown;
@@ -140,7 +147,15 @@ export function netTradePnl(trade: {
     return Number.isFinite(parsed) ? parsed : 0;
   };
 
-  return number(trade.profitLoss) + number(trade.commission) + number(trade.swap);
+  const profit = number(trade.profitLoss);
+  if (
+    trade.source === MT5_DIRECT_TRADE_SOURCE ||
+    trade.source === CTRADER_DIRECT_TRADE_SOURCE ||
+    trade.source === TRADELOCKER_DIRECT_TRADE_SOURCE
+  ) {
+    return profit;
+  }
+  return Number((profit + number(trade.commission) + number(trade.swap)).toFixed(2));
 }
 
 export function calculatePropFirmRuleMetrics(input: {

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { ArrowRight, Expand, LoaderCircle, MessageSquarePlus, Send, X } from "lucide-react";
 import { journalAiPrompts, useJournalAiChat } from "@/components/dashboard/useJournalAiChat";
+import { aiDailyAllowanceLabel } from "@/lib/ai-daily-limit";
 import { cn } from "@/lib/utils";
 
 type DashboardAiAssistantProps = {
@@ -117,10 +118,10 @@ export function DashboardAiAssistant({
         className="group mt-5 flex min-h-[70px] w-full max-w-[520px] items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 text-start shadow-[0_8px_25px_rgba(15,23,42,0.08)] transition focus-within:border-sky-400 focus-within:shadow-[0_12px_30px_rgba(14,165,233,0.12)] dark:border-slate-700 dark:bg-slate-900 dark:focus-within:border-sky-600"
       >
         <span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl bg-[#15191f] shadow-sm">
-          <Image src="/images/ingyardy-ai.png" alt="Ingyardy AI" width={40} height={40} className="h-9 w-9 object-contain" />
+          <Image src="/images/inguardy-ai.png" alt="Inguardy AI" width={40} height={40} className="h-9 w-9 object-contain" />
         </span>
         <label className="min-w-0 flex-1">
-          <span className="block text-sm font-bold text-slate-950 dark:text-white">Ingyardy AI</span>
+          <span className="block text-sm font-bold text-slate-950 dark:text-white">Inguardy AI</span>
           <input
             value={input}
             onChange={(event) => setInput(event.target.value)}
@@ -160,7 +161,7 @@ export function DashboardAiAssistant({
           <section
             role="dialog"
             aria-modal="true"
-            aria-label={isRtl ? "گفتگو با هوش مصنوعی اینگاردی" : "Chat with Ingyardy AI"}
+            aria-label={isRtl ? "گفتگو با هوش مصنوعی اینگاردی" : "Chat with Inguardy AI"}
             dir={isRtl ? "rtl" : "ltr"}
             className={cn(
               "absolute inset-y-0 flex w-full flex-col border-slate-200 bg-white shadow-[-16px_0_50px_rgba(15,23,42,0.16)] dark:border-slate-700 dark:bg-slate-950 sm:max-w-[460px]",
@@ -202,9 +203,9 @@ export function DashboardAiAssistant({
               {messages.length === 0 && !loading ? (
                 <div className="mx-auto flex h-full max-w-[340px] flex-col items-center justify-center text-center">
                   <span className="grid h-16 w-16 place-items-center overflow-hidden rounded-2xl bg-slate-950 shadow-lg ring-4 ring-sky-100 dark:ring-sky-950">
-                    <Image src="/images/ingyardy-ai.png" alt="Ingyardy AI" width={64} height={64} className="h-14 w-14 object-contain" />
+                    <Image src="/images/inguardy-ai.png" alt="Inguardy AI" width={64} height={64} className="h-14 w-14 object-contain" />
                   </span>
-                  <h2 className="mt-5 text-lg font-bold text-slate-950 dark:text-white">Ingyardy AI</h2>
+                  <h2 className="mt-5 text-lg font-bold text-slate-950 dark:text-white">Inguardy AI</h2>
                   <p className="mt-2 text-sm leading-6 text-slate-500 dark:text-slate-400">
                     {isRtl
                       ? "از معاملات، آمار، اشتباهات، احساسات و یادداشت‌های ژورنال خود سؤال کنید."
@@ -217,7 +218,7 @@ export function DashboardAiAssistant({
                     <div key={message.id} className={cn("flex gap-2.5", message.role === "user" && "justify-end")}>
                       {message.role === "assistant" && (
                         <span className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full bg-slate-950 ring-2 ring-sky-100 dark:ring-sky-950">
-                          <Image src="/images/ingyardy-ai.png" alt="" width={32} height={32} className="h-7 w-7 object-contain" />
+                          <Image src="/images/inguardy-ai.png" alt="" width={32} height={32} className="h-7 w-7 object-contain" />
                         </span>
                       )}
                       <div
@@ -237,7 +238,7 @@ export function DashboardAiAssistant({
                   {loading && (
                     <div className="flex items-center gap-2.5">
                       <span className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full bg-slate-950 ring-2 ring-sky-100 dark:ring-sky-950">
-                        <Image src="/images/ingyardy-ai.png" alt="" width={32} height={32} className="h-7 w-7 object-contain" />
+                        <Image src="/images/inguardy-ai.png" alt="" width={32} height={32} className="h-7 w-7 object-contain" />
                       </span>
                       <span className="flex items-center gap-1 rounded-2xl rounded-tl-md border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900">
                         <i className="h-1.5 w-1.5 animate-bounce rounded-full bg-sky-500 [animation-delay:-.3s]" />
@@ -270,6 +271,7 @@ export function DashboardAiAssistant({
                   {loading ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Send className={cn("h-4 w-4", isRtl && "rotate-180")} />}
                 </button>
               </form>
+              <p className="mt-2 text-center text-xs text-slate-500 dark:text-slate-400">{aiDailyAllowanceLabel(language)}</p>
               <p className="mt-2 text-center text-[10px] text-slate-400">
                 {isRtl ? "پاسخ‌ها فقط بر اساس ژورنال شما هستند و توصیه مالی محسوب نمی‌شوند." : "Answers use your journal only and are not financial advice."}
               </p>

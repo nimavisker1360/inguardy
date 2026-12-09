@@ -41,8 +41,8 @@ function weightedPrice<T>(items: T[], volume: (item: T) => number, price: (item:
   return items.reduce((total, item) => total + volume(item) * price(item), 0) / totalVolume;
 }
 
-function positionIdentity(position: Mt5BridgePosition) {
-  return String(position.identifier || position.ticket || "");
+export function positionIdentity(position: Mt5BridgePosition) {
+  return String(position.identifier && position.identifier !== "0" ? position.identifier : position.ticket || "");
 }
 
 function positionOpenedAt(position: Mt5BridgePosition) {
@@ -85,10 +85,10 @@ export async function persistMt5Deals(
   connection: Mt5DirectConnection,
   deals: Mt5BridgeDeal[]
 ) {
-  const normalized = deals.filter((deal) =>
+  const normalized = [...new Map(deals.filter((deal) =>
     (deal.type === BUY_DEAL_TYPE || deal.type === SELL_DEAL_TYPE) &&
     deal.position_id && deal.position_id !== "0" && deal.symbol
-  );
+  ).map(deal => [String(deal.ticket), deal])).values()];
   if (normalized.length === 0) return { created: 0, positionIds: [] as string[] };
 
   const result = await tx.mt5BrokerDeal.createMany({
@@ -195,14 +195,22 @@ export async function projectMt5Positions(
       deal.entryType === ENTRY_OUT || deal.entryType === ENTRY_OUT_BY || deal.entryType === ENTRY_INOUT
     );
     const openPosition = openPositionMap.get(positionId);
-    if (entryDeals.length === 0 && !openPosition) continue;
+    const existing = await tx.trade.findUnique({
+      where: { accountId_mt5Ticket: { accountId: connection.accountId, mt5Ticket: positionId } },
+    });
+    if (entryDeals.length === 0 && !openPosition && !existing) continue;
+    // Missing broker history is not evidence that an already closed trade reopened.
+    if (!openPosition && exitDeals.length === 0 && existing?.status === TradeStatus.CLOSED) continue;
 
     const firstEntry = entryDeals[0];
     const direction = firstEntry
       ? (firstEntry.dealType === BUY_DEAL_TYPE ? TradeDirection.BUY : TradeDirection.SELL)
-      : (openPosition!.type === BUY_DEAL_TYPE ? TradeDirection.BUY : TradeDirection.SELL);
-    const openedAt = firstEntry?.executedAt ?? positionOpenedAt(openPosition!);
-    const symbol = firstEntry?.symbol ?? openPosition!.symbol;
+      : openPosition
+        ? (openPosition.type === BUY_DEAL_TYPE ? TradeDirection.BUY : TradeDirection.SELL)
+        : existing!.direction;
+    const openedAt = firstEntry?.executedAt ?? (openPosition ? positionOpenedAt(openPosition) : existing?.openedAt) ?? marketDeals[0]?.executedAt;
+    if (!openedAt) continue;
+    const symbol = firstEntry?.symbol ?? openPosition?.symbol ?? existing!.symbol;
     const entryVolume = entryDeals.reduce((sum, deal) => sum + Number(deal.volume), 0);
     const entryPrice = openPosition?.price_open || weightedPrice(entryDeals, (deal) => Number(deal.volume), (deal) => Number(deal.price));
     const lotSize = openPosition?.volume || entryVolume;
@@ -213,14 +221,6 @@ export async function projectMt5Positions(
     const recoveredProtection = extractInitialProtection(openingOrder);
     const currentStopLoss = positiveNumber(openPosition?.sl);
     const currentTakeProfit = positiveNumber(openPosition?.tp);
-    const existing = await tx.trade.findUnique({
-      where: { accountId_mt5Ticket: { accountId: connection.accountId, mt5Ticket: positionId } },
-      select: {
-        id: true, reviewStatus: true, entryPrice: true, lotSize: true,
-        initialStopLoss: true, initialTakeProfit: true,
-        balanceAtOpen: true, equityAtOpen: true, riskAmount: true,
-      },
-    });
     const initialStopLoss = existing?.initialStopLoss ? Number(existing.initialStopLoss) : recoveredProtection.stopLoss ?? currentStopLoss;
     const initialTakeProfit = existing?.initialTakeProfit ? Number(existing.initialTakeProfit) : recoveredProtection.takeProfit ?? currentTakeProfit;
     const resolvedEntryPrice = entryPrice ?? (existing?.entryPrice ? Number(existing.entryPrice) : null);
@@ -233,12 +233,17 @@ export async function projectMt5Positions(
     const realizedPnl = marketDeals.reduce(
       (sum, deal) => sum + Number(deal.profit) + Number(deal.commission) + Number(deal.swap) + Number(deal.fee), 0
     );
-    const netPnl = openPosition ? numberValue(openPosition.profit) + numberValue(openPosition.swap) + commission : realizedPnl;
-    const closedAt = !openPosition && exitDeals.length > 0 ? exitDeals[exitDeals.length - 1].executedAt : null;
+    const netPnl = openPosition ? realizedPnl + numberValue(openPosition.profit) + numberValue(openPosition.swap) : realizedPnl;
+    const exitVolume = exitDeals.reduce((sum, deal) => sum + Number(deal.volume), 0);
+    const expectedVolume = entryVolume || Number(existing?.lotSize || 0);
+    // Historical batches can stop after a partial exit. Await the final exit.
+    const fullyExited = exitVolume + 0.00000001 >= expectedVolume && expectedVolume > 0;
+    if (!openPosition && !fullyExited && existing?.status === TradeStatus.CLOSED) continue;
+    const closedAt = !openPosition && exitDeals.length > 0 && fullyExited ? exitDeals[exitDeals.length - 1].executedAt : null;
     const brokerData = {
       symbol,
       direction,
-      status: openPosition ? TradeStatus.OPEN : TradeStatus.CLOSED,
+      status: closedAt ? TradeStatus.CLOSED : TradeStatus.OPEN,
       entryPrice: resolvedEntryPrice === null ? undefined : new Prisma.Decimal(resolvedEntryPrice),
       exitPrice: exitPrice === null ? undefined : new Prisma.Decimal(exitPrice),
       stopLoss: openPosition ? decimalOrNull(currentStopLoss) : (recoveredProtection.stopLoss === null ? undefined : new Prisma.Decimal(recoveredProtection.stopLoss)),
@@ -257,7 +262,7 @@ export async function projectMt5Positions(
       openedAt,
       closedAt,
       session: getTradingSessionLabel(openedAt),
-      source: "MT5_DIRECT",
+      source: connection.platform === "MT4" ? "MT4" : "MT5_DIRECT",
       reviewStatus: existing?.reviewStatus === TradeReviewStatus.REVIEWED ? TradeReviewStatus.REVIEWED : TradeReviewStatus.NEEDS_REVIEW,
       ...enrichment,
     };

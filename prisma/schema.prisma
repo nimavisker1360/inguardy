@@ -83,6 +83,7 @@ enum TradingAccountIngestionMode {
   MANUAL
   EA_LEGACY
   DIRECT_MT5
+  DIRECT_MT4
   DIRECT_CTRADER
   DIRECT_TRADELOCKER
 }
@@ -182,6 +183,7 @@ model User {
   role          UserRole @default(USER)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
+  accountSetupPromptHandledAt DateTime?
 
   sessions                      Session[]
   accounts                      Account[]
@@ -205,8 +207,9 @@ model User {
   adminNotes                    AdminNote[]                @relation("UserAdminNotes")
   authoredAdminNotes            AdminNote[]                @relation("AdminAuthoredNotes")
   marketRadarUsages             MarketRadarAnalysisUsage[]
+  aiDailyUsage                  AiDailyUsage?
   mt5DirectConnections          Mt5DirectConnection[]
-  ctraderOAuthGrant             CtraderOAuthGrant?
+  ctraderOAuthGrants            CtraderOAuthGrant[]
   ctraderDirectConnections      CtraderDirectConnection[]
   tradeLockerConnections        TradeLockerConnection[]
   tradeLockerAuthSessions       TradeLockerAuthSession[]
@@ -222,6 +225,118 @@ model User {
   riskSettings                  RiskSettings[]
   riskEvents                    RiskEvent[]
   riskNotifications             RiskNotification[]
+  priceAlerts                   PriceAlert[]
+  marketWatchlist               MarketWatchlist?
+  academyProgress               AcademyProgress[]
+}
+
+model AcademyLesson {
+  id             String   @id @default(cuid())
+  position       Int      @unique
+  published      Boolean  @default(false)
+  titleEn        String
+  titleFa        String
+  descriptionEn  String   @default("")
+  descriptionFa  String   @default("")
+  videoKey       String?
+  coverKey       String?
+  captionsEnKey  String?
+  captionsFaKey  String?
+  durationMs     Int?
+  watchPercent   Int      @default(90)
+  passPercent    Int      @default(80)
+  questions      Json     @default("[]")
+  revision       Int      @default(1)
+  updatedAt      DateTime @updatedAt
+  progress       AcademyProgress[]
+}
+
+model AcademyProgress {
+  userId            String
+  lessonId          String
+  mediaVersion      String?
+  ranges            Json     @default("[]")
+  resumeMs          Int      @default(0)
+  ended             Boolean  @default(false)
+  passedAt          DateTime?
+  attemptCount      Int      @default(0)
+  lastScore         Int?
+  lastAttemptPassed Boolean?
+  playbackId        String?
+  playbackSequence  Int      @default(0)
+  playbackPosition  Int      @default(0)
+  playbackAt        DateTime?
+  playbackCreditMs  Int      @default(700)
+  updatedAt         DateTime @updatedAt
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lesson            AcademyLesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  attempts          AcademyAttempt[]
+
+  @@id([userId, lessonId])
+  @@index([lessonId])
+}
+
+model AcademyAttempt {
+  userId         String
+  lessonId       String
+  requestId      String
+  lessonRevision Int
+  number         Int
+  score          Int
+  passed         Boolean
+  feedback       Json
+  createdAt      DateTime @default(now())
+  progress       AcademyProgress @relation(fields: [userId, lessonId], references: [userId, lessonId], onDelete: Cascade)
+
+  @@id([userId, lessonId, requestId])
+}
+
+model MarketIntelligenceConfig {
+  id        String   @id
+  settings  Json
+  updatedAt DateTime @updatedAt
+}
+
+model MarketWatchlist {
+  userId      String   @id
+  instruments String[]
+  updatedAt   DateTime @updatedAt
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model MarketDemoState {
+  id        String   @id
+  payload   Json
+  updatedAt DateTime @updatedAt
+}
+
+model AiDailyUsage {
+  userId String   @id
+  day    DateTime @db.Date
+  used   Int
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+}
+
+model PriceAlert {
+  id            String    @id @default(cuid())
+  userId        String
+  symbol        String
+  targetPrice   Decimal   @db.Decimal(18, 8)
+  upperPrice    Decimal?  @db.Decimal(18, 8)
+  createdAt     DateTime  @default(now())
+  triggeredAt   DateTime?
+  matchedAt     DateTime?
+  readAt        DateTime?
+  emailEnabled  Boolean   @default(false)
+  emailSentAt   DateTime?
+  emailAttempts Int       @default(0)
+  emailRetryAt  DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, triggeredAt])
+  @@index([symbol, triggeredAt])
+  @@index([emailEnabled, emailSentAt, emailRetryAt])
 }
 
 model Session {
@@ -314,6 +429,10 @@ model Payment {
   confirmedAt     DateTime?
   rejectedAt      DateTime?
   expiresAt       DateTime?
+  tronAddressIndex Int?          @unique
+  tronVerifiedTxid String?
+  nextVerificationAt DateTime?
+  quotedDurationDays Int?
 
   user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   plan         Plan          @relation(fields: [planId], references: [id], onDelete: Restrict)
@@ -323,6 +442,26 @@ model Payment {
   @@index([planId])
   @@index([status])
   @@index([createdAt])
+  @@index([status, nextVerificationAt])
+}
+
+model TronTreasuryAddress {
+  address          String   @id
+  derivationIndex  Int      @unique
+  destination      String?
+  issuedAt         DateTime
+  balanceUnits     BigInt?
+  receivedUnits    BigInt?
+  sweptUnits       BigInt?
+  outgoingUnits    BigInt?
+  paidFeeSun       BigInt?
+  estimatedFeeSun  BigInt?
+  latestSweepTxid  String?
+  checkedAt        DateTime?
+  nextCheckAt      DateTime @default(now())
+  checkFailed      Boolean  @default(false)
+
+  @@index([nextCheckAt])
 }
 
 model Subscription {
@@ -334,6 +473,7 @@ model Subscription {
   startedAt  DateTime
   expiresAt  DateTime
   canceledAt DateTime?
+  aiTrialUsedAt DateTime?
   createdAt  DateTime           @default(now())
   updatedAt  DateTime           @updatedAt
 
@@ -727,7 +867,8 @@ model TradeLockerAccountSnapshot {
 
 model CtraderOAuthGrant {
   id                    String   @id @default(cuid())
-  userId                String   @unique
+  userId                String
+  ctidUserId            String?
   accessTokenEncrypted  String
   refreshTokenEncrypted String
   accessTokenExpiresAt  DateTime
@@ -738,6 +879,7 @@ model CtraderOAuthGrant {
   user        User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
   connections CtraderDirectConnection[]
 
+  @@unique([userId, ctidUserId])
   @@index([accessTokenExpiresAt])
 }
 
@@ -810,6 +952,7 @@ model Mt5DirectConnection {
   id                  String                    @id @default(cuid())
   userId              String
   accountId           String                    @unique
+  platform            String                    @default("MT5")
   server              String
   login               String
   credentialEncrypted String?
@@ -831,7 +974,7 @@ model Mt5DirectConnection {
   account TradingAccount  @relation(fields: [accountId], references: [id], onDelete: Cascade)
   deals   Mt5BrokerDeal[]
 
-  @@unique([userId, server, login])
+  @@unique([userId, platform, server, login])
   @@index([enabled, status])
   @@index([leaseUntil])
   @@index([lastSyncAt])
@@ -965,8 +1108,11 @@ model BacktestSession {
   timeframe         String
   endDate           DateTime
   historySize       Int
+  historyDays       Int       @default(0)
+  chartAnalysis     Json?
   speed             Int       @default(700)
   status            String    @default("ACTIVE")
+  replayStartTime   DateTime?
   currentCandleTime DateTime?
   activePosition    Json?
   completedAt       DateTime?
@@ -1060,6 +1206,7 @@ model TradeJournalMetadata {
   lessonLearned    String?
   dailyJournal     String?
   checklistResults Json?
+  chartAnalysis    Json?
   psychologyStatus String?
   exitReason       String?
   createdAt        DateTime @default(now())
@@ -1149,6 +1296,7 @@ model DailyJournal {
   improvementPlan        String?
   tomorrowPlan           String?
   endOfDayNotes          String?
+  liquidityObservations  Json               @default("[]")
   status                 DailyJournalStatus @default(DRAFT)
   completedAt            DateTime?
   createdAt              DateTime           @default(now())

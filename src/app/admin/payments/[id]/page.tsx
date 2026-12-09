@@ -77,8 +77,10 @@ export default function AdminPaymentDetailPage({ params }: { params: Promise<{ i
     <div className="space-y-6">
       <div className="flex flex-wrap gap-2">
         <Button asChild variant="outline" className="border-slate-700 text-slate-100 hover:bg-slate-800"><Link href="/admin/payments">Back to Payments</Link></Button>
-        <Button type="button" disabled={!["UNDER_REVIEW", "WAITING_TXID"].includes(payment.status)} onClick={() => mutate("confirm")}>Confirm & Activate Subscription</Button>
-        <Button type="button" variant="destructive" onClick={() => mutate("reject")}>Reject Payment</Button>
+        {!payment.automaticVerification && <>
+          <Button type="button" disabled={!["UNDER_REVIEW", "WAITING_TXID"].includes(payment.status)} onClick={() => mutate("confirm")}>Confirm & Activate Subscription</Button>
+          <Button type="button" variant="destructive" disabled={payment.status === "CONFIRMED"} onClick={() => mutate("reject")}>Reject Payment</Button>
+        </>}
       </div>
 
       <div className="grid gap-6 xl:grid-cols-3">
@@ -102,7 +104,7 @@ export default function AdminPaymentDetailPage({ params }: { params: Promise<{ i
         </AdminCard>
 
         <AdminCard>
-          <h2 className="mb-4 text-sm font-semibold text-white">Manual Verification</h2>
+          <h2 className="mb-4 text-sm font-semibold text-white">{payment.automaticVerification ? "Automatic TRON verification" : "Manual Verification"}</h2>
           <div className="space-y-3">
             <Button type="button" className="w-full" disabled={!payment.txid} onClick={() => navigator.clipboard.writeText(payment.txid).then(() => toast.success("TXID copied"))}>Copy TXID</Button>
             <Button type="button" className="w-full" variant="outline" disabled={!payment.walletAddress} onClick={() => navigator.clipboard.writeText(payment.walletAddress).then(() => toast.success("Wallet copied"))}>Copy Wallet</Button>

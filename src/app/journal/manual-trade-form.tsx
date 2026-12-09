@@ -56,8 +56,6 @@ export function ManualTradeForm({
 
   async function submitTrade(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setSaving(true);
-
     const formData = new FormData(event.currentTarget);
     const payload = {
       symbol: formValue(formData.get("symbol")),
@@ -80,6 +78,12 @@ export function ManualTradeForm({
       accountId,
     };
 
+    if (payload.status === "CLOSED" && payload.profitLoss === undefined) {
+      toast.error(language === "fa" ? "سود و زیان نهایی معامله را از گزارش بروکر وارد کنید." : "Enter the final P&L from your broker for a closed trade.");
+      return;
+    }
+
+    setSaving(true);
     try {
       const response = await fetch("/api/journal/trades", {
         method: "POST",
@@ -177,7 +181,7 @@ export function ManualTradeForm({
             <Field label={t("journal.tradeDetail.riskAmount")}>
               <input name="riskAmount" type="number" step="any" className={inputClass} />
             </Field>
-            <Field label="PnL">
+            <Field label={language === "fa" ? "سود و زیان خالص طبق گزارش بروکر" : "Net P&L from broker"}>
               <input name="profitLoss" type="number" step="any" className={inputClass} />
             </Field>
             <Field label={t("journal.tradeDetail.entryTime")}>

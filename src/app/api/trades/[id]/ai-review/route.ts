@@ -11,6 +11,7 @@ import {
   type ReviewRequirementCode,
 } from "@/lib/journal/review-requirements";
 import { journalTradeInclude, serializeJournalTrade } from "@/lib/journal/prisma-trades";
+import { AiQuotaError, aiQuotaResponse } from "@/server/ai/daily-quota";
 import { GeminiClientError } from "@/server/ai/gemini-client";
 import {
   generateTradeAIReview,
@@ -68,6 +69,7 @@ export async function POST(request: Request, context: RouteContext) {
     const { id } = await context.params;
     const { searchParams } = new URL(request.url);
     const regenerate = searchParams.get("regenerate") === "true";
+    const language = searchParams.get("language") === "fa" ? "fa" : "en";
 
     const trade = await prisma.trade.findFirst({
       where: { id, userId: user.id },
@@ -104,7 +106,7 @@ export async function POST(request: Request, context: RouteContext) {
     await requireFeatureAccess(user.id, "aiAnalysis");
 
     try {
-      const generated = await generateTradeAIReview(trade);
+      const generated = await generateTradeAIReview(trade, language);
       const saved = await saveTradeAIReview({
         tradeId: trade.id,
         userId: user.id,
@@ -117,6 +119,7 @@ export async function POST(request: Request, context: RouteContext) {
         trade: await loadSerializedTrade(user.id, id),
       });
     } catch (error) {
+      if (error instanceof AiQuotaError) throw error;
 
       await prisma.trade.updateMany({
         where: { id, userId: user.id },
@@ -129,6 +132,9 @@ export async function POST(request: Request, context: RouteContext) {
       return aiGenerationErrorResponse(error);
     }
   } catch (error) {
+    const quotaResponse = aiQuotaResponse(error);
+    if (quotaResponse) return quotaResponse;
+
     const authResponse = authErrorResponse(error);
 
     if (authResponse) {

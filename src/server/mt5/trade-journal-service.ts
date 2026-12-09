@@ -175,6 +175,16 @@ async function findDuplicateMt5JournalEventTrade(
     return null;
   }
 
+  // Recovery may describe a previously seen partial exit as a full close.
+  // A broker deal must affect the totals once, regardless of its event label.
+  if (payload.dealTicket) {
+    const recorded = await tx.mt5JournalEvent.findFirst({
+      where: { accountId: account.id, mt5Ticket: payload.ticket, dealTicket: payload.dealTicket },
+      select: { id: true },
+    });
+    if (recorded) return findTradeByMt5Ticket(tx, account.id, payload.ticket);
+  }
+
   const result = await tx.mt5JournalEvent.createMany({
     data: {
       userId: account.userId,
@@ -194,167 +204,29 @@ async function findDuplicateMt5JournalEventTrade(
   return findTradeByMt5Ticket(tx, account.id, payload.ticket);
 }
 
-async function moveDuplicateAccountTrades(
-  tx: Prisma.TransactionClient,
-  duplicateAccountId: string,
-  canonicalAccountId: string
-) {
-  const trades = await tx.trade.findMany({
-    where: { accountId: duplicateAccountId },
-    select: { id: true, mt5Ticket: true },
-  });
-
-  for (const trade of trades) {
-    if (trade.mt5Ticket) {
-      const existingTrade = await tx.trade.findFirst({
-        where: {
-          accountId: canonicalAccountId,
-          mt5Ticket: trade.mt5Ticket,
-          id: { not: trade.id },
-        },
-        select: { id: true },
-      });
-
-      if (existingTrade) {
-        await tx.trade.update({
-          where: { id: trade.id },
-          data: { accountId: canonicalAccountId, mt5Ticket: null },
-        });
-        continue;
-      }
-    }
-
-    await tx.trade.update({
-      where: { id: trade.id },
-      data: { accountId: canonicalAccountId },
-    });
-  }
-}
-
-async function mergeDuplicateMt5Account(
-  tx: Prisma.TransactionClient,
-  duplicate: VerifiedJournalAccount,
-  canonical: VerifiedJournalAccount
-) {
-  await tx.tradingAccount.update({
-    where: { id: duplicate.id },
-    data: {
-      journalSecretHash: null,
-      journalSecretEncrypted: null,
-      journalEnabled: false,
-    },
-  });
-
-  await moveDuplicateAccountTrades(tx, duplicate.id, canonical.id);
-
-  const pendingScreenshots = await tx.mt5PendingScreenshot.findMany({
-    where: { accountId: duplicate.id },
-    select: { id: true, positionId: true, type: true },
-  });
-
-  for (const screenshot of pendingScreenshots) {
-    const existing = await tx.mt5PendingScreenshot.findFirst({
-      where: {
-        accountId: canonical.id,
-        positionId: screenshot.positionId,
-        type: screenshot.type,
-      },
-      select: { id: true },
-    });
-
-    if (existing) {
-      await tx.mt5PendingScreenshot.delete({ where: { id: screenshot.id } });
-    } else {
-      await tx.mt5PendingScreenshot.update({
-        where: { id: screenshot.id },
-        data: { accountId: canonical.id },
-      });
-    }
-  }
-
-  await tx.propFirmChallenge.updateMany({
-    where: { accountId: duplicate.id },
-    data: { accountId: canonical.id },
-  });
-
-  await tx.tradingAccount.update({
-    where: { id: canonical.id },
-    data: {
-      journalEnabled: true,
-      journalSecretHash: duplicate.journalSecretHash,
-      journalSecretEncrypted: duplicate.journalSecretEncrypted,
-    },
-  });
-
-  await tx.tradingAccount.delete({
-    where: { id: duplicate.id },
-  });
-}
-
-async function resolveCanonicalMt5Account(
+// Account numbers are only unique within a broker/server. A new connection key
+// owns its own account; never merge or delete another account by login/name.
+export async function resolveCanonicalMt5Account(
   tx: Prisma.TransactionClient,
   account: VerifiedJournalAccount,
   payload: { accountNumber?: string },
   shouldBindAccountNumber: boolean
 ) {
   const accountNumber = payload.accountNumber?.trim();
-
-  if (!shouldBindAccountNumber || !accountNumber) {
-    return account;
-  }
-
-  const matches = await tx.tradingAccount.findMany({
-    where: {
-      userId: account.userId,
-      id: { not: account.id },
-      platform: journalPlatform(account) === "MT4"
-        ? { in: ["MT4", "MetaTrader 4"] }
-        : { notIn: ["MT4", "MetaTrader 4"] },
-      OR: [{ mt5AccountNumber: accountNumber }, { name: accountNumber }],
-    },
-    select: {
-      id: true,
-      userId: true,
-      name: true,
-      broker: true,
-      platform: true,
-      journalEnabled: true,
-      journalSecretHash: true,
-      journalSecretEncrypted: true,
-      mt5AccountNumber: true,
-      lastConnectedAt: true,
-      lastSyncAt: true,
-      user: {
-        select: {
-          id: true,
-          email: true,
-          role: true,
-        },
+  if (shouldBindAccountNumber && accountNumber) {
+    const bound = await tx.tradingAccount.updateMany({
+      where: {
+        id: account.id,
+        userId: account.userId,
+        OR: [{ mt5AccountNumber: null }, { mt5AccountNumber: accountNumber }],
       },
-      _count: {
-        select: {
-          trades: true,
-        },
-      },
-    },
-    orderBy: { updatedAt: "desc" },
-  });
-  const canonical = matches.sort(
-    (left, right) => right._count.trades - left._count.trades
-  )[0];
-
-  if (!canonical) {
-    return account;
+      data: { mt5AccountNumber: accountNumber },
+    });
+    if (bound.count !== 1) {
+      throw new Mt5TradeJournalError("This connection key is already bound to a different account", 409);
+    }
   }
-
-  await mergeDuplicateMt5Account(tx, account, canonical);
-
-  return {
-    ...canonical,
-    journalEnabled: true,
-    journalSecretHash: account.journalSecretHash,
-    journalSecretEncrypted: account.journalSecretEncrypted,
-  };
+  return account;
 }
 
 function buildAccountActivityData(
@@ -597,6 +469,10 @@ export async function saveMt5JournalTrade(input: {
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const savedTrade = await prisma.$transaction(async (tx) => {
+        // Serialize events before reading accumulated values, including the first
+        // event for a ticket. Different deals can arrive concurrently or retry.
+        await tx.$queryRaw`SELECT "id" FROM "TradingAccount"
+          WHERE "id" = ${account.id} AND "userId" = ${account.userId} FOR UPDATE`;
         const activeAccount = await resolveCanonicalMt5Account(
           tx,
           account,
@@ -606,7 +482,7 @@ export async function saveMt5JournalTrade(input: {
         const shouldUpdateAccountNumber =
           activeAccount.id === account.id ? shouldBindAccountNumber : false;
 
-        let existingTrade = await findTradeByMt5Ticket(
+        const existingTrade = await findTradeByMt5Ticket(
           tx,
           activeAccount.id,
           payload.ticket
@@ -622,46 +498,43 @@ export async function saveMt5JournalTrade(input: {
           return duplicateEventTrade;
         }
 
-    if (
-      !existingTrade &&
-      payload.eventType === "update" &&
-      payload.symbol &&
-      payload.side &&
-      payload.openedAt
-    ) {
-      const openedAt = dateValue(payload.openedAt);
-      const direction = toDirection(payload.side);
+    // A provider ticket is the identity. Matching by time/price/volume can
+    // incorrectly merge two independently opened positions.
+    if (existingTrade?.status === TradeStatus.CLOSED && payload.eventType === "update") {
+      return existingTrade;
+    }
 
-      if (openedAt) {
-        existingTrade = await tx.trade.findFirst({
-          where: defined({
-            accountId: activeAccount.id,
-            source: journalPlatform(activeAccount),
-            status: TradeStatus.OPEN,
-            symbol: payload.symbol,
-            direction,
-            openedAt: {
-              gte: new Date(openedAt.getTime() - 15_000),
-              lte: new Date(openedAt.getTime() + 15_000),
-            },
-            mt5Ticket: { not: payload.ticket },
-            entryPrice:
-              payload.entryPrice === undefined
-                ? undefined
-                : decimal(payload.entryPrice),
-            lotSize:
-              payload.lot === undefined ? undefined : decimal(payload.lot),
-          }),
-          orderBy: { createdAt: "desc" },
-        });
-      }
+    if (existingTrade?.status === TradeStatus.CLOSED && payload.eventType === "open") {
+      // A delayed opening deal must not reopen a completed position. Its costs
+      // still belong to the trade; the event table makes this addition one-time.
+      if (!payload.dealTicket) return existingTrade;
+      return tx.trade.update({
+        where: { id: existingTrade.id },
+        data: defined({
+          commission: accumulatedDecimal(existingTrade.commission, payload.commission),
+          swap: accumulatedDecimal(existingTrade.swap, payload.swap),
+        }),
+      });
+    }
+
+    const isEarlierClose = payload.eventType === "close" && payload.closedAt && existingTrade?.closedAt &&
+      new Date(payload.closedAt).getTime() < existingTrade.closedAt.getTime();
+    if (existingTrade?.status === TradeStatus.CLOSED && (payload.eventType === "partial_close" || isEarlierClose)) {
+      return tx.trade.update({
+        where: { id: existingTrade.id },
+        data: defined({
+          profitLoss: accumulatedDecimal(existingTrade.profitLoss, payload.profitLoss),
+          commission: accumulatedDecimal(existingTrade.commission, payload.commission),
+          swap: accumulatedDecimal(existingTrade.swap, payload.swap),
+        }),
+      });
     }
 
     let trade;
 
     if (payload.eventType === "close") {
       if (existingTrade) {
-        const shouldAccumulateCloseValues = existingTrade.status !== TradeStatus.CLOSED;
+        const shouldAccumulateCloseValues = existingTrade.status !== TradeStatus.CLOSED || Boolean(payload.dealTicket);
         const direction = payload.side
           ? toDirection(payload.side)
           : existingTrade.direction;
@@ -788,6 +661,10 @@ export async function saveMt5JournalTrade(input: {
         updateData.initialTakeProfit = decimal(payload.takeProfit, 0);
         updateData.currentStopLoss = decimal(payload.stopLoss, 0);
         updateData.currentTakeProfit = decimal(payload.takeProfit, 0);
+        if (payload.dealTicket) {
+          updateData.commission = accumulatedDecimal(existingTrade.commission, payload.commission);
+          updateData.swap = accumulatedDecimal(existingTrade.swap, payload.swap);
+        }
       }
 
       if (existingTrade.reviewStatus !== TradeReviewStatus.REVIEWED) {

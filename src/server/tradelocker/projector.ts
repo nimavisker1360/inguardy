@@ -47,7 +47,7 @@ export async function projectTradeLockerPositions(
     const first = providerEvents[0];
     if (!first && !openPosition && !existing) continue;
 
-    const firstSide = (first?.side || openPosition?.side || "buy").toLowerCase();
+    const firstSide = (openPosition?.side || existing?.direction || first?.side || "buy").toLowerCase();
     const direction = firstSide === "sell" ? TradeDirection.SELL : TradeDirection.BUY;
     const entries = providerEvents.filter((item) => (item.side || "").toLowerCase() === firstSide);
     const exits = providerEvents.filter((item) => (item.side || "").toLowerCase() !== firstSide);
@@ -57,17 +57,17 @@ export async function projectTradeLockerPositions(
       numberValue(item.price) ?? numberValue(item.averagePrice) ?? 0;
     const entryPrice = openPosition?.averagePrice
       ? Number(openPosition.averagePrice)
-      : weightedPrice(entries, eventQuantity, eventPrice);
+      : weightedPrice(entries, eventQuantity, eventPrice) ?? numberValue(existing?.entryPrice);
     const exitPrice = weightedPrice(exits, eventQuantity, eventPrice);
-    const openedAt = orders[0]?.createdAtProvider || executions[0]?.executedAt || openPosition?.openedAt || existing?.openedAt || new Date();
-    const closedAt = openPosition
+    const openedAt = existing?.openedAt || openPosition?.openedAt || orders[0]?.createdAtProvider || executions[0]?.executedAt || new Date();
+    const closedAt = openPosition || !exits.length
       ? null
       : orders.at(-1)?.modifiedAtProvider || executions.at(-1)?.executedAt || existing?.closedAt || null;
     const instrumentId = first?.tradableInstrumentId || openPosition?.tradableInstrumentId || "";
     const symbol = names.get(instrumentId) || existing?.symbol || instrumentId || "Unknown";
     const totalEntryQuantity = entries.reduce((sum, item) => sum + eventQuantity(item), 0);
     const openQuantity = numberValue(openPosition?.quantity);
-    const status = openPosition ? TradeStatus.OPEN : TradeStatus.CLOSED;
+    const status = closedAt ? TradeStatus.CLOSED : TradeStatus.OPEN;
     const reviewStatus = existing?.reviewStatus === TradeReviewStatus.REVIEWED
       ? TradeReviewStatus.REVIEWED
       : TradeReviewStatus.NEEDS_REVIEW;
@@ -77,8 +77,10 @@ export async function projectTradeLockerPositions(
       status,
       entryPrice: entryPrice === null ? null : new Prisma.Decimal(entryPrice),
       exitPrice: exitPrice === null ? null : new Prisma.Decimal(exitPrice),
-      lotSize: new Prisma.Decimal(openQuantity ?? totalEntryQuantity),
-      profitLoss: openPosition?.unrealizedPnl ?? null,
+      lotSize: new Prisma.Decimal(openQuantity ?? (totalEntryQuantity || numberValue(existing?.lotSize) || 0)),
+      // Historical order rows do not supply realized P&L. Preserve a recorded
+      // value instead of erasing it on every replay or claiming it is zero.
+      profitLoss: openPosition?.unrealizedPnl ?? (existing?.status === TradeStatus.CLOSED ? undefined : null),
       openedAt,
       closedAt,
       session: getTradingSessionLabel(openedAt),

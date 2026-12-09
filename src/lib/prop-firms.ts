@@ -38,6 +38,7 @@ const challengeSelect = {
 
 const triggerTradeSelect = {
   id: true,
+  source: true,
   profitLoss: true,
   commission: true,
   swap: true,

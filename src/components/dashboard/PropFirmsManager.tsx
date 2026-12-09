@@ -740,7 +740,7 @@ export function PropFirmsManager({
     setMessage("");
     try {
       const endpoint =
-        account.ingestionMode === "DIRECT_MT5"
+        account.ingestionMode === "DIRECT_MT5" || account.ingestionMode === "DIRECT_MT4"
           ? `/api/trading-accounts/${account.id}/sync`
           : account.ingestionMode === "DIRECT_CTRADER"
             ? `/api/trading-accounts/${account.id}/ctrader-sync`

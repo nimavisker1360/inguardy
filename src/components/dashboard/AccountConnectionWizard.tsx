@@ -41,6 +41,7 @@ type PlatformOption = {
 
 type QuickConnectResponse = {
   ok: boolean;
+  account?: { id: string };
   error?: string;
   secret?: string;
   apiUrl?: string;
@@ -81,7 +82,7 @@ const platforms: PlatformOption[] = [
     searchTerms: "metatrader 4 mt4 metaquotes",
     logo: "/images/meta04.png",
     tileClassName: "border-orange-100 bg-[#fff8f1]",
-    supportsAutoSync: false,
+    supportsAutoSync: true,
   },
   {
     id: "ctrader",
@@ -132,7 +133,7 @@ const englishText = {
   changePlatform: "Change platform",
   recommended: "Recommended",
   autoTitle: "Live sync",
-  autoDetail: "Keep MT5 trades updated automatically",
+  autoDetail: "Sign in with your broker credentials and sync your trades automatically",
   ctraderAutoDetail: "Keep cTrader trades updated automatically",
   tradeLockerAutoDetail: "Keep TradeLocker trades updated automatically",
   fileTitle: "File upload",
@@ -150,8 +151,10 @@ const englishText = {
   mt4CompileHint: "The MT4 download includes a ready-to-use .ex4 file and editable .mq4 source. Copy the .ex4 file into MQL4/Experts.",
   manualTitle: "Add manually",
   manualDetail: "Create an account and enter trades yourself",
-  mt5Only: "Available for MetaTrader 5, cTrader and TradeLocker",
+  mt5Only: "Available for MetaTrader 4, MetaTrader 5, cTrader and TradeLocker",
   connectTitle: "Connect MetaTrader 5",
+  mt5BrokerSignInStep: "Use the account number and exact server name provided by your broker.",
+  mt5PanelConnectStep: "Enter your account password here to sign in and start syncing.",
   mt4ConnectTitle: "Connect MetaTrader 4",
   ctraderConnectTitle: "Connect cTrader",
   tradeLockerConnectTitle: "Connect TradeLocker",
@@ -159,12 +162,15 @@ const englishText = {
   fileRedirect: "Open trade importer",
   supported: "Supported workflow",
   encrypted: "Secure connection key",
+  credentialEncrypted: "Encrypted account password",
+  readOnlySync: "Read-only access to account data and trades",
   journalReady: "Automatic journal updates",
   noPassword: "Your cTrader password stays on cTrader and is never shared with us",
   connectionSetup: "Connection setup",
   history: "Trade history",
   allRecords: "Import all available records",
   fromNow: "Sync new trades from now",
+  mt5SyncNew: "Sync new trades after importing history",
   generate: "Generate connection key",
   generating: "Generating secure key...",
   generated: "Your connection key is ready.",
@@ -176,23 +182,34 @@ const englishText = {
   copy: "Copy",
   done: "Done",
   server: "Broker server",
-  serverPlaceholder: "Example: ICMarketsSC-MT5-2",
-  login: "MT5 login",
+  serverPlaceholderMt4: "Example: CPTMarkets-Demo",
+  serverPlaceholderMt5: "Example: ICMarketsSC-MT5-2",
+  login: "Trading account number",
   loginPlaceholder: "Trading account number",
-  investorPassword: "MT5 password",
-  investorPasswordHint: "Enter the read-only investor password when available; otherwise use the account password.",
+  investorPassword: "Account password",
+  investorPasswordHint: "Use your main trading password. You can also use an investor password if your broker provides one.",
   showPassword: "Show password",
   hidePassword: "Hide password",
   connectAccount: "Connect account",
-  connectingAccount: "Checking MT5 credentials...",
+  connectingAccount: "Finding the broker and checking your login...",
   connectedAccount: "Account connected. Initial synchronization has started.",
-  connectionFailed: "Could not connect to the MT5 account.",
-  mt5AuthFailed: "MT5 rejected the credentials. Verify the numeric login, password, and exact broker server.",
-  mt5NotConnected: "MT5 could not connect to the broker. Verify the server name and that the account is active.",
-  mt5ServiceUnavailable: "The MT5 connection service is temporarily unavailable. Please try again shortly.",
-  mt5Timeout: "The MT5 broker connection timed out. Please try again.",
+  connectionFailed: "Could not connect to the MetaTrader account.",
+  mt5AuthFailed: "MetaTrader rejected the credentials. Check your account number, password, and exact broker server.",
+  mt5NotConnected: "MetaTrader could not reach the account. Check the server name and make sure your broker has activated the account.",
+  mt5ServiceUnavailable: "The MetaTrader connection service is temporarily unavailable. Please try again shortly.",
+  mt5TerminalClosed: "The direct connection terminal is unavailable. You can also connect through your own MetaTrader terminal using a key.",
+  mt5TerminalAmbiguous: "No open terminal on the direct connection service is signed in to this MT5 account. You can connect through your own terminal using a connection key.",
+  mt5UseKey: "Connect with a key instead",
+  mt5InitializeFailed: "The service could not communicate with its MetaTrader terminal. Try again shortly.",
+  mt5Timeout: "The broker did not respond in time. Try again or use a connection key.",
+  mtBrokerNotFound: "MetaTrader could not find this server. Check the exact server name your broker provided and confirm the MetaTrader version.",
+  mtBrokerLookupUnavailable: "MetaTrader's broker lookup is temporarily unavailable. Try again shortly or use a connection key.",
+  mtServiceBusy: "The MetaTrader service is busy. Try again in a moment.",
+  mt4UnsupportedServer: "This MT4 server is unavailable for direct connection. Check the exact server name or connect with a key.",
+  mt4TerminalBusy: "The MT4 connection service is busy. Please try again shortly.",
   ctraderAuthorize: "Continue to cTrader and enter password",
   ctraderOAuthDetail: "You will enter your cTrader email and password on cTrader's secure page, then grant read-only account access. We never receive or store that password.",
+  ctraderSelectAccounts: "Select the trading accounts you want to add on cTrader. For an account under a different cTrader ID, switch to that ID there first.",
   ctraderTokenSafe: "OAuth tokens are encrypted at rest",
   environment: "Environment",
   live: "Live",
@@ -229,7 +246,7 @@ const persianText: typeof englishText = {
   changePlatform: "تغییر پلتفرم",
   recommended: "پیشنهاد ما",
   autoTitle: "همگام‌سازی زنده",
-  autoDetail: "معاملات MT5 را خودکار به‌روز نگه دارید",
+  autoDetail: "با اطلاعات حساب بروکر وارد شوید و معاملات را خودکار همگام کنید",
   ctraderAutoDetail: "معاملات cTrader را خودکار به‌روز نگه دارید",
   tradeLockerAutoDetail: "معاملات TradeLocker را خودکار به‌روز نگه دارید",
   fileTitle: "بارگذاری فایل",
@@ -247,8 +264,10 @@ const persianText: typeof englishText = {
   mt4CompileHint: "بستهٔ MT4 شامل فایل آمادهٔ .ex4 و سورس .mq4 است. فایل .ex4 را داخل MQL4/Experts کپی کنید.",
   manualTitle: "ثبت دستی",
   manualDetail: "حساب را بسازید و معاملات را دستی ثبت کنید",
-  mt5Only: "برای MetaTrader 5، cTrader و TradeLocker در دسترس است",
+  mt5Only: "برای MetaTrader 4، MetaTrader 5، cTrader و TradeLocker در دسترس است",
   connectTitle: "اتصال MetaTrader 5",
+  mt5BrokerSignInStep: "شمارهٔ حساب و نام دقیق سروری را وارد کنید که بروکر به شما داده است.",
+  mt5PanelConnectStep: "رمز حساب را همین‌جا وارد کنید تا اتصال و همگام‌سازی انجام شود.",
   mt4ConnectTitle: "اتصال MetaTrader 4",
   ctraderConnectTitle: "اتصال cTrader",
   tradeLockerConnectTitle: "اتصال TradeLocker",
@@ -256,12 +275,15 @@ const persianText: typeof englishText = {
   fileRedirect: "باز کردن بخش ورود فایل",
   supported: "قابلیت‌های اتصال",
   encrypted: "کلید اتصال امن",
+  credentialEncrypted: "رمز حساب به‌صورت رمزگذاری‌شده ذخیره می‌شود",
+  readOnlySync: "دسترسی فقط‌خواندنی به اطلاعات حساب و معاملات",
   journalReady: "به‌روزرسانی خودکار ژورنال",
   noPassword: "رمز cTrader فقط در سایت cTrader وارد می‌شود و با ما به‌اشتراک گذاشته نمی‌شود",
   connectionSetup: "تنظیم اتصال",
   history: "تاریخچه معاملات",
   allRecords: "ورود همه سوابق موجود",
   fromNow: "همگام‌سازی معاملات جدید از این لحظه",
+  mt5SyncNew: "همگام‌سازی معاملات جدید پس از وارد کردن تاریخچه",
   generate: "ساخت کلید اتصال",
   generating: "در حال ساخت کلید امن...",
   generated: "کلید اتصال شما آماده است.",
@@ -273,23 +295,34 @@ const persianText: typeof englishText = {
   copy: "کپی",
   done: "تمام",
   server: "سرور بروکر",
-  serverPlaceholder: "مثال: ICMarketsSC-MT5-2",
-  login: "شماره ورود MT5",
+  serverPlaceholderMt4: "مثال: CPTMarkets-Demo",
+  serverPlaceholderMt5: "مثال: ICMarketsSC-MT5-2",
+  login: "شمارهٔ حساب معاملاتی",
   loginPlaceholder: "شماره حساب معاملاتی",
-  investorPassword: "رمز حساب MT5",
-  investorPasswordHint: "اگر رمز فقط‌خواندنی Investor دارید آن را وارد کنید؛ در غیر این صورت رمز حساب را وارد کنید.",
+  investorPassword: "رمز حساب معاملاتی",
+  investorPasswordHint: "رمز اصلی حساب را وارد کنید. اگر بروکر رمز Investor داده، می‌توانید از آن هم استفاده کنید.",
   showPassword: "نمایش رمز",
   hidePassword: "پنهان کردن رمز",
   connectAccount: "اتصال حساب",
-  connectingAccount: "در حال بررسی اطلاعات MT5...",
+  connectingAccount: "در حال یافتن سرور بروکر و بررسی اطلاعات ورود...",
   connectedAccount: "حساب متصل شد و همگام‌سازی اولیه آغاز شد.",
-  connectionFailed: "اتصال به حساب MT5 انجام نشد.",
-  mt5AuthFailed: "MT5 اطلاعات ورود را رد کرد. شماره حساب، رمز و نام دقیق سرور بروکر را بررسی کنید.",
-  mt5NotConnected: "MT5 نتوانست به بروکر متصل شود. نام Server و فعال بودن حساب را بررسی کنید.",
-  mt5ServiceUnavailable: "سرویس اتصال MT5 موقتاً در دسترس نیست؛ کمی بعد دوباره تلاش کنید.",
-  mt5Timeout: "زمان اتصال به بروکر MT5 تمام شد؛ دوباره تلاش کنید.",
+  connectionFailed: "اتصال به حساب متاتریدر انجام نشد.",
+  mt5AuthFailed: "متاتریدر اطلاعات ورود را رد کرد. شماره حساب، رمز و نام دقیق سرور بروکر را بررسی کنید.",
+  mt5NotConnected: "متاتریدر به حساب وصل نشد. نام سرور و فعال بودن حساب نزد بروکر را بررسی کنید.",
+  mt5ServiceUnavailable: "سرویس اتصال متاتریدر موقتاً در دسترس نیست. کمی بعد دوباره تلاش کنید.",
+  mt5TerminalClosed: "ترمینال اتصال مستقیم در دسترس نیست. می‌توانید متاتریدر خودتان را با کلید وصل کنید.",
+  mt5TerminalAmbiguous: "در سرویس اتصال مستقیم، ترمینالی با این حساب وارد نشده است. می‌توانید از متاتریدر خودتان و کلید اتصال استفاده کنید.",
+  mt5UseKey: "اتصال با کلید",
+  mt5InitializeFailed: "سرویس نتوانست با ترمینال متاتریدر ارتباط برقرار کند. کمی بعد دوباره تلاش کنید.",
+  mt5Timeout: "سرور بروکر به‌موقع پاسخ نداد. دوباره تلاش کنید یا با کلید اتصال ادامه دهید.",
+  mtBrokerNotFound: "متاتریدر این سرور را پیدا نکرد. نام دقیق سرور را با اطلاعات بروکر و نسخهٔ متاتریدر تطبیق دهید.",
+  mtBrokerLookupUnavailable: "جست‌وجوی سرور بروکر موقتاً در دسترس نیست. کمی بعد دوباره تلاش کنید یا از کلید اتصال استفاده کنید.",
+  mtServiceBusy: "سرویس متاتریدر مشغول است. کمی بعد دوباره تلاش کنید.",
+  mt4UnsupportedServer: "اتصال مستقیم به این سرور MT4 در دسترس نیست. نام سرور را بررسی کنید یا با کلید وصل شوید.",
+  mt4TerminalBusy: "سرویس اتصال MT4 مشغول است. کمی بعد دوباره تلاش کنید.",
   ctraderAuthorize: "ادامه در cTrader و وارد کردن رمز",
   ctraderOAuthDetail: "ایمیل و رمز cTrader را در صفحه امن خود cTrader وارد می‌کنید و سپس دسترسی فقط‌خواندنی می‌دهید. رمز شما به سایت ما ارسال یا در آن ذخیره نمی‌شود.",
+  ctraderSelectAccounts: "در صفحهٔ cTrader حساب‌های معاملاتی موردنظر را انتخاب کنید. اگر حساب زیر شناسهٔ دیگری است، ابتدا با همان شناسه وارد شوید.",
   ctraderTokenSafe: "توکن‌های OAuth به‌صورت رمزنگاری‌شده ذخیره می‌شوند",
   environment: "محیط",
   live: "واقعی",
@@ -402,11 +435,12 @@ function MetatraderKeyConnectStep({
   labels: typeof englishText;
   platform: "MT4" | "MT5";
   onCreated: () => Promise<void>;
-  onDone: () => void;
+  onDone: (accountId: string) => void;
 }) {
   const [status, setStatus] = useState<"idle" | "saving" | "success" | "error">("idle");
   const [message, setMessage] = useState("");
   const [secret, setSecret] = useState("");
+  const [accountId, setAccountId] = useState("");
   const [apiUrl, setApiUrl] = useState(
     typeof window === "undefined" ? PRODUCTION_SITE_URL : window.location.origin
   );
@@ -431,11 +465,12 @@ function MetatraderKeyConnectStep({
       });
       const data = (await response.json()) as QuickConnectResponse;
 
-      if (!response.ok || !data.ok || !data.secret) {
+      if (!response.ok || !data.ok || !data.secret || !data.account?.id) {
         throw new Error(data.error || labels.generateFailed);
       }
 
       setSecret(data.secret);
+      setAccountId(data.account.id);
       setApiUrl((data.apiUrl || apiUrl).replace(/\/api\/mt5\/journal$/, ""));
       setStatus("success");
       setMessage(labels.generated);
@@ -503,7 +538,7 @@ function MetatraderKeyConnectStep({
           {labels.downloadExpert} {platform}
         </a>
         <p className="text-xs leading-5 text-slate-500">{labels.downloadExpertHint}</p>
-        {status === "success" && <button type="button" onClick={onDone} className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#5b3daf] px-4 text-sm font-bold text-white transition hover:bg-[#4e329b]"><Check className="h-4 w-4" />{labels.done}</button>}
+        {status === "success" && <button type="button" onClick={() => onDone(accountId)} className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#5b3daf] px-4 text-sm font-bold text-white transition hover:bg-[#4e329b]"><Check className="h-4 w-4" />{labels.done}</button>}
 
         <p
           className={cn(
@@ -592,60 +627,82 @@ function ConnectionValue({
   );
 }
 
-function Mt5DirectConnectStep({
+function MetatraderDirectConnectStep({
   labels,
-  onCreated,
-  onDone,
+  platform,
+  onConnected,
+  onUseKey,
 }: {
   labels: typeof englishText;
-  onCreated: () => Promise<void>;
-  onDone: () => void;
+  platform: PlatformOption;
+  onConnected: (accountId: string) => void;
+  onUseKey: () => void;
 }) {
   const [server, setServer] = useState("");
   const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
   const [historyMode, setHistoryMode] = useState<"all" | "new">("all");
   const [showPassword, setShowPassword] = useState(false);
-  const [status, setStatus] = useState<"idle" | "saving" | "success" | "error">("idle");
+  const [status, setStatus] = useState<"idle" | "saving" | "error">("idle");
   const [message, setMessage] = useState("");
+  const [showKeyOption, setShowKeyOption] = useState(false);
 
   async function connectAccount(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setStatus("saving");
     setMessage("");
+    setShowKeyOption(false);
 
     try {
       const response = await fetch("/api/trading-accounts/connect", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ server, login, password, historyMode }),
+        body: JSON.stringify({ platform: platform.id === "mt4" ? "MT4" : "MT5", server, login, password, historyMode }),
       });
-      const data = (await response.json()) as DirectConnectResponse;
+      const data = await response.json().catch(() => null) as
+        (DirectConnectResponse & { data?: { id: string } }) | null;
+      if (!data) {
+        throw new Error(response.status === 504 ? labels.mt5Timeout : labels.mt5ServiceUnavailable);
+      }
 
-      if (!response.ok || !data.success) {
+      if (!response.ok || !data.success || !data.data?.id) {
         const errorByCode: Record<string, string> = {
           MT5_AUTH_FAILED: labels.mt5AuthFailed,
           MT5_NOT_CONNECTED: labels.mt5NotConnected,
-          MT5_TERMINAL_CLOSED: labels.mt5ServiceUnavailable,
-          MT5_INITIALIZE_FAILED: labels.mt5ServiceUnavailable,
+          MT5_TERMINAL_CLOSED: labels.mt5TerminalClosed,
+          MT5_TERMINAL_AMBIGUOUS: labels.mt5TerminalAmbiguous,
+          MT5_ACCOUNT_NOT_ACTIVE: labels.mt5TerminalAmbiguous,
+          MT5_INITIALIZE_FAILED: labels.mt5InitializeFailed,
+          MT5_BRIDGE_UNAVAILABLE: labels.mt5ServiceUnavailable,
           MT5_TIMEOUT: labels.mt5Timeout,
+          MT5_TERMINAL_BUSY: labels.mtServiceBusy,
+          MT_BROKER_NOT_FOUND: labels.mtBrokerNotFound,
+          MT_BROKER_DISCOVERY_UNAVAILABLE: labels.mtBrokerLookupUnavailable,
+          MT_BROKER_DISCOVERY_BUSY: labels.mtServiceBusy,
+          MT4_UNSUPPORTED_SERVER: labels.mt4UnsupportedServer,
+          MT4_TERMINAL_BUSY: labels.mt4TerminalBusy,
         };
-        throw new Error((data.code && errorByCode[data.code]) || data.message || labels.connectionFailed);
+        const localized = data.code && (errorByCode[data.code] || errorByCode[data.code.replace(/^MT4_/, "MT5_")]);
+        throw new Error(localized || data.message || labels.connectionFailed);
       }
 
       setPassword("");
-      setStatus("success");
-      setMessage(labels.connectedAccount);
-      await onCreated();
+      onConnected(data.data.id);
     } catch (error) {
       setStatus("error");
       setMessage(error instanceof Error ? error.message : labels.connectionFailed);
+      setShowKeyOption(true);
     }
   }
 
   return (
     <div className="grid gap-8 md:grid-cols-[minmax(0,1fr)_minmax(260px,0.9fr)] md:gap-10">
       <form className="space-y-4" onSubmit={connectAccount}>
+        <ol className="list-decimal space-y-1.5 rounded-lg border border-violet-200 bg-violet-50 py-3 pe-4 ps-8 text-sm leading-6 text-slate-700 marker:font-semibold marker:text-violet-700 dark:border-violet-500/30 dark:bg-violet-950/40 dark:text-slate-200 dark:marker:text-violet-300">
+          <li>{labels.mt5BrokerSignInStep}</li>
+          <li>{labels.mt5PanelConnectStep}</li>
+        </ol>
+
         <label className="block text-xs font-semibold text-slate-600">
           {labels.server}
           <input
@@ -653,7 +710,7 @@ function Mt5DirectConnectStep({
             autoComplete="off"
             value={server}
             onChange={(event) => setServer(event.target.value)}
-            placeholder={labels.serverPlaceholder}
+            placeholder={platform.id === "mt4" ? labels.serverPlaceholderMt4 : labels.serverPlaceholderMt5}
             dir="ltr"
             className="mt-1.5 h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-left text-sm text-slate-900 outline-none placeholder:text-slate-400 focus:border-[#6547b7] focus:ring-2 focus:ring-[#6547b7]/15"
           />
@@ -708,52 +765,42 @@ function Mt5DirectConnectStep({
             className="mt-1.5 h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus:border-[#6547b7] focus:ring-2 focus:ring-[#6547b7]/15"
           >
             <option value="all">{labels.allRecords}</option>
-            <option value="new">{labels.fromNow}</option>
+            <option value="new">{platform.id === "mt5" ? labels.mt5SyncNew : labels.fromNow}</option>
           </select>
         </label>
 
         <button
-          type={status === "success" ? "button" : "submit"}
-          onClick={status === "success" ? onDone : undefined}
+          type="submit"
           disabled={status === "saving"}
           className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#5b3daf] px-4 text-sm font-bold text-white transition hover:bg-[#4e329b] disabled:cursor-not-allowed disabled:opacity-55"
         >
           {status === "saving" ? (
             <RefreshCw className="h-4 w-4 animate-spin" />
-          ) : status === "success" ? (
-            <Check className="h-4 w-4" />
           ) : (
             <ShieldCheck className="h-4 w-4" />
           )}
-          {status === "saving"
-            ? labels.connectingAccount
-            : status === "success"
-              ? labels.done
-              : labels.connectAccount}
+          {status === "saving" ? labels.connectingAccount : labels.connectAccount}
         </button>
 
-        <p
-          className={cn(
-            "min-h-5 text-xs font-semibold",
-            status === "success" && "text-emerald-700",
-            status === "error" && "text-red-600",
-            status !== "success" && status !== "error" && "text-slate-500"
-          )}
-        >
-          {message}
-        </p>
+        {message ? <p role="alert" className="text-xs font-semibold text-red-600">{message}</p> : null}
+        {showKeyOption ? (
+          <button type="button" onClick={onUseKey} className="inline-flex items-center gap-2 text-sm font-semibold text-violet-700 underline underline-offset-2">
+            <KeyRound className="h-4 w-4" aria-hidden="true" />
+            {labels.mt5UseKey}
+          </button>
+        ) : null}
       </form>
 
       <div className="border-t border-slate-200 pt-6 md:border-s md:border-t-0 md:ps-8 md:pt-0">
         <div className="flex items-center gap-3">
-          <PlatformMark platform={platforms[0]} />
+          <PlatformMark platform={platform} />
           <div>
-            <strong className="block text-base text-slate-950">MetaTrader 5</strong>
+            <strong className="block text-base text-slate-950">{platform.name}</strong>
             <span className="text-xs text-slate-500">{labels.supported}</span>
           </div>
         </div>
         <ul className="mt-5 grid gap-3 text-sm text-slate-600">
-          {[labels.encrypted, labels.journalReady, labels.investorPasswordHint].map((item) => (
+          {[labels.credentialEncrypted, labels.journalReady, labels.readOnlySync].map((item) => (
             <li key={item} className="flex items-start gap-2">
               <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#6547b7]" />
               <span>{item}</span>
@@ -793,7 +840,7 @@ function CtraderConnectStep({
           </select>
         </label>
         <p className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-xs leading-5 text-slate-600">
-          {labels.ctraderOAuthDetail}
+          {labels.ctraderOAuthDetail} {labels.ctraderSelectAccounts}
         </p>
         <button
           type="button"
@@ -1012,11 +1059,21 @@ export function AccountConnectionWizard({
     onClose();
   }, [onClose]);
 
+  const finishMt5Connection = useCallback((accountId: string) => {
+    setStep("platform");
+    setSelectedPlatformId("");
+    setMethod("auto");
+    setQuery("");
+    if (presentation === "overlay") onClose();
+    router.replace(`/dashboard?accountId=${encodeURIComponent(accountId)}`);
+    router.refresh();
+  }, [onClose, presentation, router]);
+
   useEffect(() => {
     if (!open) return;
     if (initialPlatformId) {
       setSelectedPlatformId(initialPlatformId);
-      setMethod(canUseAutoSync ? initialPlatformId === "mt4" ? "key" : "auto" : "manual");
+      setMethod(canUseAutoSync ? "auto" : "manual");
       setStep("connect");
     }
     const previousOverflow = document.body.style.overflow;
@@ -1106,7 +1163,7 @@ export function AccountConnectionWizard({
                         ? labels.ctraderConnectTitle
                         : selectedPlatformId === "tradelocker"
                           ? labels.tradeLockerConnectTitle
-                         : labels.connectTitle
+                          : selectedPlatformId === "mt4" ? labels.mt4ConnectTitle : labels.connectTitle
                        : method === "key"
                          ? selectedPlatformId === "mt4" ? labels.mt4ConnectTitle : labels.connectTitle
                          : labels.manualConnectTitle}
@@ -1176,8 +1233,7 @@ export function AccountConnectionWizard({
                     {labels.changePlatform}
                   </button>
                 </div>
-                 <div className={cn("grid gap-3", selectedPlatform.id === "mt4" ? "sm:grid-cols-2" : "sm:grid-cols-3")}>
-                  {selectedPlatform.id !== "mt4" && (
+                 <div className="grid gap-3 sm:grid-cols-3">
                    <MethodCard
                     active={method === "auto"}
                     disabled={!autoSyncAvailable}
@@ -1194,11 +1250,9 @@ export function AccountConnectionWizard({
                     onClick={() => setMethod("auto")}
                    recommendedLabel={labels.recommended}
                    />
-                  )}
                    <MethodCard
                      active={method === (isMetatrader ? "key" : "file")}
                      disabled={isMetatrader && !canUseAutoSync}
-                     recommended={selectedPlatform.id === "mt4" && canUseAutoSync}
                      icon={isMetatrader ? KeyRound : FileUp}
                      title={isMetatrader ? labels.keyTitle : labels.fileTitle}
                      detail={isMetatrader ? !canUseAutoSync ? labels.journalRequired : selectedPlatform.id === "mt4" ? labels.keyDetailMt4 : labels.keyDetailMt5 : labels.fileDetail}
@@ -1233,14 +1287,20 @@ export function AccountConnectionWizard({
                   </div>
                 ) : null}
                  {method === "key" ? (
-                   <MetatraderKeyConnectStep key={selectedPlatform.id} labels={labels} platform={selectedPlatform.id === "mt4" ? "MT4" : "MT5"} onCreated={onAccountsChanged} onDone={closeWizard} />
+                   <MetatraderKeyConnectStep key={selectedPlatform.id} labels={labels} platform={selectedPlatform.id === "mt4" ? "MT4" : "MT5"} onCreated={onAccountsChanged} onDone={selectedPlatform.id === "mt4" ? closeWizard : finishMt5Connection} />
                  ) : method === "auto" ? (
                   selectedPlatform.id === "ctrader" ? (
                     <CtraderConnectStep labels={labels} />
                   ) : selectedPlatform.id === "tradelocker" ? (
                     <TradeLockerConnectStep labels={labels} onCreated={onAccountsChanged} onDone={closeWizard} />
                   ) : (
-                    <Mt5DirectConnectStep labels={labels} onCreated={onAccountsChanged} onDone={closeWizard} />
+                    <MetatraderDirectConnectStep
+                      key={selectedPlatform.id}
+                      labels={labels}
+                      platform={selectedPlatform}
+                      onConnected={finishMt5Connection}
+                      onUseKey={() => setMethod("key")}
+                    />
                   )
                 ) : (
                   <div className="mx-auto max-w-xl">

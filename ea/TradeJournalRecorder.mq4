@@ -3,13 +3,13 @@
 //| Records account activity only. It never places or changes orders.|
 //+------------------------------------------------------------------+
 #property strict
-#property version "1.00"
+#property version "1.01"
 
 input string JOURNAL_API_BASE_URL = "https://inguardy.com";
 input string JOURNAL_UPLOAD_SECRET = "";
 input bool JOURNAL_ENABLED = true;
 input bool IMPORT_LOADED_HISTORY = true;
-input int HISTORY_LOOKBACK_DAYS = 365;
+input int HISTORY_LOOKBACK_DAYS = 0; // 0 = all history loaded in Account History
 
 int g_openTickets[];
 string g_openSignatures[];
@@ -202,9 +202,11 @@ void SyncOpenOrders()
 void SyncClosedOrders()
 {
    int sent = 0;
-   datetime oldest = IMPORT_LOADED_HISTORY
-      ? TimeCurrent() - MathMax(0, HISTORY_LOOKBACK_DAYS) * 86400
-      : g_historyStart;
+   datetime oldest = g_historyStart;
+   if(IMPORT_LOADED_HISTORY)
+      oldest = HISTORY_LOOKBACK_DAYS > 0
+         ? (datetime)(TimeCurrent() - (long)HISTORY_LOOKBACK_DAYS * 86400)
+         : 0;
    for(int i = OrdersHistoryTotal() - 1; i >= 0 && sent < 20; i--)
    {
       if(!OrderSelect(i, SELECT_BY_POS, MODE_HISTORY)) continue;

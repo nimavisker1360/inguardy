@@ -1,7 +1,8 @@
 import { DashboardOverview } from "@/components/dashboard/DashboardOverview";
+import { FirstDashboardVisit } from "@/components/dashboard/FirstDashboardVisit";
 import { redirect } from "next/navigation";
 import { getDashboardOverviewData } from "@/lib/dashboard-data";
-import { getSession } from "@/lib/server-auth";
+import { getCurrentUser } from "@/lib/server-auth";
 import { getSubscriptionDashboardState } from "@/lib/subscription";
 import { getJournalAccessState } from "@/server/mt5/subscription-service";
 
@@ -14,16 +15,16 @@ function getSingleParam(value: string | string[] | undefined) {
 }
 
 export default async function HomePage({ searchParams }: HomePageProps) {
-  const session = await getSession();
+  const user = await getCurrentUser();
   const params = await (
     searchParams ?? Promise.resolve({} as Record<string, string | string[] | undefined>)
   );
   if (getSingleParam(params.addAccount) === "1") redirect("/dashboard/accounts/new");
-  const [data, journalAccess, subscription] = session?.user.id
+  const [data, journalAccess, subscription] = user
     ? await Promise.all([
-        getDashboardOverviewData(session.user.id),
-        getJournalAccessState(session.user.id),
-        getSubscriptionDashboardState(session.user.id),
+        getDashboardOverviewData(user.id),
+        getJournalAccessState(user.id),
+        getSubscriptionDashboardState(user.id),
       ])
     : [{
         activeAccountId: null,
@@ -38,10 +39,10 @@ export default async function HomePage({ searchParams }: HomePageProps) {
         message: null,
       }, null];
 
-  return (
+  const dashboard = (
     <DashboardOverview
-      userId={session?.user.id}
-      userName={session?.user.name}
+      userId={user?.id}
+      userName={user?.name}
       initialAccounts={data.accounts}
       initialActiveAccountId={data.activeAccountId}
       initialTrades={data.trades}
@@ -51,4 +52,8 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       subscription={subscription}
     />
   );
+
+  return user?.accountSetupPromptHandledAt === null
+    ? <FirstDashboardVisit from="home">{dashboard}</FirstDashboardVisit>
+    : dashboard;
 }

@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { MetricCard, ProfitRing, ResultCounts, SemiGauge } from "@/components/dashboard/DashboardMetrics";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
   ChevronDown,
-  Info,
   Rocket,
   Settings,
   SlidersHorizontal,
@@ -96,6 +97,8 @@ const ACCOUNT_REFRESH_INTERVAL_MS = 5_000;
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const WEEKDAYS_FA = ["یک", "دو", "سه", "چهار", "پنج", "جمعه", "شنبه"];
 
+const dashboardControlClass = "h-9 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-slate-500";
+
 function tradeDate(trade: DashboardPerformanceTrade) {
   const value = trade.closedAt || trade.openedAt;
   if (!value) return null;
@@ -118,54 +121,6 @@ function compactMoney(value: number, currency: string) {
 
 function accountName(account: TradingAccountDto) {
   return account.mt5AccountNumber ? `${account.name} · ${account.mt5AccountNumber}` : account.name;
-}
-
-function ProfitRing({ value }: { value: number }) {
-  const safe = Math.max(0, Math.min(100, value));
-  return (
-    <svg viewBox="0 0 52 52" className="h-[58px] w-[58px] -rotate-90" aria-hidden="true">
-      <circle cx="26" cy="26" r="20" fill="none" stroke="#f06464" strokeWidth="6" />
-      <circle cx="26" cy="26" r="20" fill="none" stroke="#45bd91" strokeWidth="6" strokeDasharray={`${safe * 1.257} 125.7`} />
-    </svg>
-  );
-}
-
-function SemiGauge({
-  value,
-  good,
-  neutral,
-  bad,
-}: {
-  value: number;
-  good: number;
-  neutral: number;
-  bad: number;
-}) {
-  const safe = Math.max(0, Math.min(100, value));
-
-  return (
-    <div className="w-[112px] shrink-0">
-      <svg viewBox="0 0 112 62" className="h-[62px] w-full" aria-hidden="true">
-        <path d="M 14 54 A 42 42 0 0 1 98 54" pathLength="100" fill="none" stroke="#f06464" strokeWidth="8" strokeLinecap="butt" />
-        <path d="M 14 54 A 42 42 0 0 1 98 54" pathLength="100" fill="none" stroke="#45bd91" strokeWidth="8" strokeLinecap="butt" strokeDasharray={`${safe} ${100 - safe}`} />
-      </svg>
-      <div className="-mt-2 flex items-center justify-between gap-1 text-[9px] font-semibold">
-        <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[#45bd91] dark:bg-emerald-500/10">{good}</span>
-        <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[#6f80e8] dark:bg-indigo-500/10">{neutral}</span>
-        <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[#f06464] dark:bg-rose-500/10">{bad}</span>
-      </div>
-    </div>
-  );
-}
-
-function MetricLabel({ children, badge }: { children: React.ReactNode; badge?: string | null }) {
-  return (
-    <div className="flex items-center gap-1.5 text-[13px] font-normal text-slate-600 dark:text-slate-300">
-      <span>{children}</span>
-      <Info className="h-3.5 w-3.5 text-slate-500" />
-      {badge ? <span className="ms-1 rounded-full bg-slate-100 px-2 py-0.5 text-[9px] font-semibold text-slate-800 dark:bg-slate-800 dark:text-slate-200">{badge}</span> : null}
-    </div>
-  );
 }
 
 function Panel({ title, action, className, children }: { title?: string; action?: React.ReactNode; className?: string; children: React.ReactNode }) {
@@ -217,6 +172,7 @@ export function DashboardPerformance({
 }: DashboardPerformanceProps) {
   const { language } = useLanguage();
   const isFa = language === "fa";
+  const router = useRouter();
   const [accounts, setAccounts] = useState(initialAccounts);
   const [activeAccountId, setActiveAccountId] = useState(initialActiveAccountId || initialAccounts[0]?.id || "");
   const [stats, setStats] = useState(initialStats);
@@ -227,8 +183,9 @@ export function DashboardPerformance({
   const [tradeTab, setTradeTab] = useState<"recent" | "open">("recent");
 
   const copy = isFa ? {
-    tracking: "پیگیری عملکرد",
     dashboard: "داشبورد",
+    account: "حساب معاملاتی",
+    settings: "تنظیمات",
     allTime: "همه زمان‌ها",
     thisMonth: "این ماه",
     last90: "۹۰ روز اخیر",
@@ -257,8 +214,9 @@ export function DashboardPerformance({
     trades: "معامله",
     week: "هفته",
   } : {
-    tracking: "Performance tracking",
     dashboard: "Dashboard",
+    account: "Trading account",
+    settings: "Settings",
     allTime: "All time",
     thisMonth: "This month",
     last90: "Last 90 days",
@@ -409,7 +367,7 @@ export function DashboardPerformance({
     const scoreParts = [winRate, Math.min(100, profitFactor * 35), averageLoss ? Math.min(100, averageWin / averageLoss * 50) : averageWin > 0 ? 100 : 0, recovery, consistency];
     const score = Math.round(scoreParts.reduce((sum, value) => sum + value, 0) / scoreParts.length);
 
-    return { wins, losses, net, grossProfit, grossLoss, winRate, profitFactor, days, dayWinRate, accountBalance, equity, daily, maxDrawdown, averageWin, averageLoss, consistency, recovery, score };
+    return { wins, losses, net, grossProfit, grossLoss, winRate, profitFactor, days, positiveDays, dayWinRate, accountBalance, equity, daily, maxDrawdown, averageWin, averageLoss, consistency, recovery, score };
   }, [activeAccount?.balance, filtered, isFa]);
 
   const calendar = useMemo(() => {
@@ -468,87 +426,93 @@ export function DashboardPerformance({
   }, [dashboard.days]);
 
   const chartTooltipStyle = { borderRadius: 12, border: "1px solid #e2e8f0", boxShadow: "0 10px 25px rgba(15,23,42,.08)", fontSize: 12 };
+  const losingDays = [...dashboard.days.values()].filter((day) => day.pnl < 0).length;
+  const accountSuffix = activeAccount?.mt5AccountNumber?.slice(-4);
+  const formattedNet = formatMoney(dashboard.net, currency);
+  const pnlTone = dashboard.net > 0
+    ? "text-emerald-700 dark:text-emerald-400"
+    : dashboard.net < 0 ? "text-rose-700 dark:text-rose-400" : undefined;
 
   return (
-    <div className="w-full" data-dashboard-tour="workspace">
-      <div className="mb-6 flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-violet-600 dark:text-violet-400">{copy.tracking}</p>
-          <h1 className="mt-1 text-2xl font-black tracking-tight text-slate-950 dark:text-white sm:text-3xl">{copy.dashboard}</h1>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+    <div className="w-full [container-type:inline-size]" data-dashboard-tour="workspace">
+      <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1.5 gap-y-3 [@container_(min-width:38rem)]:flex">
+        <h1 className="col-start-1 row-start-1 me-auto text-[22px] font-semibold leading-8 tracking-tight text-slate-950 dark:text-white">{copy.dashboard}</h1>
+        <div className="col-span-full row-start-2 grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-1.5 [@container_(min-width:38rem)]:flex">
           {accounts.length ? (
-            <label className="relative">
-              <select value={activeAccountId} onChange={(event) => void changeAccount(event.target.value)} className="h-10 max-w-[220px] appearance-none rounded-xl border border-slate-200 bg-white pe-9 ps-3 text-sm font-semibold text-slate-800 outline-none transition focus:border-violet-400 dark:border-slate-700 dark:bg-slate-900 dark:text-white">
+            <label className="relative flex min-w-0 [@container_(min-width:38rem)]:max-w-48">
+              <select aria-label={copy.account} value={activeAccountId} onChange={(event) => {
+                if (event.target.value === "add-account") {
+                  router.push("/dashboard/accounts/new?from=dashboard");
+                  return;
+                }
+                void changeAccount(event.target.value);
+              }} className={cn(dashboardControlClass, "block w-full min-w-0 appearance-none truncate pe-7 ps-2.5")}>
                 {accounts.map((account) => <option key={account.id} value={account.id}>{accountName(account)}</option>)}
+                <option value="add-account">{isFa ? "افزودن حساب" : "Add account"}</option>
               </select>
-              <ChevronDown className="pointer-events-none absolute end-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <ChevronDown className="pointer-events-none absolute end-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500 dark:text-slate-400" aria-hidden="true" />
             </label>
           ) : (
-            <Link href="/dashboard/accounts" className="inline-flex h-10 items-center rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold dark:border-slate-700 dark:bg-slate-900">{isFa ? "افزودن حساب" : "Add account"}</Link>
+            <Link href="/dashboard/accounts/new?from=dashboard" className={cn(dashboardControlClass, "inline-flex items-center justify-center px-2 text-center leading-4 [@container_(min-width:38rem)]:px-2.5")}>{isFa ? "افزودن حساب" : "Add account"}</Link>
           )}
-          <label className="relative">
-            <SlidersHorizontal className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <select value={range} onChange={(event) => setRange(event.target.value as RangeKey)} className="h-10 appearance-none rounded-xl border border-slate-200 bg-white pe-9 ps-9 text-sm font-semibold text-slate-800 outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white">
+          <label className="relative min-w-0">
+            <SlidersHorizontal className="pointer-events-none absolute start-2 top-1/2 hidden h-3.5 w-3.5 -translate-y-1/2 text-slate-500 [@container_(min-width:38rem)]:block dark:text-slate-400" aria-hidden="true" />
+            <select aria-label={copy.filters} value={range} onChange={(event) => setRange(event.target.value as RangeKey)} className={cn(dashboardControlClass, "block w-full appearance-none truncate pe-7 ps-2 [@container_(min-width:38rem)]:ps-7")}>
               <option value="all">{copy.allTime}</option>
               <option value="month">{copy.thisMonth}</option>
               <option value="90days">{copy.last90}</option>
               <option value="year">{copy.thisYear}</option>
             </select>
-            <ChevronDown className="pointer-events-none absolute end-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <ChevronDown className="pointer-events-none absolute end-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500 dark:text-slate-400" aria-hidden="true" />
           </label>
-          <Link href="/dashboard/daily-journal" className="inline-flex h-10 items-center gap-2 rounded-xl bg-violet-600 px-4 text-sm font-bold text-white shadow-[0_8px_22px_rgba(109,91,208,.25)] transition hover:bg-violet-500">
-            <Rocket className="h-4 w-4" /> {copy.startDay}
+          <Link href="/dashboard/daily-journal" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-violet-600 px-2.5 text-xs font-semibold text-white transition-colors hover:bg-violet-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2">
+            <Rocket className="h-3.5 w-3.5" aria-hidden="true" /> {copy.startDay}
           </Link>
-          <Link href="/dashboard/settings" aria-label="Settings" className="grid h-10 w-10 place-items-center rounded-xl border border-slate-200 bg-white text-violet-600 dark:border-slate-700 dark:bg-slate-900 dark:text-violet-300"><Settings className="h-4 w-4" /></Link>
         </div>
+        <Link href="/dashboard/settings" aria-label={copy.settings} className={cn(dashboardControlClass, "col-start-2 row-start-1 grid w-9 shrink-0 place-items-center")}><Settings className="h-3.5 w-3.5" aria-hidden="true" /></Link>
       </div>
 
-      <div className={cn("grid gap-3 sm:grid-cols-2 xl:grid-cols-5", loading && "opacity-60")}>
-        <div className="flex min-h-[120px] items-center justify-between rounded-xl bg-white px-5 py-4 shadow-[0_2px_12px_rgba(15,23,42,.025)] dark:bg-[#111827]">
-          <div className="self-stretch py-1">
-            <MetricLabel>{copy.tradeWin}</MetricLabel>
-            <strong className="mt-2 block text-[27px] font-black leading-none text-slate-950 dark:text-white">{dashboard.winRate.toFixed(2)}%</strong>
-          </div>
-          <SemiGauge
-            value={dashboard.winRate}
-            good={dashboard.wins.length}
-            neutral={filtered.length - dashboard.wins.length - dashboard.losses.length}
-            bad={dashboard.losses.length}
-          />
-        </div>
-
-        <div className="flex min-h-[120px] items-center justify-between rounded-xl bg-white px-5 py-4 shadow-[0_2px_12px_rgba(15,23,42,.025)] dark:bg-[#111827]">
-          <div className="self-stretch py-1">
-            <MetricLabel>{copy.dayWin}</MetricLabel>
-            <strong className="mt-2 block text-[27px] font-black leading-none text-slate-950 dark:text-white">{dashboard.dayWinRate.toFixed(2)}%</strong>
-          </div>
-          <SemiGauge
-            value={dashboard.dayWinRate}
-            good={[...dashboard.days.values()].filter((day) => day.pnl > 0).length}
-            neutral={[...dashboard.days.values()].filter((day) => day.pnl === 0).length}
-            bad={[...dashboard.days.values()].filter((day) => day.pnl < 0).length}
-          />
-        </div>
-
-        <div className="flex min-h-[120px] items-center justify-between rounded-xl bg-white px-5 py-4 shadow-[0_2px_12px_rgba(15,23,42,.025)] dark:bg-[#111827]">
-          <div className="self-stretch py-1">
-            <MetricLabel>{copy.profitFactor}</MetricLabel>
-            <strong className="mt-2 block text-[27px] font-black leading-none text-slate-950 dark:text-white">{dashboard.profitFactor.toFixed(2)}</strong>
-          </div>
-          <ProfitRing value={Math.min(100, dashboard.profitFactor * 25)} />
-        </div>
-
-        <div className="min-h-[120px] rounded-xl bg-white px-5 py-4 shadow-[0_2px_12px_rgba(15,23,42,.025)] dark:bg-[#111827]">
-          <MetricLabel badge={activeAccount?.mt5AccountNumber?.slice(-4)}>{copy.balance}</MetricLabel>
-          <strong className="mt-2 block text-[26px] font-bold leading-none text-[#45bd91]">{formatMoney(dashboard.accountBalance, currency)}</strong>
-          <span className={cn("mt-2 block text-sm", dashboard.net >= 0 ? "text-[#45bd91]" : "text-[#f06464]")}>P&amp;L:&nbsp; <b>{formatMoney(dashboard.net, currency)}</b></span>
-        </div>
-
-        <div className="min-h-[120px] rounded-xl bg-white px-5 py-4 shadow-[0_2px_12px_rgba(15,23,42,.025)] dark:bg-[#111827]">
-          <MetricLabel badge={activeAccount?.mt5AccountNumber?.slice(-4)}>{copy.netPnl}</MetricLabel>
-          <strong className={cn("mt-5 block text-[27px] font-bold leading-none", dashboard.net >= 0 ? "text-[#45bd91]" : "text-[#f06464]")}>{formatMoney(dashboard.net, currency)}</strong>
-        </div>
+      <div aria-busy={loading} className={cn("grid gap-2.5 [@container_(min-width:20rem)]:grid-cols-2 [@container_(min-width:38rem)]:grid-cols-6 [@container_(min-width:64rem)]:grid-cols-5", loading && "opacity-60")}>
+        <MetricCard
+          label={copy.tradeWin}
+          value={`${dashboard.winRate.toFixed(2)}%`}
+          indicator={<SemiGauge value={dashboard.winRate} hasResults={dashboard.wins.length + dashboard.losses.length > 0} />}
+          detail={<ResultCounts
+            counts={[dashboard.wins.length, filtered.length - dashboard.wins.length - dashboard.losses.length, dashboard.losses.length]}
+            labels={isFa ? ["معاملات سودده", "معاملات سربه‌سر", "معاملات زیان‌ده"] : ["Winning trades", "Break-even trades", "Losing trades"]}
+          />}
+          className="[@container_(min-width:38rem)]:col-span-2 [@container_(min-width:64rem)]:col-span-1"
+        />
+        <MetricCard
+          label={copy.dayWin}
+          value={`${dashboard.dayWinRate.toFixed(2)}%`}
+          indicator={<SemiGauge value={dashboard.dayWinRate} hasResults={dashboard.positiveDays + losingDays > 0} />}
+          detail={<ResultCounts
+            counts={[dashboard.positiveDays, dashboard.days.size - dashboard.positiveDays - losingDays, losingDays]}
+            labels={isFa ? ["روزهای سودده", "روزهای سربه‌سر", "روزهای زیان‌ده"] : ["Winning days", "Break-even days", "Losing days"]}
+          />}
+          className="[@container_(min-width:38rem)]:col-span-2 [@container_(min-width:64rem)]:col-span-1"
+        />
+        <MetricCard
+          label={copy.profitFactor}
+          value={dashboard.profitFactor.toFixed(2)}
+          indicator={<ProfitRing value={dashboard.profitFactor * 25} hasResults={dashboard.wins.length + dashboard.losses.length > 0} />}
+          className="[@container_(min-width:38rem)]:col-span-2 [@container_(min-width:64rem)]:col-span-1"
+        />
+        <MetricCard
+          label={copy.balance}
+          badge={accountSuffix}
+          value={formatMoney(dashboard.accountBalance, currency)}
+          detail={<p className="text-[11px] leading-4 text-slate-500 dark:text-slate-400">{isFa ? "سود و زیان" : "P&L"} <bdi className={cn("ms-1 font-medium tabular-nums", pnlTone)}>{formattedNet}</bdi></p>}
+          className="[@container_(min-width:38rem)]:col-span-3 [@container_(min-width:64rem)]:col-span-1"
+        />
+        <MetricCard
+          label={copy.netPnl}
+          badge={accountSuffix}
+          value={formattedNet}
+          valueClassName={pnlTone}
+          className="min-h-0 border-violet-200/80 [@container_(min-width:20rem)]:col-span-2 [@container_(min-width:38rem)]:col-span-3 [@container_(min-width:64rem)]:col-span-1 dark:border-violet-400/25"
+        />
       </div>
 
       <RiskGuardianWidget accountId={activeAccount?.id} />

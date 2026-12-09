@@ -1,5 +1,7 @@
 import { put } from "@vercel/blob";
 import { NextResponse } from "next/server";
+import { resolveJournalIngestionUserId } from "@/lib/journal/prisma-trades";
+import { assertUserCanUseJournal, JournalSubscriptionError } from "@/server/mt5/subscription-service";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,6 +30,7 @@ export async function POST(request: Request) {
   }
 
   try {
+    await assertUserCanUseJournal(await resolveJournalIngestionUserId());
     const formData = await request.formData();
     const file = formData.get("file");
     const tradeId = sanitizePart(formData.get("tradeId"));
@@ -67,8 +70,10 @@ export async function POST(request: Request) {
       url: blob.url,
       pathname: blob.pathname,
     });
-  } catch {
-
+  } catch (error) {
+    if (error instanceof JournalSubscriptionError) {
+      return jsonError(error.message, error.status);
+    }
     return jsonError("Failed to upload screenshot", 500);
   }
 }

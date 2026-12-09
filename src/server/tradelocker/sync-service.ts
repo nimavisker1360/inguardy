@@ -1,4 +1,5 @@
 import os from "os";
+import { boundedHistoryBatch, completeHistory } from "@/server/history-import";
 import {
   Prisma,
   TradeLockerConnectionStatus,
@@ -28,9 +29,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const SYNC_BATCH_DAYS = 366;
 const HISTORY_OVERLAP_MS = 5 * 60 * 1000;
 const CONNECTION_LEASE_MS = 15 * 60 * 1000;
-const TOKEN_LEASE_MS = 30 * 1000;
+const TOKEN_LEASE_MS = 120 * 1000;
 const TOKEN_REFRESH_BUFFER_MS = 5 * 60 * 1000;
-const MAX_HISTORY_SPLIT_DEPTH = 18;
 const SYNC_REQUEST_DELAY_MS = Number(process.env.TRADELOCKER_SYNC_REQUEST_DELAY_MS || 1_100);
 
 export const TRADELOCKER_SYNC_WORKER_ID = `${os.hostname()}:${process.pid}`;
@@ -51,6 +51,7 @@ function cleanError(error: unknown) {
 }
 
 function numeric(value: unknown) {
+  if (value === null || value === undefined || value === "") return null;
   const number = Number(value);
   return Number.isFinite(number) ? number : null;
 }
@@ -119,8 +120,8 @@ export async function getValidTradeLockerAccessToken(connectionId: string, force
     });
     const accessTokenExpiresAt = new Date(tokens.expireDate);
     const refreshTokenExpiresAt = jwtExpiration(tokens.refreshToken);
-    await prisma.tradeLockerConnection.update({
-      where: { id: connectionId },
+    const saved = await prisma.tradeLockerConnection.updateMany({
+      where: { id: connectionId, enabled: true, tokenRefreshOwner: owner },
       data: {
         accessTokenEncrypted: encryptTradeLockerToken(tokens.accessToken),
         refreshTokenEncrypted: encryptTradeLockerToken(tokens.refreshToken),
@@ -132,6 +133,7 @@ export async function getValidTradeLockerAccessToken(connectionId: string, force
         lastError: null,
       },
     });
+    if (saved.count !== 1) throw new Error("TradeLocker token refresh ownership was lost");
     return tokens.accessToken;
   } catch (error) {
     await prisma.tradeLockerConnection.updateMany({
@@ -139,8 +141,10 @@ export async function getValidTradeLockerAccessToken(connectionId: string, force
       data: {
         tokenRefreshOwner: null,
         tokenRefreshUntil: null,
-        status: TradeLockerConnectionStatus.REAUTH_REQUIRED,
-        lastError: "TradeLocker authentication must be renewed",
+        status: error instanceof TradeLockerApiError && (error.code === "AUTH_FAILED" || error.code === "INVALID_CREDENTIALS")
+          ? TradeLockerConnectionStatus.REAUTH_REQUIRED
+          : TradeLockerConnectionStatus.ERROR,
+        lastError: cleanError(error),
       },
     });
     throw error;
@@ -183,21 +187,20 @@ async function completeOrderHistory(input: {
   accountId: string;
   from: Date;
   to: Date;
-  depth?: number;
 }): Promise<unknown[][]> {
   await waitForTradeLockerRateWindow();
   const response = await getTradeLockerOrderHistory(
     input.environment, input.accessToken, input.accNum, input.accountId, input.from, input.to
   );
-  if (!response.d.hasMore) return response.d.ordersHistory;
-  const depth = input.depth || 0;
-  if (depth >= MAX_HISTORY_SPLIT_DEPTH || input.to.getTime() - input.from.getTime() < 1000) {
-    throw new Error("TradeLocker order history exceeds the safe synchronization window");
-  }
-  const midpoint = Math.floor((input.from.getTime() + input.to.getTime()) / 2);
-  const left = await completeOrderHistory({ ...input, to: new Date(midpoint), depth: depth + 1 });
-  const right = await completeOrderHistory({ ...input, from: new Date(midpoint + 1), depth: depth + 1 });
-  return [...left, ...right];
+  return completeHistory({
+    from: input.from.getTime(), to: input.to.getTime(),
+    initial: { rows: response.d.ordersHistory, hasMore: response.d.hasMore },
+    fetch: async (from, to) => {
+      await waitForTradeLockerRateWindow();
+      const page = await getTradeLockerOrderHistory(input.environment, input.accessToken, input.accNum, input.accountId, new Date(from), new Date(to));
+      return { rows: page.d.ordersHistory, hasMore: page.d.hasMore };
+    },
+  });
 }
 
 async function fetchSnapshot(connection: TradeLockerConnection, accessToken: string, from: Date, to: Date) {
@@ -414,14 +417,22 @@ export async function synchronizeTradeLockerConnection(connectionId: string) {
 
   try {
     let accessToken = await getValidTradeLockerAccessToken(connection.id);
-    let snapshot;
+    const fetchBatch = () => boundedHistoryBatch({
+      from: range.from, to: range.to,
+      fetch: (to) => fetchSnapshot(connection, accessToken, range.from, to),
+      size: (snapshot) => snapshot.orderHistory.length,
+    });
+    let batch;
     try {
-      snapshot = await fetchSnapshot(connection, accessToken, range.from, range.to);
+      batch = await fetchBatch();
     } catch (error) {
       if (!(error instanceof TradeLockerApiError) || error.code !== "AUTH_FAILED") throw error;
       accessToken = await getValidTradeLockerAccessToken(connection.id, true);
-      snapshot = await fetchSnapshot(connection, accessToken, range.from, range.to);
+      batch = await fetchBatch();
     }
+    const snapshot = batch.snapshot;
+    range.to = batch.to;
+    range.caughtUp = range.to.getTime() >= Date.now() - HISTORY_OVERLAP_MS;
     const now = new Date();
     const result = await prisma.$transaction(async (tx) => {
       const persisted = await persistSnapshot(tx, connection, snapshot, now);
@@ -459,7 +470,7 @@ export async function synchronizeTradeLockerConnection(connectionId: string) {
     }, { timeout: 60_000 });
     let screenshotResult = { captured: 0, errors: [] as string[] };
     try {
-      screenshotResult = await captureTradeLockerTradeScreenshots(connection, accessToken);
+      if (range.caughtUp) screenshotResult = await captureTradeLockerTradeScreenshots(connection, accessToken);
     } catch (error) {
       screenshotResult.errors.push(cleanError(error));
     }

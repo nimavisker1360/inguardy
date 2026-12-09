@@ -231,5 +231,10 @@ ${JSON.stringify(context)}`;
         text: message.content,
       }));
 
-  return generateGeminiText(conversation, { systemInstruction: `${systemInstruction}\nCURRENT REVIEW STAGE: ${stageInstruction}`, timeoutMs: 45_000 });
+  return generateGeminiText(conversation, {
+    userId: input.userId,
+    language: input.language,
+    systemInstruction: `${systemInstruction}\nCURRENT REVIEW STAGE: ${stageInstruction}`,
+    timeoutMs: 45_000,
+  });
 }

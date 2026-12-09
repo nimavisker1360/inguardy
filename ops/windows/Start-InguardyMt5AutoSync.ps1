@@ -95,7 +95,7 @@ try {
           "-o", "ServerAliveCountMax=3",
           "-i", $identity,
           "-R", "127.0.0.1:8765:127.0.0.1:8765",
-          "mt5tunnel@199.247.31.75"
+          "mt5tunnel@173.249.22.152"
         ) `
         -WindowStyle Hidden `
         -RedirectStandardOutput (Join-Path $runtime "mt5-tunnel.stdout.log") `

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import {
   AlertTriangle,
@@ -3057,14 +3057,14 @@ function WeeklyAIReportPanel({ filters }: { filters: Filters }) {
   const [report, setReport] = useState<WeeklyAIReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [refreshKey, setRefreshKey] = useState(0);
+  const aiRequest = useRef<AbortController | null>(null);
   const query = useMemo(() => buildWeeklyReportQuery(filters, language), [filters, language]);
   const copy = {
     title: isFa ? "تحلیل پیشرفته هفتگی" : "Advanced weekly analysis",
     subtitle: isFa
       ? "این گزارش روزانه نیست؛ بعد از پایان هر هفته کامل و فقط وقتی حداقل ۲۰ معامله بسته‌شده ثبت شده باشد، نتیجه هفتگی استراتژی را نمایش می‌دهد."
       : "This is not a daily report; it appears after a full week ends and only when at least 20 closed trades are logged for that week.",
-    refresh: isFa ? "بررسی گزارش هفته" : "Check weekly report",
+    refresh: isFa ? "تحلیل گزارش با هوش مصنوعی" : "Analyze report with AI",
     error: isFa ? "تحلیل هفتگی بارگذاری نشد." : "Weekly report could not be loaded.",
     ai: isFa ? "خروجی AI" : "AI output",
     computed: isFa ? "تحلیل محاسباتی" : "Computed analysis",
@@ -3105,16 +3105,15 @@ function WeeklyAIReportPanel({ filters }: { filters: Filters }) {
     empty: isFa ? "برای این بخش داده کافی ثبت نشده است." : "No clear data is available for this part yet.",
   };
 
-  useEffect(() => {
-    const controller = new AbortController();
-
-    async function loadReport() {
+  const loadReport = useCallback(async (method: "GET" | "POST", signal: AbortSignal) => {
       setLoading(true);
       setError("");
+      if (method === "GET") setReport(null);
 
       try {
         const response = await fetch(`/api/journal/analytics/weekly-report?${query}`, {
-          signal: controller.signal,
+          method,
+          signal,
           cache: "no-store",
         });
         const data = (await response.json()) as WeeklyAIReport & {
@@ -3124,8 +3123,8 @@ function WeeklyAIReportPanel({ filters }: { filters: Filters }) {
           errors?: string[];
         };
 
+        if (signal.aborted) return;
         if (!response.ok || !data.success) {
-          setReport(null);
           setError(
             data.errors?.join(", ") ||
               localizedApiMessage({
@@ -3140,21 +3139,36 @@ function WeeklyAIReportPanel({ filters }: { filters: Filters }) {
 
         setReport(data);
       } catch (loadError) {
-        if ((loadError as Error).name !== "AbortError") {
-          setReport(null);
+        if (!signal.aborted) {
           setError((loadError as Error).message || copy.error);
         }
       } finally {
-        if (!controller.signal.aborted) {
+        if (!signal.aborted) {
           setLoading(false);
         }
       }
+  }, [copy.error, isFa, query]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadReport("GET", controller.signal);
+    return () => {
+      controller.abort();
+      aiRequest.current?.abort();
+      aiRequest.current = null;
+    };
+  }, [loadReport]);
+
+  async function generateAiReport() {
+    if (aiRequest.current || !report?.ready) return;
+    const controller = new AbortController();
+    aiRequest.current = controller;
+    try {
+      await loadReport("POST", controller.signal);
+    } finally {
+      if (aiRequest.current === controller) aiRequest.current = null;
     }
-
-    loadReport();
-
-    return () => controller.abort();
-  }, [copy.error, isFa, query, refreshKey]);
+  }
 
   const verdictTone = report?.verdict.tone || "neutral";
 
@@ -3179,8 +3193,8 @@ function WeeklyAIReportPanel({ filters }: { filters: Filters }) {
 
         <button
           type="button"
-          onClick={() => setRefreshKey((current) => current + 1)}
-          disabled={loading}
+          onClick={() => void generateAiReport()}
+          disabled={loading || !report?.ready}
           className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg border border-slate-700 px-3 text-sm font-semibold text-slate-200 transition hover:border-sky-500 hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
         >
           {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />}
@@ -3188,16 +3202,17 @@ function WeeklyAIReportPanel({ filters }: { filters: Filters }) {
         </button>
       </div>
 
-      {loading ? (
+      {error ? (
+        <div className="mt-5 flex items-start gap-3 rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-200">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      ) : null}
+      {loading && !report ? (
         <div className="mt-5 grid gap-3 md:grid-cols-4">
           {Array.from({ length: 4 }, (_, index) => (
             <div key={index} className="h-24 animate-pulse rounded-lg border border-slate-800 bg-[#111827]" />
           ))}
-        </div>
-      ) : error ? (
-        <div className="mt-5 flex items-start gap-3 rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-200">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>{error}</span>
         </div>
       ) : report && !report.ready ? (
         <div className="mt-5 space-y-4">

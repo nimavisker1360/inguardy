@@ -24,9 +24,11 @@ export default async function BacktestPage() {
             name: true,
             broker: true,
             platform: true,
+            mt5AccountNumber: true,
             accountType: true,
             currency: true,
             balance: true,
+            directConnection: { select: { enabled: true, credentialEncrypted: true } },
             ctraderConnection: { select: { environment: true } },
             tradeLockerConnection: { select: { environment: true } },
             equitySnapshots: {
@@ -64,6 +66,8 @@ export default async function BacktestPage() {
       name: account.name,
       broker: account.broker,
       platform: account.platform,
+    accountSuffix: account.mt5AccountNumber?.slice(-4) ?? null,
+      brokerHistory: Boolean(account.directConnection?.enabled && account.directConnection.credentialEncrypted),
       accountType:
         account.accountType ??
         account.tradeLockerConnection?.environment ??

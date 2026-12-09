@@ -8,6 +8,7 @@ import {
   upsertTradeScreenshot,
 } from "@/server/mt5/pending-screenshots";
 import { verifyJournalSecret, JournalSecretError } from "@/server/mt5/verify-journal-secret";
+import { assertUserCanUseJournal, JournalSubscriptionError } from "@/server/mt5/subscription-service";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -43,6 +44,7 @@ export async function POST(request: Request) {
       parsed.data.uploadSecret,
       parsed.data.accountNumber
     );
+    await assertUserCanUseJournal(verified.userId);
     const trade = await prisma.trade.findFirst({
       where: {
         accountId: verified.account.id,
@@ -101,7 +103,7 @@ export async function POST(request: Request) {
       return jsonError("Invalid payload", 400);
     }
 
-    if (error instanceof JournalSecretError) {
+    if (error instanceof JournalSecretError || error instanceof JournalSubscriptionError) {
       return jsonError(error.message, error.status);
     }
 

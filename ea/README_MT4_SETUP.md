@@ -9,6 +9,8 @@ The `TradeJournalRecorder.mq4` Expert Advisor reads account details and trades a
 5. Attach **TradeJournalRecorder** to **one chart**. In **Inputs**, set `JOURNAL_UPLOAD_SECRET` to your Inguardy key and keep `JOURNAL_API_BASE_URL` as `https://inguardy.com`. Keep MetaTrader open.
 6. Look for **Inguardy MT4 account connected** in the **Experts** tab, then refresh your Inguardy accounts page. The account number is linked on the first successful heartbeat; opening a new trade is not required.
 
-The EA syncs open orders and the closed orders currently loaded in the terminal's **Account History** tab, up to the configured `HISTORY_LOOKBACK_DAYS`. Choose **All History** in that tab if you want a longer history. Set `IMPORT_LOADED_HISTORY=false` to sync only open orders and future closes.
+The EA syncs open orders and the closed orders currently loaded in the terminal's **Account History** tab. Choose **All History** in that tab. The default `HISTORY_LOOKBACK_DAYS=0` imports all loaded history, without a one-year cutoff; a positive value limits the number of days. Set `IMPORT_LOADED_HISTORY=false` to sync only open orders and future closes. Keep MT4 open until the import finishes; records are sent in batches and retried after connection failures.
+
+Create a separate Inguardy connection key for each new trading account. Adding an account keeps older accounts and their journal records intact. Reuse the same key only for the same account.
 
 If the Experts tab reports a WebRequest error, recheck the allowed URL and your internet connection. If it reports HTTP 401 or 403, check that the key belongs to this Inguardy account. To replace a key, generate a new one and update `JOURNAL_UPLOAD_SECRET` in the EA.

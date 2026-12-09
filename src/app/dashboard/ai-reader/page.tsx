@@ -1,6 +1,8 @@
 import { DashboardAiWorkspace } from "@/components/dashboard/DashboardAiWorkspace";
+import { MarketEducation } from "@/components/market-intelligence/MarketEducation";
 import prisma from "@/lib/prisma";
-import { getSession } from "@/lib/server-auth";
+import { getCurrentUser, getSession } from "@/lib/server-auth";
+import { marketAccess } from "@/server/market-intelligence/access";
 
 export const dynamic = "force-dynamic";
 
@@ -27,11 +29,16 @@ export default async function AIReaderPage({ searchParams }: AiReaderPageProps) 
   const requestedAccountId = first(params.accountId);
   const activeAccountId =
     accounts.find((account) => account.id === requestedAccountId)?.id ?? accounts[0]?.id ?? null;
+  const user = await getCurrentUser();
+  const market = user ? await marketAccess(user).catch(() => null) : null;
 
   return (
-    <DashboardAiWorkspace
-      accounts={accounts}
-      initialAccountId={first(params.scope) === "all" ? null : activeAccountId}
-    />
+    <div className="space-y-4">
+      {market?.market && <MarketEducation />}
+      <DashboardAiWorkspace
+        accounts={accounts}
+        initialAccountId={first(params.scope) === "all" ? null : activeAccountId}
+      />
+    </div>
   );
 }

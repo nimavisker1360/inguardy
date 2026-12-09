@@ -58,3 +58,11 @@ test("broker day boundaries respect the configured IANA time zone", () => {
 test("net trade P/L includes commission and swap", () => {
   assert.equal(netTradePnl({ profitLoss: 100, commission: -4, swap: -1.5 }), 94.5);
 });
+
+test("direct broker P&L already includes fees", () => {
+  const trade = { profitLoss: 94.5, commission: -4, swap: -1.5 };
+  for (const source of ["MT5_DIRECT", "CTRADER_DIRECT", "TRADELOCKER_DIRECT"]) {
+    assert.equal(netTradePnl({ ...trade, source }), 94.5);
+  }
+  assert.equal(netTradePnl({ source: "MT5", profitLoss: 3, commission: -4, swap: 0.5 }), -0.5);
+});

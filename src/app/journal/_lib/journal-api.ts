@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import type { JournalEvent, JournalTrade, Psychology } from "@/lib/journal/types";
 import { isImportedTradeSource } from "@/lib/journal/trade-source";
+import { netTradePnl } from "@/lib/prop-firm-rule-sync";
 
 export type JournalTradeDto = Omit<
   JournalTrade,
@@ -195,6 +196,7 @@ export type PrismaTradeDto = {
   lotSize: string | number | null;
   riskAmount: string | number | null;
   profitLoss: string | number | null;
+  grossProfit?: string | number | null;
   commission: string | number | null;
   swap: string | number | null;
   rr: string | number | null;
@@ -282,6 +284,7 @@ export type JournalSummaryResponse = {
     breakEvenTrades: number;
     winRate: number;
     totalPnL: number;
+    pnlCurve: number[];
     averageWin: number;
     averageLoss: number;
     profitFactor: number | null;
@@ -360,7 +363,7 @@ function screenshotUrl(trade: PrismaTradeDto, type: string) {
 }
 
 export function mapPrismaTradeToJournalTrade(trade: PrismaTradeDto): JournalTradeDto {
-  const profitLoss = toNumber(trade.profitLoss);
+  const profitLoss = trade.profitLoss === null ? null : netTradePnl(trade);
   const account = trade.account || trade.tradingAccount;
   const entryScreenshotUrl = screenshotUrl(trade, "entry");
   const exitScreenshotUrl = screenshotUrl(trade, "exit");

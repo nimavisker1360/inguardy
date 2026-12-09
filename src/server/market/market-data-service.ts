@@ -1,3 +1,6 @@
+import { readProvider } from "@/server/market-intelligence/provider-transport";
+import type { PriceConsumer } from "./twelve-data-access";
+
 export type Candle = {
   time: string;
   open: number;
@@ -173,58 +176,31 @@ function parseTwelveDataCandles(values: TwelveDataCandle[] | undefined) {
 }
 
 async function fetchTwelveDataCandles({
+  consumer,
   symbol,
   timeframe,
   limit,
   startDate,
   endDate,
 }: {
+  consumer: PriceConsumer;
   symbol: string;
   timeframe: MarketTimeframe;
   limit: number;
   startDate?: string;
   endDate?: string;
 }) {
-  const apiKey = process.env.TWELVE_DATA_API_KEY;
-
-  if (!apiKey) {
-    throw new MarketDataProviderError();
-  }
-
-  const url = new URL("https://api.twelvedata.com/time_series");
-  url.searchParams.set("symbol", toProviderSymbol(symbol));
-  url.searchParams.set("interval", TWELVE_DATA_INTERVALS[timeframe]);
-  if (startDate && endDate) {
-    url.searchParams.set("start_date", startDate);
-    url.searchParams.set("end_date", endDate);
-  } else {
-    url.searchParams.set("outputsize", String(Math.max(Math.min(limit, 5000), 1)));
-    if (startDate) url.searchParams.set("start_date", startDate);
-    if (endDate) url.searchParams.set("end_date", endDate);
-  }
-  url.searchParams.set("format", "JSON");
-  url.searchParams.set("timezone", "UTC");
-  url.searchParams.set("apikey", apiKey);
-
-  const response = await fetch(url, {
-    headers: { Accept: "application/json" },
-    cache: "no-store",
+  const query: Record<string, string> = { symbol: toProviderSymbol(symbol), interval: TWELVE_DATA_INTERVALS[timeframe], timezone: "UTC" };
+  if (!(startDate && endDate)) query.outputsize = String(Math.max(Math.min(limit, 5000), 1));
+  if (startDate) query.start_date = startDate;
+  if (endDate) query.end_date = endDate;
+  const result = await readProvider(consumer, "time_series", query, raw => {
+    return parseTwelveDataCandles((raw as TwelveDataTimeSeriesResponse).values);
   });
-
-  if (!response.ok) {
-    throw new MarketDataProviderError("Market data provider request failed", 502);
-  }
-
-  const data = (await response.json()) as TwelveDataTimeSeriesResponse;
-
-  if (data.status === "error") {
-    throw new MarketDataProviderError(
-      data.message || "Market data is not available for this symbol yet.",
-      data.code && data.code >= 400 && data.code < 500 ? 400 : 502
-    );
-  }
-
-  return parseTwelveDataCandles(data.values);
+  if (result.data) return result.data;
+  if (result.issue === "disabled") throw new MarketDataProviderError("This provider is unavailable for this use.", 403);
+  if (result.issue === "quota" || result.issue === "budget") throw new MarketDataProviderError("The market data credit limit has been reached. Try again later.", 429);
+  throw new MarketDataProviderError("Market data is unavailable for this request.", 503);
 }
 
 export function synthesizeRatioCandles(numerator: Candle[], denominator: Candle[]) {
@@ -254,12 +230,14 @@ export function synthesizeRatioCandles(numerator: Candle[], denominator: Candle[
 }
 
 async function fetchMarketCandles({
+  consumer,
   symbol,
   timeframe,
   limit,
   startDate,
   endDate,
 }: {
+  consumer: PriceConsumer;
   symbol: string;
   timeframe: MarketTimeframe;
   limit: number;
@@ -270,14 +248,14 @@ async function fetchMarketCandles({
   // two broadly available USD legs so MT5 trades can still render a chart.
   if (symbol === "XAUEUR") {
     const [goldUsd, eurUsd] = await Promise.all([
-      fetchTwelveDataCandles({ symbol: "XAUUSD", timeframe, limit, startDate, endDate }),
-      fetchTwelveDataCandles({ symbol: "EURUSD", timeframe, limit, startDate, endDate }),
+      fetchTwelveDataCandles({ consumer, symbol: "XAUUSD", timeframe, limit, startDate, endDate }),
+      fetchTwelveDataCandles({ consumer, symbol: "EURUSD", timeframe, limit, startDate, endDate }),
     ]);
 
     return synthesizeRatioCandles(goldUsd, eurUsd);
   }
 
-  return fetchTwelveDataCandles({ symbol, timeframe, limit, startDate, endDate });
+  return fetchTwelveDataCandles({ consumer, symbol, timeframe, limit, startDate, endDate });
 }
 
 export async function getLatestCandles({
@@ -289,7 +267,7 @@ export async function getLatestCandles({
   timeframe: MarketTimeframe;
   limit?: number;
 }): Promise<Candle[]> {
-  return fetchMarketCandles({ symbol, timeframe, limit });
+  return fetchMarketCandles({ consumer: "ai-market-radar", symbol, timeframe, limit });
 }
 
 export async function getHistoricalCandles({
@@ -307,7 +285,7 @@ export async function getHistoricalCandles({
     ? limit
     : Math.min(Math.ceil(limit * 1.5) + 24, 5000);
   const candles = normalizeProviderCandles(
-    await fetchMarketCandles({ symbol, timeframe, limit: providerLimit, endDate })
+    await fetchMarketCandles({ consumer: "backtesting", symbol, timeframe, limit: providerLimit, endDate })
   );
 
   return filterClosedSessionCandles(candles, symbol).slice(-limit);

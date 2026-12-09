@@ -91,7 +91,22 @@ export async function PATCH(request: Request, context: RouteContext) {
           : input.activePosition as Prisma.InputJsonValue;
       }
 
-      await tx.backtestSession.update({ where: { id }, data });
+      if (input.startReplay) {
+        const started = await tx.backtestSession.updateMany({
+          where: {
+            id,
+            userId: user.id,
+            status: "ACTIVE",
+            currentCandleTime: null,
+            activePosition: { equals: Prisma.AnyNull },
+            trades: { none: {} },
+          },
+          data,
+        });
+        if (!started.count) return null;
+      } else {
+        await tx.backtestSession.update({ where: { id }, data });
+      }
 
       if (input.trade) {
         const trade = input.trade;
@@ -129,6 +144,7 @@ export async function PATCH(request: Request, context: RouteContext) {
       });
     });
 
+    if (!session) return errorResponse("This backtest has already started or been closed. Refresh Market Replay to see the active backtest.", 409);
     return NextResponse.json({ ok: true, session: serializeBacktestSession(session) });
   } catch (error) {
     const authResponse = authErrorResponse(error);

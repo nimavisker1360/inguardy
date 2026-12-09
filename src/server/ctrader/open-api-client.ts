@@ -1,4 +1,5 @@
 import tls from "tls";
+import { completeHistory } from "@/server/history-import";
 import { StringDecoder } from "string_decoder";
 import { getCtraderConfig } from "@/server/ctrader/config";
 
@@ -29,6 +30,8 @@ export const CtraderPayload = {
   ERROR_RES: 2142,
   GET_ACCOUNTS_REQ: 2149,
   GET_ACCOUNTS_RES: 2150,
+  GET_CTID_PROFILE_REQ: 2151,
+  GET_CTID_PROFILE_RES: 2152,
   POSITION_UNREALIZED_PNL_REQ: 2187,
   POSITION_UNREALIZED_PNL_RES: 2188,
   HEARTBEAT: 51,
@@ -160,7 +163,10 @@ export class CtraderOpenApiClient {
   private pending = new Map<string, PendingRequest>();
   private heartbeat: NodeJS.Timeout | null = null;
 
-  constructor(private readonly environment: CtraderEnvironment) {}
+  constructor(
+    private readonly environment: CtraderEnvironment,
+    private readonly requestTimeoutMs = REQUEST_TIMEOUT_MS
+  ) {}
 
   async connect() {
     if (this.socket) return;
@@ -193,7 +199,7 @@ export class CtraderOpenApiClient {
             "CTRADER_CONNECTION_TIMEOUT"
           )
         );
-      }, CONNECTION_TIMEOUT_MS);
+      }, Math.min(CONNECTION_TIMEOUT_MS, this.requestTimeoutMs));
       socket.once("error", handleConnectionError);
       socket.on("data", (chunk) => this.onData(chunk));
       socket.on("error", (error) => this.failAll(error));
@@ -226,7 +232,7 @@ export class CtraderOpenApiClient {
       const timer = setTimeout(() => {
         this.pending.delete(clientMsgId);
         reject(new CtraderOpenApiError("cTrader request timed out", "CTRADER_TIMEOUT"));
-      }, REQUEST_TIMEOUT_MS);
+      }, this.requestTimeoutMs);
       this.pending.set(clientMsgId, {
         resolve: (response) => {
           if (Number(response.payloadType) !== expectedPayloadType) {
@@ -421,7 +427,14 @@ async function listCtraderAccountsInEnvironment(
       { accessToken },
       CtraderPayload.GET_ACCOUNTS_RES
     );
+    const identity = await client.request(
+      CtraderPayload.GET_CTID_PROFILE_REQ,
+      { accessToken },
+      CtraderPayload.GET_CTID_PROFILE_RES
+    ).catch(() => null);
+    const userId = String((identity?.profile as { userId?: unknown } | undefined)?.userId ?? "");
     return {
+      ctidUserId: /^[1-9]\d*$/.test(userId) ? userId : null,
       permissionScope: String(response.permissionScope ?? "SCOPE_VIEW"),
       accounts: (response.ctidTraderAccount || []) as CtraderAccountDescriptor[],
     };
@@ -431,21 +444,16 @@ async function listCtraderAccountsInEnvironment(
 }
 
 export async function listCtraderAccounts(accessToken: string) {
-  const results: Awaited<ReturnType<typeof listCtraderAccountsInEnvironment>>[] = [];
-  const errors: string[] = [];
-
-  // Live and demo Open API proxies are fully separated. Query both because the
-  // OAuth token does not tell us which environment the selected accounts use.
-  for (const environment of ["live", "demo"] as const) {
-    try {
-      results.push(await listCtraderAccountsInEnvironment(environment, accessToken));
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Unknown cTrader error";
-      errors.push(`${environment}: ${message}`);
-    }
-  }
+  const environments = ["live", "demo"] as const;
+  const replies = await Promise.allSettled(
+    environments.map((environment) => listCtraderAccountsInEnvironment(environment, accessToken))
+  );
+  const results = replies.flatMap((reply) => reply.status === "fulfilled" ? [reply.value] : []);
 
   if (!results.length) {
+    const errors = replies.map((reply, index) =>
+      `${environments[index]}: ${reply.status === "rejected" ? String(reply.reason) : ""}`
+    );
     throw new CtraderOpenApiError(
       `Could not list cTrader accounts (${errors.join("; ")})`,
       "CTRADER_ACCOUNT_LIST_FAILED"
@@ -460,9 +468,35 @@ export async function listCtraderAccounts(accessToken: string) {
   }
 
   return {
+    ctidUserId: results.find((result) => result.ctidUserId)?.ctidUserId ?? null,
+    complete: results.length === environments.length,
     permissionScope: results[0]?.permissionScope || "SCOPE_VIEW",
     accounts: [...accounts.values()],
   };
+}
+
+export async function fetchCtraderAccountProfile(input: {
+  environment: CtraderEnvironment;
+  ctidTraderAccountId: string;
+  accessToken: string;
+}) {
+  const client = new CtraderOpenApiClient(input.environment, 4000);
+  try {
+    await client.connect();
+    await client.authenticateApplication();
+    await client.authenticateAccount(input.ctidTraderAccountId, input.accessToken);
+    const account = { ctidTraderAccountId: protocolInteger(input.ctidTraderAccountId) };
+    const [profile, depositAssets] = await Promise.all([
+      client.request(CtraderPayload.TRADER_REQ, account, CtraderPayload.TRADER_RES),
+      client.request(CtraderPayload.ASSET_LIST_REQ, account, CtraderPayload.ASSET_LIST_RES),
+    ]);
+    return {
+      trader: profile.trader as CtraderTrader,
+      assets: (depositAssets.asset || []) as CtraderAsset[],
+    };
+  } finally {
+    client.close();
+  }
 }
 
 export type CtraderAccountSnapshot = {
@@ -581,39 +615,16 @@ export async function fetchCtraderSnapshot(input: {
       ),
     ];
     const positions = (reconcileResponse.position || []) as CtraderPosition[];
-    async function completeDealRange(
-      fromTimestamp: number,
-      toTimestamp: number,
-      response: CtraderJson,
-      depth = 0
-    ): Promise<CtraderDeal[]> {
-      const currentDeals = (response.deal || []) as CtraderDeal[];
-      if (!response.hasMore) return currentDeals;
-      if (depth >= 16 || toTimestamp - fromTimestamp < 1000) {
-        throw new CtraderOpenApiError(
-          "The cTrader history range contains too many deals to import safely",
-          "CTRADER_HISTORY_LIMIT"
-        );
-      }
-      const midpoint = Math.floor((fromTimestamp + toTimestamp) / 2);
-      await new Promise((resolve) => setTimeout(resolve, 220));
-      const left = await client.request(
-        CtraderPayload.DEAL_LIST_REQ,
-        { ...accountPayload, fromTimestamp, toTimestamp: midpoint, maxRows: 10000 },
-        CtraderPayload.DEAL_LIST_RES
-      );
-      await new Promise((resolve) => setTimeout(resolve, 220));
-      const right = await client.request(
-        CtraderPayload.DEAL_LIST_REQ,
-        { ...accountPayload, fromTimestamp: midpoint + 1, toTimestamp, maxRows: 10000 },
-        CtraderPayload.DEAL_LIST_RES
-      );
-      return [
-        ...(await completeDealRange(fromTimestamp, midpoint, left, depth + 1)),
-        ...(await completeDealRange(midpoint + 1, toTimestamp, right, depth + 1)),
-      ];
-    }
-    const deals = await completeDealRange(input.from.getTime(), input.to.getTime(), dealResponse);
+    const deals = await completeHistory<CtraderDeal>({
+      from: input.from.getTime(), to: input.to.getTime(),
+      initial: { rows: (dealResponse.deal || []) as CtraderDeal[], hasMore: Boolean(dealResponse.hasMore) },
+      fetch: async (fromTimestamp, toTimestamp) => {
+        await new Promise((resolve) => setTimeout(resolve, 220));
+        const page = await client.request(CtraderPayload.DEAL_LIST_REQ,
+          { ...accountPayload, fromTimestamp, toTimestamp, maxRows: 10000 }, CtraderPayload.DEAL_LIST_RES);
+        return { rows: (page.deal || []) as CtraderDeal[], hasMore: Boolean(page.hasMore) };
+      },
+    });
     const symbolIds = [
       ...new Set([
         ...positions.map((position) => String(position.tradeData.symbolId)),

@@ -17,6 +17,7 @@ import { ManualTradeForm } from "@/app/journal/manual-trade-form";
 import { TradeImportPanel } from "@/app/journal/trade-import-panel";
 import { TradeCoachActiveReminder } from "@/components/journal/TradeCoachActiveReminder";
 import { JournalAutoRefresh } from "@/app/journal/journal-auto-refresh";
+import { MetricCard, ProfitRing, ResultCounts, SemiGauge } from "@/components/dashboard/DashboardMetrics";
 import { DashboardText } from "@/components/dashboard/DashboardText";
 import { DEFAULT_LANGUAGE, LANGUAGE_COOKIE_KEY, type Language } from "@/lib/language-preferences";
 import { getSession } from "@/lib/server-auth";
@@ -88,6 +89,7 @@ function reviewStatus(strategyReview: { followedPlan?: string | null } | null | 
 
 function resultLabel(trade: JournalTradeDto) {
   if (trade.status === "open" || trade.result === "open") return "OPEN";
+  if (trade.profit === null) return "–";
   if (trade.result === "win") return "WIN";
   if (trade.result === "loss") return "LOSS";
   return "B/E";
@@ -100,44 +102,19 @@ function resultPillClass(trade: JournalTradeDto) {
   return "bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300";
 }
 
-function MetricCard({ children }: { children: ReactNode }) {
-  return <div className="min-h-44 rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:border-slate-800 dark:bg-[#111827]">{children}</div>;
-}
-
-function MetricLabel({ children }: { children: ReactNode }) {
-  return <div className="text-sm font-medium text-slate-500 dark:text-slate-400">{children}</div>;
-}
-
-function Ring({ percent, color }: { percent: number; color: string }) {
-  const safePercent = Math.min(100, Math.max(0, percent));
-  return (
-    <svg viewBox="0 0 42 42" className="h-20 w-20 -rotate-90" aria-hidden="true">
-      <circle cx="21" cy="21" r="16" fill="none" stroke="currentColor" strokeWidth="4" className="text-rose-400" />
-      <circle cx="21" cy="21" r="16" fill="none" stroke={color} strokeWidth="4" pathLength="100" strokeDasharray={`${safePercent} ${100 - safePercent}`} />
-    </svg>
-  );
-}
-
-function PnlChart({ trades }: { trades: JournalTradeDto[] }) {
-  const ordered = [...trades].sort((a, b) => new Date(a.openTime || 0).getTime() - new Date(b.openTime || 0).getTime());
-  let running = 0;
-  const values = ordered.map((trade) => (running += Number(trade.profit || 0)));
-  if (values.length === 0) values.push(0, 0);
-  if (values.length === 1) values.unshift(0);
-  const minimum = Math.min(...values);
-  const maximum = Math.max(...values);
+function PnlSparkline({ curve, className }: { curve: number[]; className?: string }) {
+  if (curve.length < 2) return null;
+  const minimum = Math.min(...curve);
+  const maximum = Math.max(...curve);
   const range = Math.max(1, maximum - minimum);
-  const points = values.map((value, index) => {
-    const x = (index / Math.max(1, values.length - 1)) * 180;
-    const y = 48 - ((value - minimum) / range) * 36;
+  const points = curve.map((value, index) => {
+    const x = 1 + (index / (curve.length - 1)) * 54;
+    const y = 21 - ((value - minimum) / range) * 18;
     return `${x.toFixed(1)},${y.toFixed(1)}`;
   }).join(" ");
-  const positive = values.at(-1)! >= values[0];
   return (
-    <svg viewBox="0 0 180 56" preserveAspectRatio="none" className="mt-3 h-14 w-full" aria-hidden="true">
-      <defs><linearGradient id="journalPnlArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={positive ? "#34d399" : "#fb7185"} stopOpacity="0.35" /><stop offset="100%" stopColor={positive ? "#34d399" : "#fb7185"} stopOpacity="0.04" /></linearGradient></defs>
-      <polygon points={`0,54 ${points} 180,54`} fill="url(#journalPnlArea)" />
-      <polyline points={points} fill="none" stroke={positive ? "#10b981" : "#f43f5e"} strokeWidth="1.7" vectorEffect="non-scaling-stroke" />
+    <svg viewBox="0 0 56 24" className={cn("h-6 w-12 shrink text-slate-400", className)} aria-hidden="true">
+      <polyline points={points} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
@@ -148,12 +125,12 @@ function TradeCell({ href, children, className }: { href: string; children: Reac
 
 function TradeRow({ trade, language, accountId, currency }: { trade: JournalTradeDto; language: Language; accountId?: string; currency: string }) {
   const detailHref = accountId ? `/journal/${trade._id}?accountId=${encodeURIComponent(accountId)}` : `/journal/${trade._id}`;
-  const pnl = Number(trade.profit || 0);
+  const pnl = trade.profit;
   const side = trade.tradeType === "sell" ? "SELL" : "BUY";
   return (
     <tr className="group border-b border-slate-100 bg-white transition-colors last:border-0 hover:bg-slate-50 dark:border-slate-800 dark:bg-[#111827] dark:hover:bg-slate-800/70">
       <TradeCell href={detailHref}><span className={cn("inline-flex min-w-20 justify-center rounded-md px-2.5 py-1 text-xs font-bold", resultPillClass(trade))}>{resultLabel(trade)}</span></TradeCell>
-      <TradeCell href={detailHref} className={cn("font-bold", pnl > 0 ? "text-emerald-500" : pnl < 0 ? "text-rose-500" : "text-slate-400")}>{trade.status === "open" ? `(open) ${formatMoney(pnl, currency)}` : formatMoney(pnl, currency, true)}</TradeCell>
+      <TradeCell href={detailHref} className={cn("font-bold", (pnl ?? 0) > 0 ? "text-emerald-500" : (pnl ?? 0) < 0 ? "text-rose-500" : "text-slate-400")}>{trade.status === "open" && pnl !== null ? `(open) ${formatMoney(pnl, currency)}` : formatMoney(pnl, currency, true)}</TradeCell>
       <TradeCell href={detailHref} className="font-medium text-slate-900 dark:text-slate-100">{formatNumber(trade.takeProfit, 5)}</TradeCell>
       <TradeCell href={detailHref} className="font-medium text-slate-900 dark:text-slate-100">{trade.riskAmount ? formatMoney(-Math.abs(trade.riskAmount), currency) : "–"}</TradeCell>
       <TradeCell href={detailHref} className="font-medium text-slate-900 dark:text-slate-100">{formatNumber(trade.stopLoss, 5)}</TradeCell>
@@ -183,8 +160,16 @@ export default async function JournalPage({ searchParams }: JournalPageProps) {
   const languageCookie = cookieStore.get(LANGUAGE_COOKIE_KEY)?.value;
   const language: Language = languageCookie === "en" || languageCookie === "fa" ? languageCookie : DEFAULT_LANGUAGE;
   const params = (await searchParams) || {};
+  const preferenceCookieName = `inguardy_journal_account_${encodeURIComponent(session.user.id)}`;
+  const requestedAccountId = first(params.accountId) ?? cookieStore.get(preferenceCookieName)?.value;
+  const accountRecords = await prisma.tradingAccount.findMany({
+    where: { userId: session.user.id },
+    select: { id: true, name: true, broker: true, platform: true, mt5AccountNumber: true, accountType: true, currency: true },
+    orderBy: { createdAt: "desc" },
+  });
+  const activeAccount = accountRecords.find((account) => account.id === requestedAccountId) || null;
   const filters = {
-    accountId: first(params.accountId) || "", ticket: first(params.ticket) || "", symbol: first(params.symbol) || "",
+    accountId: activeAccount?.id || "", ticket: first(params.ticket) || "", symbol: first(params.symbol) || "",
     status: first(params.status) || "", result: first(params.result) || "", tradeType: first(params.tradeType) || "",
     reviewStatus: first(params.reviewStatus) || "", source: first(params.source) || "", dateFrom: first(params.dateFrom) || "", dateTo: first(params.dateTo) || "",
   };
@@ -194,18 +179,16 @@ export default async function JournalPage({ searchParams }: JournalPageProps) {
   appendParam(query, "status", filters.status); appendParam(query, "direction", filters.tradeType); appendParam(query, "source", filters.source);
   appendParam(query, "dateFrom", filters.dateFrom); appendParam(query, "dateTo", filters.dateTo);
 
-  const [prismaData, summaryData, accountRecords] = await Promise.all([
+  const [prismaData, summaryData, activeCoachActions] = await Promise.all([
     fetchJournalApi<PrismaTradesResponse>(`/api/journal/trades?${query.toString()}`),
     fetchJournalApi<JournalSummaryResponse>(`/api/journal/summary?${query.toString()}`),
-    prisma.tradingAccount.findMany({ where: { userId: session.user.id }, select: { id: true, name: true, broker: true, platform: true, mt5AccountNumber: true, accountType: true, currency: true }, orderBy: { createdAt: "desc" } }),
+    prisma.tradeCoachCommitment.findMany({
+      where: { userId: session.user.id, status: "ACCEPTED", ...(activeAccount ? { accountId: activeAccount.id } : {}) },
+      orderBy: { acceptedAt: "desc" },
+      take: activeAccount ? 1 : 4,
+      select: { sourceTradeId: true, accountId: true, actionText: true, category: true, acknowledgedAt: true, acceptedAt: true },
+    }),
   ]);
-  const activeAccount = accountRecords.find((account) => account.id === filters.accountId) || null;
-  const activeCoachActions = await prisma.tradeCoachCommitment.findMany({
-    where: { userId: session.user.id, status: "ACCEPTED", ...(activeAccount ? { accountId: activeAccount.id } : {}) },
-    orderBy: { acceptedAt: "desc" },
-    take: activeAccount ? 1 : 4,
-    select: { sourceTradeId: true, accountId: true, actionText: true, category: true, acknowledgedAt: true, acceptedAt: true },
-  });
   const coachNextTradeOpened = await Promise.all(activeCoachActions.map(async (action) => {
     if (!action.acceptedAt) return false;
     const next = await prisma.trade.findFirst({
@@ -221,8 +204,12 @@ export default async function JournalPage({ searchParams }: JournalPageProps) {
   if (filters.result) trades = trades.filter((trade) => trade.result === filters.result);
   if (filters.reviewStatus) trades = trades.filter((trade) => filters.reviewStatus === "reviewed" ? reviewStatus(trade.strategyReview) === "Reviewed" : reviewStatus(trade.strategyReview) !== "Reviewed");
   const pagination = prismaData.data?.pagination || prismaData.pagination || { page: Number(page), limit: 50, total: trades.length, totalPages: 1 };
-  const profitFactorPercent = summary.profitFactor === null ? 0 : (summary.profitFactor / (summary.profitFactor + 1)) * 100;
-  const avgWin = Math.abs(summary.averageWin || 0); const avgLoss = Math.abs(summary.averageLoss || 0); const avgTotal = Math.max(1, avgWin + avgLoss);
+  const avgWin = Math.abs(summary.averageWin || 0);
+  const avgLoss = Math.abs(summary.averageLoss || 0);
+  const avgTotal = avgWin + avgLoss || 1;
+  const pnlTone = summary.totalPnL > 0
+    ? "text-emerald-700 dark:text-emerald-400"
+    : summary.totalPnL < 0 ? "text-rose-700 dark:text-rose-400" : undefined;
   const activeFilterCount =
     Object.entries(filters).filter(
       ([key, value]) => !["accountId", "dateFrom", "dateTo"].includes(key) && Boolean(value)
@@ -234,7 +221,7 @@ export default async function JournalPage({ searchParams }: JournalPageProps) {
 
   const controlClass = "h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus:border-cyan-400 dark:border-slate-700 dark:bg-slate-900 dark:text-white";
   return (
-    <div className="space-y-5 text-slate-950 dark:text-slate-100">
+    <div className="space-y-5 text-slate-950 [container-type:inline-size] dark:text-slate-100">
       <JournalAutoRefresh />
       <div className="grid gap-4 xl:grid-cols-[minmax(420px,1fr)_minmax(0,650px)] xl:items-center xl:gap-4">
         <div data-dashboard-tour="journal-title" className="min-w-0">
@@ -242,7 +229,7 @@ export default async function JournalPage({ searchParams }: JournalPageProps) {
           <p className="mt-1 max-w-xl text-sm text-slate-500 dark:text-slate-400 xl:whitespace-nowrap"><DashboardText k="journal.trades.subtitle" /></p>
         </div>
         <div className="grid min-w-0 gap-2.5 sm:grid-cols-[minmax(300px,1fr)_240px]">
-          <AccountScopeSelect accounts={accountRecords} currentAccountId={filters.accountId} language={language} />
+          <AccountScopeSelect accounts={accountRecords} currentAccountId={filters.accountId} preferenceCookieName={preferenceCookieName} language={language} />
           <TradeDateSelect currentDate={selectedTradeDate} totalTrades={summary.totalTrades} language={language} />
         </div>
       </div>
@@ -261,11 +248,49 @@ export default async function JournalPage({ searchParams }: JournalPageProps) {
         />
       ))}
 
-      <div data-dashboard-tour="journal-summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard><div className="flex items-center justify-between"><MetricLabel>{language === "fa" ? "سود و زیان تجمعی" : "Cumulative P&L"}</MetricLabel><span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">{summary.totalTrades}</span></div><div className={cn("mt-3 text-3xl font-bold", summary.totalPnL > 0 ? "text-emerald-500" : summary.totalPnL < 0 ? "text-rose-500" : "text-slate-900 dark:text-white")}>{formatMoney(summary.totalPnL, currency, true)}</div><PnlChart trades={trades} /></MetricCard>
-        <MetricCard><div className="flex h-full items-center justify-between gap-4"><div><MetricLabel>{language === "fa" ? "ضریب سود" : "Profit factor"}</MetricLabel><div className="mt-4 text-3xl font-bold text-slate-950 dark:text-white">{formatNumber(summary.profitFactor, 2)}</div></div><Ring percent={profitFactorPercent} color="#4cc39a" /></div></MetricCard>
-        <MetricCard><MetricLabel>{language === "fa" ? "درصد برد معاملات" : "Trade win %"}</MetricLabel><div className="mt-3 flex items-center justify-between gap-3"><div className="text-3xl font-bold text-slate-950 dark:text-white">{formatNumber(summary.winRate, 2)}%</div><Ring percent={summary.winRate} color="#4cc39a" /></div><div className="mt-1 flex justify-end gap-2 text-xs font-bold"><span className="rounded-full bg-emerald-50 px-2 py-1 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300">{summary.winningTrades}</span><span className="rounded-full bg-slate-100 px-2 py-1 text-slate-500 dark:bg-slate-800 dark:text-slate-300">{summary.breakEvenTrades}</span><span className="rounded-full bg-rose-50 px-2 py-1 text-rose-500 dark:bg-rose-500/15 dark:text-rose-300">{summary.losingTrades}</span></div></MetricCard>
-        <MetricCard><MetricLabel>{language === "fa" ? "میانگین برد / باخت" : "Avg win/loss trade"}</MetricLabel><div className="mt-4 text-3xl font-bold text-slate-950 dark:text-white">{avgLoss ? formatNumber(avgWin / avgLoss, 2) : "–"}</div><div className="mt-5 flex h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"><span className="bg-emerald-500" style={{ width: `${(avgWin / avgTotal) * 100}%` }} /><span className="bg-rose-400" style={{ width: `${(avgLoss / avgTotal) * 100}%` }} /></div><div className="mt-2 flex justify-between text-sm font-bold"><span className="text-emerald-500">{formatMoney(avgWin, currency)}</span><span className="text-rose-500">-{formatMoney(avgLoss, currency)}</span></div></MetricCard>
+      <div data-dashboard-tour="journal-summary" className="grid gap-2.5 [@container_(min-width:20rem)]:grid-cols-2 [@container_(min-width:48rem)]:grid-cols-4">
+        <MetricCard
+          label={language === "fa" ? "درصد برد معاملات" : "Trade win %"}
+          value={`${summary.winRate.toFixed(2)}%`}
+          indicator={<SemiGauge value={summary.winRate} hasResults={summary.winningTrades + summary.losingTrades > 0} />}
+          detail={
+            <ResultCounts
+              counts={[summary.winningTrades, summary.breakEvenTrades, summary.losingTrades]}
+              labels={language === "fa"
+                ? ["معاملات سودده", "معاملات سربه‌سر", "معاملات زیان‌ده"]
+                : ["Winning trades", "Break-even trades", "Losing trades"]}
+            />
+          }
+        />
+        <MetricCard
+          label={language === "fa" ? "ضریب سود" : "Profit factor"}
+          value={formatNumber(summary.profitFactor, 2)}
+          indicator={<ProfitRing value={(summary.profitFactor ?? 0) * 25} hasResults={summary.profitFactor !== null} />}
+        />
+        <MetricCard
+          label={language === "fa" ? "میانگین برد / باخت" : "Avg win/loss trade"}
+          value={avgLoss ? formatNumber(avgWin / avgLoss, 2) : "–"}
+          indicator={
+            <div aria-hidden="true" className="flex h-1 w-12 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
+              <span className="bg-emerald-500" style={{ width: `${(avgWin / avgTotal) * 100}%` }} />
+              <span className="bg-rose-400" style={{ width: `${(avgLoss / avgTotal) * 100}%` }} />
+            </div>
+          }
+          detail={
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-medium leading-4 tabular-nums">
+              <bdi className="text-emerald-700 dark:text-emerald-400">{formatMoney(avgWin, currency)}</bdi>
+              <bdi className="text-rose-700 dark:text-rose-400">-{formatMoney(avgLoss, currency)}</bdi>
+            </div>
+          }
+        />
+        <MetricCard
+          label={language === "fa" ? "سود و زیان خالص معاملات بسته" : "Closed trade net P&L"}
+          badge={String(summary.closedTrades)}
+          value={formatMoney(summary.totalPnL, currency, true)}
+          valueClassName={pnlTone}
+          indicator={<PnlSparkline curve={summary.pnlCurve} className={pnlTone} />}
+          className="border-violet-200/80 dark:border-violet-400/25"
+        />
       </div>
 
       <details data-dashboard-tour="journal-filters" className="group rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#111827]" open={activeFilterCount > 0}>

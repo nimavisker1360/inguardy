@@ -1,4 +1,5 @@
 import os from "os";
+import { boundedHistoryBatch } from "@/server/history-import";
 import {
   Mt5DirectConnectionStatus,
   Prisma,
@@ -6,14 +7,12 @@ import {
 } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { decryptMt5Credential } from "@/server/mt5-direct/credential-vault";
-import { persistMt5Deals, projectMt5Positions } from "@/server/mt5-direct/projector";
+import { persistMt5Deals, positionIdentity, projectMt5Positions } from "@/server/mt5-direct/projector";
 import { Mt5BridgeError, runMt5Bridge } from "@/server/mt5-direct/python-bridge";
 import { captureMt5TradeScreenshots } from "@/server/mt5-direct/screenshots";
 import { persistMt5AccountTelemetry } from "@/server/mt5-direct/telemetry";
 import { evaluateStoredAccountSafely } from "@/server/risk-guardian/service";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-const SYNC_BATCH_DAYS = 366;
 const RECONCILIATION_OVERLAP_MS = 5 * 60 * 1000;
 const LEASE_MS = 15 * 60 * 1000;
 
@@ -31,7 +30,7 @@ export async function acquireMt5ConnectionLease(connectionId: string, owner = MT
       id: connectionId,
       enabled: true,
       credentialEncrypted: { not: null },
-      OR: [{ leaseUntil: null }, { leaseUntil: { lt: now } }, { leaseOwner: owner }],
+      OR: [{ leaseUntil: null }, { leaseUntil: { lt: now } }],
     },
     data: {
       leaseOwner: owner,
@@ -48,19 +47,24 @@ export async function releaseMt5ConnectionLease(connectionId: string, owner = MT
   });
 }
 
-function syncRange(connection: Mt5DirectConnection) {
-  const now = new Date();
+function syncStart(connection: Mt5DirectConnection, now: Date) {
   const cursor = connection.cursorAt || connection.historyStartAt;
-  const isCaughtUp = cursor.getTime() >= now.getTime() - RECONCILIATION_OVERLAP_MS;
-  const from = isCaughtUp
-    ? new Date(cursor.getTime() - RECONCILIATION_OVERLAP_MS)
-    : cursor;
-  const maximumBatchEnd = new Date(from.getTime() + SYNC_BATCH_DAYS * DAY_MS);
-  const to = maximumBatchEnd < now ? maximumBatchEnd : now;
-  return { from, to, willBeActive: to.getTime() >= now.getTime() - RECONCILIATION_OVERLAP_MS };
+  const continuingMt4Backfill = connection.platform === "MT4" && connection.status === Mt5DirectConnectionStatus.INITIAL_SYNC;
+  if (continuingMt4Backfill || cursor.getTime() < now.getTime() - RECONCILIATION_OVERLAP_MS) return cursor;
+
+  const overlapStart = cursor.getTime() - RECONCILIATION_OVERLAP_MS;
+  return new Date(connection.platform === "MT4"
+    ? overlapStart
+    : Math.max(overlapStart, connection.historyStartAt.getTime()));
 }
 
-export async function synchronizeMt5Connection(connectionId: string) {
+export async function synchronizeMt5Connection(connectionId: string, owner = MT5_SYNC_WORKER_ID) {
+  const startedAt = new Date();
+  const renewed = await prisma.mt5DirectConnection.updateMany({
+    where: { id: connectionId, enabled: true, leaseOwner: owner, leaseUntil: { gt: startedAt } },
+    data: { leaseUntil: new Date(startedAt.getTime() + LEASE_MS) },
+  });
+  if (renewed.count !== 1) throw new Error("MT5 synchronization lease is no longer owned by this request");
   const connection = await prisma.mt5DirectConnection.findUnique({ where: { id: connectionId } });
   if (!connection || !connection.enabled) {
     throw new Error("MT5 direct connection is not enabled");
@@ -71,28 +75,45 @@ export async function synchronizeMt5Connection(connectionId: string) {
     throw new Error("MT5 credential is unavailable");
   }
 
-  const range = syncRange(connection);
-  await prisma.mt5DirectConnection.update({
-    where: { id: connection.id },
-    data: {
-      status: connection.cursorAt
-        ? Mt5DirectConnectionStatus.CONNECTING
-        : Mt5DirectConnectionStatus.INITIAL_SYNC,
-      lastAttemptAt: new Date(),
-      lastError: null,
-    },
+  const through = new Date();
+  const from = syncStart(connection, through);
+  const platform = connection.platform === "MT4" ? "MT4" : "MT5";
+  const trackedPositions = await prisma.trade.findMany({
+    where: { accountId: connection.accountId, source: platform === "MT4" ? "MT4" : "MT5_DIRECT", status: "OPEN", mt5Ticket: { not: null } },
+    select: { mt5Ticket: true },
+    orderBy: { openedAt: "asc" },
+    take: 100,
+  });
+  await prisma.mt5DirectConnection.updateMany({
+    where: { id: connection.id, leaseOwner: owner },
+    data: { lastAttemptAt: new Date() },
   });
 
   try {
-    const snapshot = await runMt5Bridge({
-      operation: "sync",
-      server: connection.server,
-      login: connection.login,
-      password,
-      from: range.from,
-      to: range.to,
+    const fetchSnapshot = (to: Date) => runMt5Bridge({
+      operation: "sync", platform, server: connection.server, login: connection.login, password,
+      from, to, positionIds: trackedPositions.map(position => position.mt5Ticket!),
     });
-    if (snapshot.deals.length > 0 && snapshot.symbols.length === 0) {
+    const batch = platform === "MT4"
+      ? { snapshot: await fetchSnapshot(through), to: through }
+      : await boundedHistoryBatch({
+          from, to: through, size: snapshot => snapshot.deals.length, fetch: fetchSnapshot,
+        });
+    const snapshot = batch.snapshot;
+    if (String(snapshot.account.login) !== connection.login ||
+        snapshot.account.server?.toLowerCase() !== connection.server.toLowerCase()) {
+      throw new Error(`${platform} snapshot belongs to a different broker account`);
+    }
+    const allDeals = [...snapshot.deals, ...(snapshot.reconciliation?.deals ?? [])];
+    const allOrders = [...snapshot.historyOrders, ...(snapshot.reconciliation?.historyOrders ?? [])];
+    const checkpoint = platform === "MT4" && snapshot.historyThrough ? new Date(snapshot.historyThrough) : batch.to;
+    if (!Number.isFinite(checkpoint.getTime()) || checkpoint <= from || checkpoint > batch.to) {
+      throw new Error(`${platform} returned an invalid history checkpoint`);
+    }
+    const willBeActive = platform === "MT4"
+      ? !snapshot.historyThrough && checkpoint.getTime() >= Date.now() - RECONCILIATION_OVERLAP_MS
+      : checkpoint.getTime() === through.getTime();
+    if (platform === "MT5" && snapshot.deals.length > 0 && snapshot.symbols.length === 0) {
       console.warn(JSON.stringify({
         timestamp: new Date().toISOString(),
         event: "mt5_sync_missing_symbols",
@@ -103,7 +124,13 @@ export async function synchronizeMt5Connection(connectionId: string) {
     const now = new Date();
     const result = await prisma.$transaction(
       async (tx) => {
-        const persisted = await persistMt5Deals(tx, connection, snapshot.deals);
+        const locked = await tx.$queryRaw<Array<{ id: string }>>`
+          SELECT "id" FROM "Mt5DirectConnection" WHERE "id" = ${connection.id}
+            AND "leaseOwner" = ${owner} AND "leaseUntil" > (CURRENT_TIMESTAMP AT TIME ZONE 'UTC') AND "enabled" = true
+          FOR UPDATE
+        `;
+        if (!locked.length) throw new Error("MT5 synchronization lease expired before commit");
+        const persisted = await persistMt5Deals(tx, connection, allDeals);
         const accountInfo = snapshot.account;
         const telemetryPersisted = await persistMt5AccountTelemetry(tx, {
           accountId: connection.accountId,
@@ -115,21 +142,22 @@ export async function synchronizeMt5Connection(connectionId: string) {
         });
         const positionIds = [
           ...persisted.positionIds,
-          ...snapshot.positions.map((position) => String(position.identifier || position.ticket || "")),
+          ...snapshot.positions.map(positionIdentity),
+          ...(snapshot.reconciliation?.positionIds ?? []),
         ].filter(Boolean);
         const projected = await projectMt5Positions(
           tx,
           connection,
           positionIds,
           snapshot.positions,
-          snapshot.historyOrders
+          allOrders
         );
         await tx.tradingAccount.update({
           where: { id: connection.accountId },
           data: {
             name: accountInfo.name || undefined,
             broker: accountInfo.company || connection.server,
-            platform: "MT5",
+            platform,
             currency: accountInfo.currency || undefined,
             balance:
               accountInfo.balance === undefined
@@ -144,7 +172,7 @@ export async function synchronizeMt5Connection(connectionId: string) {
                     ? "REAL"
                     : undefined,
             mt5AccountNumber: connection.login,
-            ingestionMode: "DIRECT_MT5",
+            ingestionMode: platform === "MT4" ? "DIRECT_MT4" : "DIRECT_MT5",
             lastConnectedAt: now,
             lastSyncAt: now,
           },
@@ -152,14 +180,15 @@ export async function synchronizeMt5Connection(connectionId: string) {
         const updatedConnection = await tx.mt5DirectConnection.update({
           where: { id: connection.id },
           data: {
-            status: range.willBeActive
+            status: willBeActive
               ? Mt5DirectConnectionStatus.ACTIVE
               : Mt5DirectConnectionStatus.INITIAL_SYNC,
-            cursorAt: range.to,
+            cursorAt: checkpoint,
             lastConnectedAt: now,
             lastSyncAt: now,
             lastError: null,
             importedDealCount: { increment: persisted.created },
+            leaseUntil: new Date(Date.now() + LEASE_MS),
           },
         });
         return {
@@ -181,7 +210,7 @@ export async function synchronizeMt5Connection(connectionId: string) {
 
     let screenshotResult = { captured: 0, errors: [] as string[] };
     try {
-      screenshotResult = await captureMt5TradeScreenshots(connection, password);
+      if (platform === "MT5" && willBeActive) screenshotResult = await captureMt5TradeScreenshots(connection, password);
     } catch (error) {
       screenshotResult.errors.push(errorMessage(error));
     }
@@ -192,8 +221,11 @@ export async function synchronizeMt5Connection(connectionId: string) {
       screenshotErrors: screenshotResult.errors,
     };
   } catch (error) {
-    await prisma.mt5DirectConnection.update({
-      where: { id: connection.id },
+    if (error instanceof Mt5BridgeError && ["MT4_TERMINAL_BUSY", "MT5_TERMINAL_BUSY"].includes(error.code)) {
+      throw error;
+    }
+    await prisma.mt5DirectConnection.updateMany({
+      where: { id: connection.id, leaseOwner: owner },
       data: {
         status: Mt5DirectConnectionStatus.ERROR,
         lastError: errorMessage(error),
@@ -204,12 +236,13 @@ export async function synchronizeMt5Connection(connectionId: string) {
 }
 
 export async function testMt5Credentials(input: {
+  platform?: "MT4" | "MT5";
   server: string;
   login: string;
   password: string;
 }) {
   try {
-    return await runMt5Bridge({ operation: "snapshot", ...input });
+    return await runMt5Bridge({ operation: "snapshot", ...input, timeoutMs: 115_000 });
   } catch (error) {
     if (error instanceof Mt5BridgeError) {
       throw error;

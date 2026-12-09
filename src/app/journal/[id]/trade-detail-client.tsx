@@ -37,9 +37,10 @@ import { TradeAIConversation } from "@/components/journal/TradeAIConversation";
 import { TradeCoachPanel } from "@/components/journal/TradeCoachPanel";
 import { TradeExecutionChart } from "@/components/journal/TradeExecutionChart";
 import { TradeStrategyReviewPanel } from "@/components/journal/TradeStrategyReviewPanel";
-import { isImportedTradeSource } from "@/lib/journal/trade-source";
+import { isImportedTradeSource, MT4_TRADE_SOURCE, MT5_TRADE_SOURCE, MT5_HTML_IMPORT_SOURCE, EA_IMPORT_TRADE_SOURCE } from "@/lib/journal/trade-source";
 import type { Psychology } from "@/lib/journal/types";
 import { useLanguage } from "@/lib/language-context";
+import { netTradePnl } from "@/lib/prop-firm-rule-sync";
 import { cn } from "@/lib/utils";
 import type { TradeStrategyReviewDto } from "@/types/playbooks";
 
@@ -813,7 +814,6 @@ export function TradeDetailClient({
 
   async function saveTrade(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setSaving(true);
 
     const formData = new FormData(event.currentTarget);
     const payload = {
@@ -837,6 +837,12 @@ export function TradeDetailClient({
       accountId: formValue(formData.get("accountId")),
     };
 
+    if (!importedTrade && trade.status !== "CLOSED" && payload.status === "CLOSED" && payload.profitLoss === undefined) {
+      toast.error(isRtl ? "سود و زیان نهایی معامله را از گزارش بروکر وارد کنید." : "Enter the final P&L from your broker for a closed trade.");
+      return;
+    }
+
+    setSaving(true);
     try {
       const response = await fetch(`/api/journal/trades/${trade.id}`, {
         method: "PATCH",
@@ -955,9 +961,17 @@ export function TradeDetailClient({
     { id: "playbook", label: "Playbook", icon: BookOpenCheck },
     { id: "psychology", label: "Psychology Review", icon: Brain },
   ];
-  const pnlValue = Number(trade.profitLoss || 0);
+  const pnlValue = trade.profitLoss === null ? null : netTradePnl(trade);
   const commissionValue = Number(trade.commission || 0);
   const swapValue = Number(trade.swap || 0);
+  const grossSource = [MT4_TRADE_SOURCE, MT5_TRADE_SOURCE, MT5_HTML_IMPORT_SOURCE, EA_IMPORT_TRADE_SOURCE, "MT5_EA"].includes(trade.source);
+  const grossPnl = trade.grossProfit ?? (grossSource ? trade.profitLoss : null);
+  const formatPnl = (value: string | number | null, signed = false) => value === null ? "–" : Number(value).toLocaleString("en-US", {
+    style: "currency",
+    currency: account?.currency || "USD",
+    maximumFractionDigits: 2,
+    signDisplay: signed ? "exceptZero" : "auto",
+  });
   const riskValue = Number(trade.riskAmount || 0);
   const entryValue = Number(trade.entryPrice || 0);
   const exitValue = Number(trade.exitPrice || 0);
@@ -1066,8 +1080,8 @@ export function TradeDetailClient({
               <>
                 <div className="border-s-4 border-red-500 ps-4">
                   <div className="text-sm font-medium text-slate-500 dark:text-slate-400">Net P&amp;L</div>
-                  <div className={cn("mt-1 text-3xl font-medium", pnlValue >= 0 ? "text-emerald-500" : "text-red-500")} dir="ltr">
-                    {pnlValue >= 0 ? "+" : "-"}${Math.abs(pnlValue).toLocaleString("en-US", { maximumFractionDigits: 2 })}
+                  <div className={cn("mt-1 text-3xl font-medium", pnlValue === null ? "text-slate-500" : pnlValue >= 0 ? "text-emerald-500" : "text-red-500")} dir="ltr">
+                    {formatPnl(pnlValue, true)}
                   </div>
                 </div>
                 <div className="mt-6">
@@ -1075,11 +1089,11 @@ export function TradeDetailClient({
                   <InspectorRow label="Account" value={account?.name || accountNumber || "-"} />
                   <InspectorRow label="Volume traded" value={formatNumber(trade.lotSize, 2)} />
                   <InspectorRow label="Pips" value={estimatedPips ? estimatedPips.toFixed(1) : "-"} valueClassName={estimatedPips >= 0 ? "text-emerald-500" : "text-red-500"} />
-                  <InspectorRow label="Return / Pip" value={estimatedPips ? `$${Math.abs(pnlValue / estimatedPips).toFixed(2)}` : "-"} />
-                  <InspectorRow label="Commissions & Fees" value={`$${Math.abs(commissionValue).toFixed(2)}`} />
-                  <InspectorRow label="Total Swap" value={`$${swapValue.toFixed(2)}`} />
-                  <InspectorRow label="Net ROI" value={riskValue ? `${((pnlValue / riskValue) * 100).toFixed(2)}%` : "-"} />
-                  <InspectorRow label="Gross P&L" value={`$${(pnlValue + Math.abs(commissionValue) + Math.abs(swapValue)).toFixed(2)}`} />
+                  <InspectorRow label="Return / Pip" value={estimatedPips && pnlValue !== null ? formatPnl(Math.abs(pnlValue / estimatedPips)) : "–"} />
+                  <InspectorRow label="Commission" value={formatPnl(commissionValue)} />
+                  <InspectorRow label="Total Swap" value={formatPnl(swapValue)} />
+                  <InspectorRow label="Net ROI" value={riskValue && pnlValue !== null ? `${((pnlValue / riskValue) * 100).toFixed(2)}%` : "–"} />
+                  <InspectorRow label="Gross P&L" value={formatPnl(trade.status === "CLOSED" ? grossPnl : null)} />
                   <InspectorRow label="Risk Amount" value={riskValue ? `$${riskValue.toLocaleString("en-US")}` : "-"} />
                   <InspectorRow label="Strategy" value={trade.strategyReview?.strategyNameSnapshot || trade.strategy || "Select Strategy"} valueClassName={!trade.strategyReview?.strategyNameSnapshot ? "text-violet-500" : undefined} />
                 </div>
@@ -1534,8 +1548,8 @@ export function TradeDetailClient({
           <Metric label={t("journal.tradeDetail.riskAmount")} value={formatNumber(trade.riskAmount, 2)} />
           <Metric
             label={copy.profitLoss}
-            value={formatNumber(trade.profitLoss, 2)}
-            className={Number(trade.profitLoss || 0) >= 0 ? "text-emerald-300" : "text-red-300"}
+            value={formatPnl(pnlValue)}
+            className={pnlValue === null ? undefined : pnlValue >= 0 ? "text-emerald-300" : "text-red-300"}
           />
           <Metric label={copy.rr} value={formatNumber(trade.rr, 2)} />
           <Metric label={t("journal.tradeDetail.entryTime")} value={formatDate(trade.openedAt || trade.entryTime)} />

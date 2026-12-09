@@ -166,9 +166,9 @@ export function serializeTradeAIReview(review: TradeAIReviewResponse & {
   };
 }
 
-export async function generateTradeAIReview(trade: TradeForReview) {
+export async function generateTradeAIReview(trade: TradeForReview, language: "en" | "fa") {
   const prompt = buildTradeReviewPrompt(buildStructuredTradeData(trade));
-  const responseText = await generateGeminiJson(prompt);
+  const responseText = await generateGeminiJson(prompt, { userId: trade.userId, language });
 
   return parseTradeAIReviewJson(responseText);
 }

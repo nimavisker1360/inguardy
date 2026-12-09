@@ -42,7 +42,7 @@ const storyCopy = {
     steps: [
       {
         id: "automated-journaling",
-        video: "/clips/first.mp4",
+        video: "first",
         eyebrow: "مرحله ۱ · اتصال حساب معاملاتی",
         title: "حساب‌هایتان را یک‌بار وصل کنید؛ ادامه مسیر خودکار است.",
         description:
@@ -56,7 +56,7 @@ const storyCopy = {
       },
       {
         id: "dashboard-preview",
-        video: "/clips/dashboard.mp4",
+        video: "dashboard",
         eyebrow: "مرحله ۲ · نمای کلی داشبورد",
         title: "تمام چیزی که برای تصمیم بعدی نیاز دارید، در یک نگاه.",
         description:
@@ -70,7 +70,7 @@ const storyCopy = {
       },
       {
         id: "strategy-review",
-        video: "/clips/strategy.mp4",
+        video: "strategy",
         eyebrow: "مرحله ۳ · بررسی استراتژی",
         title: "هر معامله را با استراتژی خودش بسنجید.",
         description:
@@ -84,7 +84,7 @@ const storyCopy = {
       },
       {
         id: "playbook-workflow",
-        video: "/clips/playbook.mp4",
+        video: "playbook",
         eyebrow: "مرحله ۴ · ساخت پلی‌بوک",
         title: "پلن معاملاتی را به یک فرآیند قابل تکرار تبدیل کنید.",
         description:
@@ -98,7 +98,7 @@ const storyCopy = {
       },
       {
         id: "checklist-workflow",
-        video: "/clips/checklist.mp4",
+        video: "checklist",
         eyebrow: "مرحله ۵ · اجرای چک‌لیست",
         title: "قبل از ورود، هیچ قانون مهمی را جا نیندازید.",
         description:
@@ -112,7 +112,7 @@ const storyCopy = {
       },
       {
         id: "trading-psychology",
-        video: "/clips/psychology.mp4",
+        video: "psychology",
         eyebrow: "مرحله ۶ · روان‌شناسی معامله",
         title: "احساسات پشت هر تصمیم معاملاتی را بهتر بشناسید.",
         description:
@@ -126,7 +126,7 @@ const storyCopy = {
       },
       {
         id: "ai-journal-assistant",
-        video: "/clips/AI.mp4",
+        video: "ai",
         eyebrow: "مرحله ۷ · دستیار هوشمند ژورنال",
         title: "از داده‌های واقعی معاملاتتان، پاسخ عملی بگیرید.",
         description:
@@ -140,7 +140,7 @@ const storyCopy = {
       },
       {
         id: "performance-reports",
-        video: "/clips/reports.mp4",
+        video: "reports",
         eyebrow: "مرحله ۸ · گزارش‌های عملکرد",
         title: "اعداد را به تصمیم بهتر برای معامله بعدی تبدیل کنید.",
         description:
@@ -161,7 +161,7 @@ const storyCopy = {
     steps: [
       {
         id: "automated-journaling",
-        video: "/clips/first.mp4",
+        video: "first",
         eyebrow: "Step 1 · Connect a trading account",
         title: "Connect your accounts once. The rest stays in sync.",
         description:
@@ -175,7 +175,7 @@ const storyCopy = {
       },
       {
         id: "dashboard-preview",
-        video: "/clips/dashboard.mp4",
+        video: "dashboard",
         eyebrow: "Step 2 · Explore the dashboard",
         title: "Everything you need for the next decision, at a glance.",
         description:
@@ -189,7 +189,7 @@ const storyCopy = {
       },
       {
         id: "strategy-review",
-        video: "/clips/strategy.mp4",
+        video: "strategy",
         eyebrow: "Step 3 · Review your strategy",
         title: "Review every trade against the strategy behind it.",
         description:
@@ -203,7 +203,7 @@ const storyCopy = {
       },
       {
         id: "playbook-workflow",
-        video: "/clips/playbook.mp4",
+        video: "playbook",
         eyebrow: "Step 4 · Build a playbook",
         title: "Turn your trading plan into a repeatable process.",
         description:
@@ -217,7 +217,7 @@ const storyCopy = {
       },
       {
         id: "checklist-workflow",
-        video: "/clips/checklist.mp4",
+        video: "checklist",
         eyebrow: "Step 5 · Run your checklist",
         title: "Never skip an important rule before entry.",
         description:
@@ -231,7 +231,7 @@ const storyCopy = {
       },
       {
         id: "trading-psychology",
-        video: "/clips/psychology.mp4",
+        video: "psychology",
         eyebrow: "Step 6 · Review trading psychology",
         title: "Understand the emotions behind every trading decision.",
         description:
@@ -245,7 +245,7 @@ const storyCopy = {
       },
       {
         id: "ai-journal-assistant",
-        video: "/clips/AI.mp4",
+        video: "ai",
         eyebrow: "Step 7 · Ask your journal AI",
         title: "Turn your real trading data into useful answers.",
         description:
@@ -259,7 +259,7 @@ const storyCopy = {
       },
       {
         id: "performance-reports",
-        video: "/clips/reports.mp4",
+        video: "reports",
         eyebrow: "Step 8 · Explore performance reports",
         title: "Turn the numbers into a better next decision.",
         description:
@@ -275,118 +275,202 @@ const storyCopy = {
   },
 } as const;
 
-function useScrollPlayback(
-  sectionRef: RefObject<HTMLElement | null>,
-  videoRef: RefObject<HTMLVideoElement | null>
-) {
-  const [progress, setProgress] = useState(0);
-  const frameRef = useRef<number | null>(null);
-  const wasActiveRef = useRef(false);
+const videoLoadMargin = 240;
+const mobileStoryMedia =
+  "(width < 48rem) and (pointer: coarse) and (prefers-reduced-motion: no-preference)";
+const readingProgress = 0.64;
 
+function useTouchReadingStops(storyRef: RefObject<HTMLDivElement | null>) {
   useEffect(() => {
-    const section = sectionRef.current;
-    const video = videoRef.current;
-    if (!section || !video) return;
+    const story = storyRef.current;
+    if (!story) return;
 
-    const syncVideo = () => {
-      frameRef.current = null;
+    const mobile = window.matchMedia(mobileStoryMedia);
+    let gesture: { scrollY: number; touchY: number; id: number } | null = null;
+    let stop: { scrollY: number; direction: number; expiresAt: number; reached: boolean } | null = null;
 
-      const rect = section.getBoundingClientRect();
-      const stickyOffset = 0;
-      const stickyHeight = Math.max(1, window.innerHeight);
-      const distance = Math.max(1, rect.height - stickyHeight);
-      const nextProgress = Math.min(
-        1,
-        Math.max(0, (stickyOffset - rect.top) / distance)
-      );
+    const reset = () => {
+      gesture = null;
+      stop = null;
+    };
 
-      setProgress((current) =>
-        Math.abs(current - nextProgress) > 0.001 ? nextProgress : current
-      );
-
-      const viewportCenter = window.innerHeight / 2;
-      const isActive =
-        rect.top <= viewportCenter && rect.bottom >= viewportCenter;
-
-      if (isActive) {
-        if (!wasActiveRef.current && video.readyState >= 1) {
-          video.currentTime = 0;
-        }
-        if (video.paused) {
-          void video.play().catch(() => undefined);
-        }
-      } else if (!video.paused) {
-        video.pause();
+    const stopAtReadableText = () => {
+      if (!stop) return;
+      if (performance.now() > stop.expiresAt) {
+        stop = null;
+        return;
       }
 
-      wasActiveRef.current = isActive;
+      const overshoot = window.scrollY - stop.scrollY;
+      if (stop.reached || overshoot * stop.direction >= 0) {
+        stop.reached = true;
+        if (Math.abs(overshoot) >= 1) window.scrollTo({ top: stop.scrollY, behavior: "instant" });
+      }
     };
 
-    const requestSync = () => {
-      if (frameRef.current !== null) return;
-      frameRef.current = window.requestAnimationFrame(syncVideo);
+    const handleTouchStart = (event: TouchEvent) => {
+      reset();
+      if (
+        !mobile.matches ||
+        event.touches.length !== 1 ||
+        !(event.target instanceof Node) ||
+        !story.contains(event.target)
+      ) return;
+
+      const touch = event.touches[0];
+      gesture = { scrollY: window.scrollY, touchY: touch.clientY, id: touch.identifier };
     };
 
-    const handleMetadata = () => {
-      requestSync();
+    const handleTouchEnd = (event: TouchEvent) => {
+      const start = gesture;
+      gesture = null;
+      if (!start || !mobile.matches) return;
+
+      const touch = Array.from(event.changedTouches).find(({ identifier }) => identifier === start.id);
+      if (!touch) return;
+
+      const scrollY = window.scrollY;
+      const scrollDistance = scrollY - start.scrollY;
+      const direction = Math.sign(scrollDistance);
+      if (Math.abs(scrollDistance) < 36 || (start.touchY - touch.clientY) * direction < 36) return;
+
+      const positions = Array.from(story.children, (section) => {
+        const { top, height } = section.getBoundingClientRect();
+        return scrollY + top + Math.max(1, height - window.innerHeight) * readingProgress;
+      });
+      if (direction < 0) positions.reverse();
+
+      // Leave a stop freely on the next swipe, including small rounding differences.
+      const next = positions.find((position) => (position - start.scrollY) * direction > 24);
+      if (next === undefined) return;
+
+      // Keep the drag native and only stop its momentum when it reaches readable text.
+      stop = { scrollY: next, direction, expiresAt: performance.now() + 1600, reached: false };
+      stopAtReadableText();
     };
 
-    video.addEventListener("loadedmetadata", handleMetadata);
-    video.addEventListener("durationchange", handleMetadata);
-    window.addEventListener("scroll", requestSync, { passive: true });
-    window.addEventListener("resize", requestSync);
-    document.addEventListener("visibilitychange", requestSync);
-    requestSync();
+    window.addEventListener("touchstart", handleTouchStart, { passive: true });
+    window.addEventListener("touchend", handleTouchEnd, { passive: true });
+    window.addEventListener("touchcancel", reset);
+    window.addEventListener("scroll", stopAtReadableText, { passive: true });
+    window.addEventListener("wheel", reset, { passive: true });
+    window.addEventListener("keydown", reset);
+    mobile.addEventListener("change", reset);
 
     return () => {
-      video.removeEventListener("loadedmetadata", handleMetadata);
-      video.removeEventListener("durationchange", handleMetadata);
-      window.removeEventListener("scroll", requestSync);
-      window.removeEventListener("resize", requestSync);
-      document.removeEventListener("visibilitychange", requestSync);
-      video.pause();
-      if (frameRef.current !== null) {
-        window.cancelAnimationFrame(frameRef.current);
-      }
+      window.removeEventListener("touchstart", handleTouchStart);
+      window.removeEventListener("touchend", handleTouchEnd);
+      window.removeEventListener("touchcancel", reset);
+      window.removeEventListener("scroll", stopAtReadableText);
+      window.removeEventListener("wheel", reset);
+      window.removeEventListener("keydown", reset);
+      mobile.removeEventListener("change", reset);
     };
-  }, [sectionRef, videoRef]);
-
-  return progress;
+  }, [storyRef]);
 }
 
-function useLazyVideoSource(sectionRef: RefObject<HTMLElement | null>) {
+function useStoryViewport(sectionRef: RefObject<HTMLElement | null>) {
+  const [progress, setProgress] = useState(0);
+  const [isActive, setIsActive] = useState(false);
   const [shouldLoad, setShouldLoad] = useState(false);
 
   useEffect(() => {
     const section = sectionRef.current;
-
     if (!section) return;
 
-    if (!("IntersectionObserver" in window)) {
-      setShouldLoad(true);
-      return;
-    }
+    let frame: number | null = null;
+    let isNearby = true;
+    let hasApproached = false;
+    let previousProgress = 0;
+    let wasActive = false;
 
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry.isIntersecting) return;
+    const syncViewport = () => {
+      frame = null;
 
-        setShouldLoad(true);
-        observer.disconnect();
-      },
-      {
-        // Begin fetching shortly before the section becomes visible, while
-        // keeping the remaining story videos completely off the network.
-        rootMargin: "100% 0px",
+      const rect = section.getBoundingClientRect();
+      const viewportHeight = window.innerHeight;
+      const distance = Math.max(1, rect.height - viewportHeight);
+      const nextProgress = clampProgress(-rect.top / distance);
+      if (nextProgress !== previousProgress) {
+        previousProgress = nextProgress;
+        setProgress(nextProgress);
       }
-    );
 
-    observer.observe(section);
+      if (
+        !hasApproached &&
+        rect.top < viewportHeight + videoLoadMargin &&
+        rect.bottom > -videoLoadMargin
+      ) {
+        hasApproached = true;
+        setShouldLoad(true);
+      }
 
-    return () => observer.disconnect();
+      const viewportCenter = viewportHeight / 2;
+      const nextActive = rect.top <= viewportCenter && rect.bottom > viewportCenter;
+      if (nextActive !== wasActive) {
+        wasActive = nextActive;
+        setIsActive(nextActive);
+      }
+    };
+
+    const requestSync = () => {
+      if (frame === null) frame = window.requestAnimationFrame(syncViewport);
+    };
+
+    const handleScroll = () => {
+      if (isNearby) requestSync();
+    };
+
+    const observer =
+      "IntersectionObserver" in window
+        ? new IntersectionObserver(
+            ([entry]) => {
+              isNearby = entry.isIntersecting;
+              requestSync();
+            },
+            { rootMargin: `${videoLoadMargin}px 0px` }
+          )
+        : null;
+    observer?.observe(section);
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    window.addEventListener("resize", requestSync);
+    requestSync();
+
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("scroll", handleScroll);
+      window.removeEventListener("resize", requestSync);
+      if (frame !== null) window.cancelAnimationFrame(frame);
+    };
   }, [sectionRef]);
 
-  return shouldLoad;
+  return { progress, isActive, shouldLoad };
+}
+
+function useVideoPlayback(
+  videoRef: RefObject<HTMLVideoElement | null>,
+  isActive: boolean
+) {
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !isActive) return;
+
+    if (video.currentTime > 0) video.currentTime = 0;
+    const syncPlayback = () => {
+      if (document.hidden) {
+        video.pause();
+      } else {
+        void video.play().catch(() => undefined);
+      }
+    };
+
+    document.addEventListener("visibilitychange", syncPlayback);
+    syncPlayback();
+    return () => {
+      document.removeEventListener("visibilitychange", syncPlayback);
+      video.pause();
+    };
+  }, [videoRef, isActive]);
 }
 
 function ScrollTypedText({
@@ -592,8 +676,9 @@ function VideoStoryStep({
 }) {
   const sectionRef = useRef<HTMLElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
-  const shouldLoadVideo = useLazyVideoSource(sectionRef);
-  const progress = useScrollPlayback(sectionRef, videoRef);
+  const { progress, isActive, shouldLoad } = useStoryViewport(sectionRef);
+  useVideoPlayback(videoRef, shouldLoad && isActive);
+  const videoAsset = `/clips/landing-v1/${step.video}`;
   const percent = Math.round(progress * 100);
   const stepPosition = `${String(index + 1).padStart(2, "0")} / ${String(
     totalSteps
@@ -613,7 +698,7 @@ function VideoStoryStep({
     <section
       ref={sectionRef}
       id={step.id}
-      className="relative h-[220svh] min-h-[1500px] scroll-mt-20 overflow-clip border-t border-slate-200/60 bg-[#f8faff] text-slate-950"
+      className="relative h-[220svh] min-h-[1500px] scroll-mt-20 overflow-clip border-t border-slate-200/60 bg-[#f8faff] text-slate-950 max-md:pointer-coarse:motion-safe:h-[240svh]"
     >
       <div className="sticky top-0 flex h-svh min-h-[560px] items-center overflow-hidden">
         <div
@@ -674,11 +759,12 @@ function VideoStoryStep({
                 <div className="relative aspect-video overflow-hidden rounded-b-[0.8rem] bg-[#080b12]">
                   <video
                     ref={videoRef}
-                    src={shouldLoadVideo ? step.video : undefined}
+                    src={shouldLoad ? `${videoAsset}.mp4` : undefined}
+                    poster={index === 0 || shouldLoad ? `${videoAsset}.webp` : undefined}
                     muted
                     playsInline
                     loop
-                    preload={shouldLoadVideo ? "auto" : "none"}
+                    preload={shouldLoad ? "metadata" : "none"}
                     aria-label={step.videoLabel}
                     className="h-full w-full object-contain"
                   />
@@ -851,9 +937,12 @@ export function LandingVideoStory() {
   const { language } = useLanguage();
   const isRtl = language === "fa";
   const copy = storyCopy[language];
+  const storyRef = useRef<HTMLDivElement>(null);
+  useTouchReadingStops(storyRef);
 
   return (
     <div
+      ref={storyRef}
       dir={isRtl ? "rtl" : "ltr"}
       className={isRtl ? "landing-fa-font" : "landing-en-font"}
     >

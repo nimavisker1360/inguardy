@@ -12,16 +12,20 @@ export function JournalShell({
   topContent,
   initialTheme = "light",
   showAdmin = false,
+  showMarket = false,
+  showRadar = false,
 }: {
   children: ReactNode;
   topContent?: ReactNode;
   initialTheme?: DashboardTheme;
   showAdmin?: boolean;
+  showMarket?: boolean;
+  showRadar?: boolean;
 }) {
   const pathname = usePathname();
 
   return (
-    <DashboardShell topContent={topContent} initialTheme={initialTheme} showAdmin={showAdmin}>
+    <DashboardShell topContent={topContent} initialTheme={initialTheme} showAdmin={showAdmin} showMarket={showMarket} showRadar={showRadar}>
       {isJournalWorkflowPath(pathname) ? <TradingWorkflowStrip /> : null}
       {children}
     </DashboardShell>

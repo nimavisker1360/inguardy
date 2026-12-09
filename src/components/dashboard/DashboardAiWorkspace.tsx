@@ -14,6 +14,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { journalAiPrompts, useJournalAiChat } from "@/components/dashboard/useJournalAiChat";
+import { aiDailyAllowanceLabel } from "@/lib/ai-daily-limit";
 import { useLanguage } from "@/lib/language-context";
 import { cn } from "@/lib/utils";
 
@@ -70,7 +71,7 @@ export function DashboardAiWorkspace({
   const copy = isRtl
     ? {
         eyebrow: "دستیار هوشمند ژورنال",
-        title: "Ingyardy AI",
+        title: "Inguardy AI",
         subtitle: "از داده‌های واقعی ژورنال خود سؤال کنید و پاسخ‌های مستند و عملی بگیرید.",
         newChat: "گفتگوی جدید",
         scope: "محدوده تحلیل",
@@ -88,7 +89,7 @@ export function DashboardAiWorkspace({
       }
     : {
         eyebrow: "Journal intelligence",
-        title: "Ingyardy AI",
+        title: "Inguardy AI",
         subtitle: "Ask questions about your real journal data and get grounded, actionable answers.",
         newChat: "New chat",
         scope: "Analysis scope",
@@ -115,6 +116,7 @@ export function DashboardAiWorkspace({
           </div>
           <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-950 dark:text-white sm:text-3xl">{copy.title}</h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500 dark:text-slate-400">{copy.subtitle}</p>
+          <p className="mt-1 max-w-2xl text-xs leading-5 text-slate-500 dark:text-slate-400">{aiDailyAllowanceLabel(language)}</p>
         </div>
         <button
           type="button"
@@ -180,7 +182,7 @@ export function DashboardAiWorkspace({
             {messages.length === 0 && !loading ? (
               <div className="mx-auto flex h-full max-w-lg flex-col items-center justify-center py-10 text-center">
                 <span className="grid h-20 w-20 place-items-center overflow-hidden rounded-[22px] bg-[#15191f] shadow-xl ring-8 ring-sky-50 dark:ring-sky-950/50">
-                  <Image src="/images/ingyardy-ai.png" alt="Ingyardy AI" width={80} height={80} className="h-[72px] w-[72px] object-contain" priority />
+                  <Image src="/images/inguardy-ai.png" alt="Inguardy AI" width={80} height={80} className="h-[72px] w-[72px] object-contain" priority />
                 </span>
                 <h2 className="mt-7 text-xl font-bold text-slate-950 dark:text-white">{copy.emptyTitle}</h2>
                 <p className="mt-2 text-sm leading-6 text-slate-500 dark:text-slate-400">{copy.emptyBody}</p>
@@ -194,7 +196,7 @@ export function DashboardAiWorkspace({
                   <div key={message.id} className={cn("flex gap-3", message.role === "user" && "justify-end")}>
                     {message.role === "assistant" ? (
                       <span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-full bg-slate-950 ring-2 ring-sky-100 dark:ring-sky-950">
-                        <Image src="/images/ingyardy-ai.png" alt="" width={36} height={36} className="h-8 w-8 object-contain" />
+                        <Image src="/images/inguardy-ai.png" alt="" width={36} height={36} className="h-8 w-8 object-contain" />
                       </span>
                     ) : null}
                     <div className={cn(
@@ -212,7 +214,7 @@ export function DashboardAiWorkspace({
                 {loading ? (
                   <div className="flex items-center gap-3">
                     <span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-full bg-slate-950 ring-2 ring-sky-100 dark:ring-sky-950">
-                      <Image src="/images/ingyardy-ai.png" alt="" width={36} height={36} className="h-8 w-8 object-contain" />
+                      <Image src="/images/inguardy-ai.png" alt="" width={36} height={36} className="h-8 w-8 object-contain" />
                     </span>
                     <span className="flex items-center gap-1 rounded-2xl rounded-ss-md border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900">
                       <i className="h-1.5 w-1.5 animate-bounce rounded-full bg-sky-500 [animation-delay:-.3s]" />

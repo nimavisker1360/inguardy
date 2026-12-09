@@ -72,8 +72,8 @@ export default async function PropFirmChallengePage({
     : [];
   const currency = account?.currency || "USD";
   const serializedTrades = trades.map(serializeTrade);
-  const totalPnl = serializedTrades.reduce(
-    (total, trade) => total + netTradePnl(trade),
+  const totalPnl = trades.reduce(
+    (total, trade) => trade.status === TradeStatus.CLOSED ? total + netTradePnl(trade) : total,
     0
   );
   const progress = hydratedChallenge?.progress ?? 0;

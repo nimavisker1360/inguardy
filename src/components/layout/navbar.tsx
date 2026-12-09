@@ -34,6 +34,7 @@ import {
 } from "react";
 import { usePathname } from "next/navigation";
 
+import { InguardyBrand } from "@/components/layout/InguardyBrand";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -502,14 +503,7 @@ export function Navbar() {
           aria-label="Inguardy home"
           onMouseEnter={() => closeMenuWithIntent(140)}
         >
-          <Image
-            src="/images/logo.png"
-            alt="Inguardy"
-            width={517}
-            height={109}
-            priority
-            className="h-11 w-auto object-contain"
-          />
+          <InguardyBrand />
         </Link>
 
         <div className="hidden items-center gap-0.5 lg:flex">

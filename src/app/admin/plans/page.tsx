@@ -144,6 +144,9 @@ export default function AdminPlansPage() {
               </div>
               <div className="mt-4 grid gap-3 text-sm text-slate-300 sm:grid-cols-2">
                 <div>Price: {plan.priceUSDT} USDT</div>
+                {!plan.isFree && !plan.isTrial && plan.durationDays >= 360 && plan.durationDays <= 366 && (
+                  <div>Monthly equivalent: {(Number(plan.priceUSDT) / 12).toLocaleString("en-US", { maximumFractionDigits: 2 })} USD/month (billed yearly)</div>
+                )}
                 <div>Duration: {plan.durationDays} days</div>
                 <div>Trades: {plan.maxTrades ?? "Unlimited"}</div>
                 <div>Screenshots: {plan.maxScreenshots ?? "Unlimited"}</div>
@@ -169,7 +172,9 @@ export default function AdminPlansPage() {
             <div className="grid gap-3 md:grid-cols-2">
               <input className={inputClass} placeholder="Name" value={selected.name} onChange={(event) => setSelected({ ...selected, name: event.target.value })} />
               <input className={inputClass} placeholder="Slug" value={selected.slug} disabled={Boolean(selected.id)} onChange={(event) => setSelected({ ...selected, slug: event.target.value })} />
-              <input className={inputClass} placeholder="Price USDT" value={selected.priceUSDT} onChange={(event) => setSelected({ ...selected, priceUSDT: event.target.value })} />
+              <label className="space-y-1 text-xs text-slate-400">Total price for the full billing period (USDT)
+                <input className={inputClass} type="number" min="0" step="0.01" placeholder="Price USDT" value={selected.priceUSDT} onChange={(event) => setSelected({ ...selected, priceUSDT: event.target.value })} />
+              </label>
               <input className={inputClass} type="number" placeholder="Duration Days" value={selected.durationDays} onChange={(event) => setSelected({ ...selected, durationDays: Number(event.target.value) })} />
               {["maxTrades", "maxScreenshots", "maxPlaybooks", "maxChecklists"].map((field) => (
                 <input key={field} className={inputClass} type="number" placeholder={`${field} blank means unlimited`} value={selected[field] ?? ""} onChange={(event) => setSelected({ ...selected, [field]: event.target.value })} />

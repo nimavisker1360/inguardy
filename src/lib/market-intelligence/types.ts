@@ -1,0 +1,38 @@
+export const frames = ["1m", "5m", "15m", "30m", "1h", "4h", "1D"] as const;
+export type Frame = (typeof frames)[number];
+export const frameMinutes: Record<Frame, number> = { "1m": 1, "5m": 5, "15m": 15, "30m": 30, "1h": 60, "4h": 240, "1D": 1440 };
+export const instruments = ["EUR/USD", "GBP/USD", "USD/JPY", "AUD/USD", "USD/CAD", "USD/CHF", "NZD/USD", "XAU/USD", "XAG/USD", "BTC/USD", "NDX", "SPX"] as const;
+export type Instrument = (typeof instruments)[number];
+export type Classification = "VERIFIED_LIVE" | "VERIFIED_DELAYED" | "DEMO" | "SYNTHETIC" | "UNAVAILABLE";
+export type Source<C extends Classification = Classification> = {
+  provider: string;
+  instrument: string;
+  timestamp: number;
+  environment: "production" | "demo" | "simulation" | "unavailable";
+  freshness: "current" | "stale" | "unknown";
+  marketStatus: "open" | "closed" | "unknown" | "simulated";
+  classification: C;
+};
+export type Candle = { time: number; open: number; high: number; low: number; close: number };
+export type VerifiedSource = Source<"VERIFIED_LIVE" | "VERIFIED_DELAYED">;
+export type VerifiedSeries = { source: VerifiedSource; candles: Candle[] };
+export type VerifiedQuote = {
+  source: VerifiedSource;
+  price: number;
+  change: number | null;
+  high: number | null;
+  low: number | null;
+  previousHigh: number | null;
+  previousLow: number | null;
+  bid: number | null;
+  ask: number | null;
+};
+export type Level = { price: number; quantity: number };
+export type Book = { source: Source<"DEMO" | "SYNTHETIC">; bids: Level[]; asks: Level[]; unit: string };
+export type DemoInstrument = { id: string; label: string; unit: string; ticker: boolean };
+export type DemoFeed = { status: string; instruments: DemoInstrument[]; books: Book[] };
+export const routes = ["overview", "chart", "volatility", "price-density", "sessions", "liquidity-radar"] as const;
+export type MarketView = (typeof routes)[number];
+export const marketPath = "/dashboard/market-intelligence";
+export const simulationWarning = "Simulation Mode — Educational purposes only. This data does not represent verified live bank or institutional orders.";
+export const demoWarning = "LMAX Demo — Experimental venue data for internal evaluation. Displayed quotes can change or disappear.";

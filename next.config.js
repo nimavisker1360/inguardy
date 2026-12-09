@@ -1,6 +1,16 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   distDir: process.env.NEXT_BUILD_DIR || ".next",
+  async rewrites() {
+    return {
+      beforeFiles: [
+        {
+          source: "/journal_screenshots/:path+",
+          destination: "/api/journal/screenshot-file/:path+",
+        },
+      ],
+    };
+  },
   async headers() {
     return [
       {

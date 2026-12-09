@@ -21,6 +21,9 @@ import { useEffect, useMemo, useState } from "react";
 import { TradingViewAdvancedChart } from "@/components/dashboard/TradingViewAdvancedChart";
 import { SmartAIChart } from "@/components/market-radar/SmartAIChart";
 import { Button } from "@/components/ui/button";
+import { aiDailyAllowanceLabel } from "@/lib/ai-daily-limit";
+import { readHistoricalCsv } from "@/lib/historical-csv";
+import type { ChartTimeframe } from "@/lib/chart-analysis";
 import { useLanguage } from "@/lib/language-context";
 import { cn } from "@/lib/utils";
 
@@ -107,11 +110,11 @@ type ActionLabel =
 type StoredMarketRadarState = {
   selectedSymbol: string;
   selectedTimeframe: string;
-  zonesResult: ZonesResponse | null;
   activeAction: CopilotActionKey;
 };
 
 const MARKET_RADAR_STORAGE_KEY = "tradivix:ai-chart-copilot";
+const csvTimeframes: Record<string, ChartTimeframe> = { "5": "M5", "15": "M15", "60": "H1", "240": "H4", D: "D1", "1D": "D1" };
 
 const SYMBOL_OPTIONS: SymbolOption[] = [
   { value: "OANDA:XAUUSD", label: "XAUUSD / Gold" },
@@ -176,9 +179,8 @@ const COPY = {
     strong: "Strong",
     medium: "Medium",
     weak: "Weak",
-    upgrade: "Free users can run 1 analysis. Pro users can run unlimited analysis.",
-    freeAnalysisAvailable: "You can run 1 free AI analysis. Upgrade to Pro for unlimited analysis.",
-    freeAnalysisUsed: "Your free AI analysis is finished. Upgrade to Pro for unlimited Market Scanner analysis.",
+    freeAnalysisAvailable: "You can run 1 free AI analysis. Upgrade to Pro for daily AI access.",
+    freeAnalysisUsed: "You have used your free AI analysis. Upgrade to Pro for daily AI access.",
     educational: "Educational only. Not financial advice or a buy/sell signal. TradingView is unchanged and not scraped.",
     tabs: {
       summary: "Summary",
@@ -225,9 +227,8 @@ const COPY = {
     strong: "قوی",
     medium: "متوسط",
     weak: "ضعیف",
-    upgrade: "کاربران رایگان فقط ۱ تحلیل دارند. کاربران Pro تحلیل نامحدود دارند.",
-    freeAnalysisAvailable: "شما ۱ تحلیل رایگان دارید. برای تحلیل نامحدود، پلن Pro را فعال کنید.",
-    freeAnalysisUsed: "تحلیل رایگان شما تمام شده است. برای فعال شدن دوباره دکمه، پلن Pro را ارتقا دهید.",
+    freeAnalysisAvailable: "یک تحلیل رایگان دارید. برای دسترسی روزانه به هوش مصنوعی، اشتراک Pro را فعال کنید.",
+    freeAnalysisUsed: "تحلیل رایگان خود را استفاده کرده‌اید. برای دسترسی روزانه به هوش مصنوعی، اشتراک Pro را فعال کنید.",
     educational: "این تحلیل آموزشی است و توصیه مالی یا سیگنال خرید و فروش نیست. چارت TradingView تغییر نمی کند و از آن داده خوانده نمی شود.",
     tabs: {
       summary: "خلاصه",
@@ -400,7 +401,6 @@ function readStoredMarketRadarState(): StoredMarketRadarState | null {
     return {
       selectedSymbol,
       selectedTimeframe,
-      zonesResult: parsed.zonesResult && typeof parsed.zonesResult === "object" ? (parsed.zonesResult as ZonesResponse) : null,
       activeAction: parsed.activeAction ?? "full",
     };
   } catch {
@@ -413,7 +413,8 @@ function writeStoredMarketRadarState(state: StoredMarketRadarState) {
     return;
   }
 
-  window.sessionStorage.setItem(MARKET_RADAR_STORAGE_KEY, JSON.stringify(state));
+  try { window.sessionStorage.setItem(MARKET_RADAR_STORAGE_KEY, JSON.stringify(state)); }
+  catch { /* Browser storage is optional. */ }
 }
 
 function ZoneCard({
@@ -509,9 +510,11 @@ function formatCopilotJournal({
 export function AIMarketRadar({
   aiAnalysisEnabled,
   hasUsedFreeAnalysis: initialHasUsedFreeAnalysis,
+  providerAnalysisAvailable,
 }: {
   aiAnalysisEnabled: boolean;
   hasUsedFreeAnalysis: boolean;
+  providerAnalysisAvailable: boolean;
 }) {
   const { language } = useLanguage();
   const copy = COPY[language];
@@ -527,7 +530,10 @@ export function AIMarketRadar({
   const [copied, setCopied] = useState(false);
   const [hasUsedFreeAnalysis, setHasUsedFreeAnalysis] = useState(initialHasUsedFreeAnalysis);
   const [hasHydratedStoredState, setHasHydratedStoredState] = useState(false);
+  const [historicalFile, setHistoricalFile] = useState<File | null>(null);
+  const [historyAuthorized, setHistoryAuthorized] = useState(false);
   const canRequestAnalysis = aiAnalysisEnabled || !hasUsedFreeAnalysis;
+  const historicalResult = zonesResult?.marketDataProviderConfigured === false;
   const direction = language === "fa" ? "rtl" : "ltr";
 
   useEffect(() => {
@@ -535,7 +541,6 @@ export function AIMarketRadar({
     if (storedState) {
       setSelectedSymbol(storedState.selectedSymbol);
       setSelectedTimeframe(storedState.selectedTimeframe);
-      setZonesResult(storedState.zonesResult);
       setActiveAction(storedState.activeAction);
     }
     setHasHydratedStoredState(true);
@@ -549,10 +554,9 @@ export function AIMarketRadar({
     writeStoredMarketRadarState({
       selectedSymbol,
       selectedTimeframe,
-      zonesResult,
       activeAction,
     });
-  }, [activeAction, hasHydratedStoredState, selectedSymbol, selectedTimeframe, zonesResult]);
+  }, [activeAction, hasHydratedStoredState, selectedSymbol, selectedTimeframe]);
 
   const selectedSymbolLabel = useMemo(
     () => SYMBOL_OPTIONS.find((option) => option.value === selectedSymbol)?.label ?? selectedSymbol,
@@ -596,6 +600,10 @@ export function AIMarketRadar({
     setShowMoreZones(false);
 
     try {
+      const frame = csvTimeframes[selectedTimeframe];
+      if (historicalFile && (!historyAuthorized || !frame)) throw new Error("Confirm the file permission and select its timeframe.");
+      const historical = historicalFile
+        ? { authorized: true, candles: (await readHistoricalCsv(historicalFile, frame)).slice(-220) } : undefined;
       const response = await fetch("/api/market-radar/zones", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -603,6 +611,7 @@ export function AIMarketRadar({
           symbol: selectedSymbol,
           timeframe: selectedTimeframe,
           language,
+          historical,
         }),
       });
       const data = (await response.json()) as ZonesApiResponse;
@@ -754,11 +763,11 @@ export function AIMarketRadar({
       </section>
 
       <section className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_440px] xl:items-start">
-        <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-[#0F172A]">
+        <div className="min-w-0 rounded-lg border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-[#0F172A]">
           <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-2 text-sm font-semibold text-slate-950 dark:text-white">
               <LineChart className="h-4 w-4 text-blue-500 dark:text-blue-300" />
-              {copy.chartTitle}
+              {chartTab === "smart" && historicalResult ? (language === "fa" ? "نمودار تاریخی واردشده" : "Imported Historical Chart") : copy.chartTitle}
             </div>
             <div className="grid grid-cols-2 rounded-lg border border-slate-200 bg-slate-50 p-1 dark:border-slate-800 dark:bg-[#111827] sm:w-[260px]">
               <button
@@ -796,6 +805,7 @@ export function AIMarketRadar({
               candles={zonesResult?.candles ?? []}
               zones={zonesResult?.zones ?? []}
               currentPrice={zonesResult?.currentPrice}
+              historical={historicalResult}
               structure={zonesResult?.structure}
               invalidation={zonesResult?.structure.invalidation}
             />
@@ -823,8 +833,27 @@ export function AIMarketRadar({
           <div className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs leading-5 text-amber-800 dark:text-amber-100">
             <div className="flex items-start gap-2">
               <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{aiAnalysisEnabled ? copy.upgrade : hasUsedFreeAnalysis ? copy.freeAnalysisUsed : copy.freeAnalysisAvailable}</span>
+              <span>{aiAnalysisEnabled ? aiDailyAllowanceLabel(language) : hasUsedFreeAnalysis ? copy.freeAnalysisUsed : copy.freeAnalysisAvailable}</span>
             </div>
+          </div>
+
+          <div className="mt-3 space-y-2 rounded-lg border border-slate-200 p-3 text-xs dark:border-slate-800">
+            <label className="block font-semibold">
+              {language === "fa" ? "فایل CSV دادهٔ تاریخی" : "Historical OHLC CSV"}
+              <input type="file" accept=".csv,text/csv" className="mt-1 block w-full min-w-0 max-w-full" disabled={status === "loading"} onChange={event => {
+                setHistoricalFile(event.target.files?.[0] ?? null);
+                setHistoryAuthorized(false);
+                clearResultForSelectionChange();
+              }} />
+            </label>
+            <p className="text-slate-500 dark:text-slate-400">{language === "fa"
+              ? "نماد و بازهٔ فایل را انتخاب کنید. هوش مصنوعی، خلاصهٔ سطوح همین دادهٔ تاریخی را توضیح می‌دهد."
+              : "Select the file’s symbol and timeframe. AI explains levels derived from the imported history."}</p>
+            {!providerAnalysisAvailable && <p className="text-slate-500 dark:text-slate-400">{language === "fa" ? "تحلیل دادهٔ منبع بازار در دسترس نیست." : "Provider-based analysis is unavailable."}</p>}
+            {historicalFile && <label className="flex items-start gap-2">
+              <input type="checkbox" className="mt-0.5" checked={historyAuthorized} onChange={event => setHistoryAuthorized(event.target.checked)} />
+              {language === "fa" ? "اجازهٔ بارگذاری و تحلیل این داده با هوش مصنوعی را دارم." : "I am authorized to upload this data for AI analysis."}
+            </label>}
           </div>
 
           <div className="mt-4 grid grid-cols-2 gap-2">
@@ -836,7 +865,7 @@ export function AIMarketRadar({
                   type="button"
                   variant={action.key === "full" ? "default" : "outline"}
                   onClick={() => requestZones(action.key)}
-                  disabled={status === "loading" || !canRequestAnalysis}
+                  disabled={status === "loading" || !canRequestAnalysis || (historicalFile ? !historyAuthorized : !providerAnalysisAvailable)}
                   className={cn(
                     "h-auto min-h-9 justify-center gap-1.5 rounded-lg px-2 py-2 text-[11px] font-bold leading-4",
                     activeAction === action.key && action.key !== "full"
@@ -924,7 +953,7 @@ export function AIMarketRadar({
                           <div className="text-[11px] font-bold opacity-80">{copy.bias}</div>
                           <div className="mt-1 text-base font-black capitalize">{zonesResult.structure.bias}</div>
                         </div>
-                        <CompactMetric title={copy.currentPrice} value={String(zonesResult.currentPrice)} />
+                        <CompactMetric title={historicalResult ? (language === "fa" ? "آخرین قیمت فایل" : "Last imported close") : copy.currentPrice} value={String(zonesResult.currentPrice)} />
                       </div>
 
                       <div className="grid gap-2">

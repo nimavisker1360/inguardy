@@ -799,6 +799,8 @@ export function getPagination(searchParams: URLSearchParams) {
   };
 }
 
+export const MANUAL_CLOSE_PNL_REQUIRED = "Enter the final P&L from your broker for a closed trade.";
+
 export function buildManualTradeCreateData(
   body: Record<string, unknown>
 ): BuildCreateResult {
@@ -833,6 +835,9 @@ export function buildManualTradeCreateData(
     "profitLoss",
     errors
   );
+  if (status === TradeStatus.CLOSED && profitLoss == null) {
+    errors.push(MANUAL_CLOSE_PNL_REQUIRED);
+  }
   const lotSize = parseOptionalDecimal(
     firstDefined(body, ["lotSize", "volume"]),
     "lotSize",
@@ -874,8 +879,7 @@ export function buildManualTradeCreateData(
     entryPrice,
     exitPrice,
     stopLoss,
-    lotSize,
-    profitLoss,
+    rr: rrInput,
   });
 
   return {
@@ -895,7 +899,7 @@ export function buildManualTradeCreateData(
       currentTakeProfit: takeProfit,
       lotSize,
       riskAmount,
-      profitLoss: profitLoss ?? metrics.profitLoss,
+      profitLoss,
       commission,
       swap,
       rr: rrInput ?? metrics.rr,

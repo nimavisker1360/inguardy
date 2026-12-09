@@ -1,8 +1,10 @@
 import { randomUUID } from "crypto";
+import type { TradeScreenshot } from "@prisma/client";
 
 type ScreenshotType = "ENTRY" | "EXIT";
 
 type DbClient = {
+  $transaction?: <T>(run: (tx: DbClient) => Promise<T>) => Promise<T>;
   $executeRaw: (query: TemplateStringsArray, ...values: any[]) => Promise<number>;
   $queryRaw: <T = unknown>(query: TemplateStringsArray, ...values: any[]) => Promise<T>;
   tradeScreenshot: {
@@ -35,7 +37,14 @@ export async function upsertTradeScreenshot(
     type: ScreenshotType;
     url: string;
   }
-) {
+): Promise<TradeScreenshot> {
+  // Direct sync, EA uploads and manual uploads can target the same stage at once.
+  // Lock its trade row before the read/create pair, including the first image.
+  if (db.$transaction) {
+    return db.$transaction(tx => upsertTradeScreenshot(tx, input));
+  }
+  await db.$queryRaw`SELECT "id" FROM "Trade"
+    WHERE "id" = ${input.tradeId} AND "userId" = ${input.userId} FOR UPDATE`;
   const type = input.type.trim().toUpperCase() as ScreenshotType;
   const existing = await db.tradeScreenshot.findFirst({
     where: {

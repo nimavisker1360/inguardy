@@ -143,7 +143,7 @@ export function DashboardHome({
   return (
     <div className={cn("mx-auto w-full max-w-[920px]", isRtl && "text-right")}>
       <section className="flex flex-col items-center pt-1 text-center sm:pt-3">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-sky-600 dark:text-sky-400">Ingyardy</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-sky-600 dark:text-sky-400">Inguardy</p>
         <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-950 dark:text-white sm:text-[28px]">
           {greeting}، {displayName}
         </h1>

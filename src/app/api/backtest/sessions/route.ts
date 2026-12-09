@@ -26,6 +26,11 @@ const historyQuerySchema = z.object({
   timeframe: z.enum(["M5", "M15", "H1", "H4", "D1"]).optional(),
   status: z.enum(["ACTIVE", "COMPLETED"]).optional(),
 });
+const sessionAccountId = z.string().trim().min(1).max(128);
+const startSessionSchema = createBacktestSessionSchema.extend({ reuseActive: z.literal(true).optional() })
+  .refine(input => !input.replayStartTime || (
+    !input.reuseActive && input.currentCandleTime && Date.parse(input.replayStartTime) === Date.parse(input.currentCandleTime)
+  ), "A new replay must start at the selected candle");
 
 async function referencesBelongToUser(userId: string, accountId?: string | null, playbookId?: string | null) {
   const [account, playbook] = await Promise.all([
@@ -166,8 +171,11 @@ export async function GET(request: Request) {
       });
     }
 
+    const accountParam = url.searchParams.get("accountId");
+    const accountId = sessionAccountId.safeParse(accountParam);
+    if (accountParam !== null && !accountId.success) return errorResponse("Invalid backtest account.", 400);
     const session = await prisma.backtestSession.findFirst({
-      where: { userId: user.id, status: "ACTIVE" },
+      where: { userId: user.id, status: "ACTIVE", accountId: accountId.data },
       orderBy: { updatedAt: "desc" },
       include: backtestSessionInclude,
     });
@@ -186,7 +194,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const user = await requireUser();
-    const parsed = createBacktestSessionSchema.safeParse(await request.json());
+    const parsed = startSessionSchema.safeParse(await request.json());
     if (!parsed.success) return errorResponse("Invalid backtest session settings.", 400);
 
     const input = parsed.data;
@@ -194,13 +202,20 @@ export async function POST(request: Request) {
       return errorResponse("The selected account or playbook is not available.", 400);
     }
 
-    const session = await prisma.$transaction(async (tx) => {
-      await tx.backtestSession.updateMany({
-        where: { userId: user.id, status: "ACTIVE" },
-        data: { status: "COMPLETED", completedAt: new Date() },
-      });
+    const { session, created } = await prisma.$transaction(async (tx) => {
+      // Serialize simultaneous starts so automatic broker detection can be retried safely.
+      await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtext(${user.id}), 20261206)`;
+      const active = { userId: user.id, accountId: input.accountId || null, status: "ACTIVE" };
+      if (input.reuseActive) {
+        const existing = await tx.backtestSession.findFirst({
+          where: active, orderBy: { updatedAt: "desc" }, include: backtestSessionInclude,
+        });
+        if (existing) return { session: existing, created: false };
+      } else {
+        await tx.backtestSession.updateMany({ where: active, data: { status: "COMPLETED", completedAt: new Date() } });
+      }
 
-      return tx.backtestSession.create({
+      const session = await tx.backtestSession.create({
         data: {
           userId: user.id,
           accountId: input.accountId || null,
@@ -209,14 +224,17 @@ export async function POST(request: Request) {
           timeframe: input.timeframe,
           endDate: new Date(`${input.endDate}T23:59:59.000Z`),
           historySize: input.historySize,
+          historyDays: input.historyDays,
           speed: input.speed,
+          replayStartTime: input.replayStartTime ? new Date(input.replayStartTime) : null,
           currentCandleTime: input.currentCandleTime ? new Date(input.currentCandleTime) : null,
         },
         include: backtestSessionInclude,
       });
+      return { session, created: true };
     });
 
-    return NextResponse.json({ ok: true, session: serializeBacktestSession(session) }, { status: 201 });
+    return NextResponse.json({ ok: true, session: serializeBacktestSession(session) }, { status: created ? 201 : 200 });
   } catch (error) {
     const authResponse = authErrorResponse(error);
     if (authResponse) return authResponse;

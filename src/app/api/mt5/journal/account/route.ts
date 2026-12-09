@@ -4,7 +4,7 @@ import {
   assertUserCanUseJournal,
   JournalSubscriptionError,
 } from "@/server/mt5/subscription-service";
-import { saveMt5AccountHeartbeat } from "@/server/mt5/trade-journal-service";
+import { Mt5TradeJournalError, saveMt5AccountHeartbeat } from "@/server/mt5/trade-journal-service";
 import {
   verifyJournalSecret,
   JournalSecretError,
@@ -76,7 +76,7 @@ export async function POST(request: Request) {
       return jsonError("Invalid account payload", 400);
     }
 
-    if (error instanceof JournalSecretError) {
+    if (error instanceof JournalSecretError || error instanceof Mt5TradeJournalError) {
       return jsonError(error.message, error.status);
     }
 

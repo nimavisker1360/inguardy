@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { resolveJournalUploadConnection } from "@/lib/journal/connections";
 import { journalEventRequestSchema } from "@/lib/journal/validators";
+import { assertUserCanUseJournal, JournalSubscriptionError } from "@/server/mt5/subscription-service";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -81,6 +82,8 @@ export async function POST(request: Request) {
       return jsonError("Unauthorized", 401);
     }
 
+    await assertUserCanUseJournal(connection.userId);
+
     if (eventStartedBeforeConnection(parsed.data.event, connection.connectedAt)) {
       return NextResponse.json({
         success: true,
@@ -121,7 +124,9 @@ export async function POST(request: Request) {
 
     throw lastError;
   } catch (error) {
-
+    if (error instanceof JournalSubscriptionError) {
+      return jsonError(error.message, error.status);
+    }
     return jsonError(
       isTransientPrismaConnectionError(error)
         ? "Database temporarily unavailable"

@@ -16,6 +16,8 @@ import {
 } from "lucide-react";
 import { TradingWorkflowStrip } from "@/components/journal/TradingWorkflowStrip";
 import { useLanguage } from "@/lib/language-context";
+import { liquidityEvents, liquiditySourceLabel, type JournalLiquidityObservation } from "@/lib/market-intelligence/liquidity-observation";
+import { scenarios } from "@/lib/market-intelligence/simulation";
 
 type JournalForm = {
   marketBias: string;
@@ -52,6 +54,7 @@ type DailyJournalRecord = Partial<JournalForm> & {
   date: string;
   status?: string;
   completedAt?: string | null;
+  liquidityObservations?: JournalLiquidityObservation[];
 };
 
 type DailyJournalStats = {
@@ -901,6 +904,7 @@ export function DailyJournalClient() {
   const [date, setDate] = useState(() => normalizeDate(searchParams?.get("date") || null));
   const [accountId, setAccountId] = useState(() => searchParams?.get("accountId") || "");
   const [form, setForm] = useState<JournalForm>(emptyForm);
+  const [liquidityObservations, setLiquidityObservations] = useState<JournalLiquidityObservation[]>([]);
   const [playbooks, setPlaybooks] = useState<PlaybookOption[]>([]);
   const [accounts, setAccounts] = useState<AccountOption[]>([]);
   const [stats, setStats] = useState<DailyJournalStats | null>(null);
@@ -1115,6 +1119,7 @@ export function DailyJournalClient() {
         }
 
         setForm(formFromJournal(data.journal));
+        setLiquidityObservations(data.journal?.liquidityObservations ?? []);
         setStats(data.stats || null);
         setTrades(data.trades || []);
         setRequirements(data.requirements || null);
@@ -1136,6 +1141,12 @@ export function DailyJournalClient() {
 
     return () => controller.abort();
   }, [accountId, date]);
+
+  useEffect(() => {
+    if (hydrated && liquidityObservations.length && window.location.hash === "#liquidity-observations") {
+      document.getElementById("liquidity-observations")?.scrollIntoView({ block: "start" });
+    }
+  }, [hydrated, liquidityObservations]);
 
   useEffect(() => {
     type DailyJournalSyncPayload = {
@@ -1535,6 +1546,27 @@ export function DailyJournalClient() {
           </div>
         </div>
       </Section>
+
+      {hydrated && liquidityObservations.length > 0 && <div id="liquidity-observations" className="scroll-mt-24">
+        <Section title={isFa ? "مشاهدات رادار نقدینگی" : "Liquidity Radar observations"}>
+          <ul className="space-y-3">
+            {liquidityObservations.slice().reverse().map(observation => {
+              const scenario = scenarios.find(item => item.id === observation.scenario);
+              const event = observation.event && liquidityEvents[observation.event.kind];
+              const timestamp = new Date(observation.timestamp).toISOString();
+              return <li key={observation.id} className="space-y-1 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700">
+                <p className="font-semibold"><bdi>{observation.symbol}</bdi>{scenario && " · " + scenario.name}{event && " · " + (isFa ? event.fa : event.title)}</p>
+                <p className="text-xs text-slate-600 dark:text-slate-300">
+                  {liquiditySourceLabel(observation.mode, isFa)} · <bdi>{observation.frame}</bdi> · {" "}
+                  <time dir="ltr" dateTime={timestamp}>{timestamp.slice(0, 19).replace("T", " ")} UTC</time>
+                  {observation.event?.side && " · " + (observation.event.side === "bid" ? (isFa ? "عمق خرید" : "Bid depth") : (isFa ? "عمق فروش" : "Ask depth"))}
+                </p>
+                <p className="whitespace-pre-wrap break-words">{observation.note}</p>
+              </li>;
+            })}
+          </ul>
+        </Section>
+      </div>}
 
       <div className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-200 pt-5 dark:border-slate-800">
         {requirements && !requirements.readyToComplete ? (

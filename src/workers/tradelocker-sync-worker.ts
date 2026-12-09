@@ -1,6 +1,7 @@
 import { loadEnvConfig } from "@next/env";
 import { TradeLockerConnectionStatus } from "@prisma/client";
 import { prisma } from "../lib/prisma";
+import { subscribedUserWhere } from "../lib/subscription-policy";
 import {
   acquireTradeLockerConnectionLease,
   releaseTradeLockerConnectionLease,
@@ -49,6 +50,7 @@ async function poll() {
   const connections = await prisma.tradeLockerConnection.findMany({
     where: {
       enabled: true,
+      user: subscribedUserWhere(),
       status: { notIn: [TradeLockerConnectionStatus.DISCONNECTED, TradeLockerConnectionStatus.REAUTH_REQUIRED] },
     },
     orderBy: [{ lastAttemptAt: "asc" }, { createdAt: "asc" }],
