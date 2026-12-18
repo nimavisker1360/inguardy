@@ -3,7 +3,9 @@ import prisma from "@/lib/prisma";
 import { authorize } from "@/server/payments/nowpayments/http";
 import { authErrorResponse } from "@/lib/server-auth";
 import { budgetThreshold, costConfig, margin } from "@/lib/ai-cost";
-import { settings, budgetLock, totals } from "@/server/ai/meter";
+import { flags, activeModels, policyVersion } from "@/server/ai/router";
+import { pricingVersion } from "@/lib/ai-models";
+import { modelUsage, settings, budgetLock, totals } from "@/server/ai/meter";
 import { policy, windowAt } from "@/server/ai/daily-quota";
 export const dynamic = "force-dynamic";
 const reply = (data: unknown, status = 200) =>
@@ -29,7 +31,7 @@ export async function GET(req: Request) {
     const [t, book, models, top, recent, audit, [sales]] = await Promise.all([
       totals(prisma, w),
       settings(),
-      prisma.$queryRaw`SELECT provider,coalesce(model,'Unreported') model,count(*)::int n,sum(input)::float8 input,sum(cached)::float8 cached,sum(output)::float8 output,sum(coalesce("write30",0)+coalesce("write12",0))::float8 writes,sum("estimatedUsd")::float8 cost FROM "AiUsageEvent" WHERE "createdAt">=${w.monthStart} GROUP BY 1,2 ORDER BY cost DESC NULLS LAST`,
+      modelUsage(w.monthStart),
       prisma.$queryRaw`SELECT "userId",count(*)::int n,sum("estimatedUsd")::float8 cost,sum("creditCost") FILTER(WHERE status='SUCCESS')::int credits FROM "AiUsageEvent" WHERE "createdAt">=${w.monthStart} GROUP BY 1 ORDER BY cost DESC NULLS LAST LIMIT 10`,
       prisma.$queryRaw`SELECT "createdAt",feature,"userId",coalesce(sku,"planName") plan,provider,model,status,"httpStatus","providerStatus",input,cached,output,"write30","write12","reasoningTokens","estimatedUsd"::float8 cost,CASE WHEN status='FAILED' THEN 0 ELSE "creditCost" END credits FROM "AiUsageEvent" ORDER BY "createdAt" DESC LIMIT 60`,
       prisma.$queryRaw`SELECT revision,actor,reason,"createdAt" FROM "AiCostPolicy" ORDER BY revision DESC LIMIT 12`,
@@ -82,6 +84,7 @@ export async function GET(req: Request) {
       alerts.push("Projected spend exceeds the monthly cap");
     return reply({
       zone,
+      routing: { flags: flags(), models: activeModels(), policyVersion, pricingVersion },
       t,
       book,
       models,

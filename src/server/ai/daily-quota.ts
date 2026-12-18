@@ -11,7 +11,9 @@ import {
   type Meter,
 } from "./meter";
 import { spent, rollingReset } from "./credits";
-import { costHold, sol, type Action } from "@/lib/ai-cost";
+import type { Language } from "./classifier";
+import { chatText } from "./journal-language";
+import { costHold, creditPrice, sol, type Action } from "@/lib/ai-cost";
 import {
   entitlement,
   personalSandbox,
@@ -45,14 +47,14 @@ export type AiRequestOwner = {
   feature?: string;
   meter?: Meter;
   scheduled?: boolean;
-  language?: "en" | "fa";
+  language?: Language;
 };
 
 type ExhaustedQuota = Usage;
 
 export class AiQuotaError extends Error {
   constructor(
-    readonly language: "en" | "fa",
+    readonly language: Language,
     readonly quota: ExhaustedQuota | null,
     cause?: unknown,
   ) {
@@ -395,8 +397,10 @@ async function inspect(
       const w = await windowAt(tx, p.zone);
       const current = await settings(tx);
       const book = await priceBook(tx, access.sku, subscription?.id, current);
-      const weight =
-        trial || !feature ? 1 : book.config.weights[feature as Action];
+      const model = meter?.model ?? (process.env.OPENAI_MODEL?.trim() || sol);
+      const weight = trial || !feature ? 1 : creditPrice(book.config, feature as Action, model);
+      if (meter?.quotedCredits != null && meter.quotedCredits !== weight)
+        throw new Blocked("price-changed");
       const period: Usage["period"] = trial
         ? "trial"
         : p.mode === "monthly"
@@ -465,6 +469,7 @@ async function inspect(
       if (!feature) allowance.features = overrides;
       else if (overrides[feature]) allowance = overrides[feature];
       allowance.weights = trial ? undefined : book.config.weights;
+      allowance.modelWeights = trial ? undefined : book.config.modelWeights;
       if (simulated)
         return { allowance: { ...allowance, simulated: true }, id: null };
       if (
@@ -496,9 +501,9 @@ async function inspect(
           return { allowance, id: null };
       }
       const op = meter ?? {
-        model: process.env.OPENAI_MODEL?.trim() || sol,
+        model,
         key: newEventId(),
-        hold: costHold(process.env.OPENAI_MODEL?.trim() || sol, 0, 8192),
+        hold: costHold(model, 0, 8192),
         input:4096, output:8192, images:0,
         temporary: false,
       };
@@ -562,9 +567,7 @@ export function aiQuotaResponse(error: unknown) {
     return Response.json(
       {
         code: "duplicate",
-        error: language === "fa"
-          ? "این درخواست قبلاً ثبت شده است. سابقه مصرف را بررسی کنید."
-          : "Already submitted. Check your AI usage.",
+        error: chatText(language, "duplicate"),
       },
       { status: 409, headers },
     );
@@ -575,8 +578,8 @@ export function aiQuotaResponse(error: unknown) {
   };
 
   if (quota && quota.period !== "trial") {
-    en = "No AI credits remaining. Check your AI usage for the next reset.";
-    fa = "اعتبار هوش مصنوعی باقی نمانده است. زمان تمدید را در بخش مصرف ببینید.";
+    en = "Insufficient AI credits for this request. Check your AI usage for the next reset.";
+    fa = "اعتبار هوش مصنوعی برای این درخواست کافی نیست. زمان تمدید را در بخش مصرف ببینید.";
     if (quota.resetAt)
       headers.set(
         "Retry-After",
@@ -602,7 +605,8 @@ export function aiQuotaResponse(error: unknown) {
     details = { code: "AI_TRIAL_LIMIT_REACHED", limit: TRIAL_AI_LIMIT };
   }
 
-  const message = language === "fa" ? fa : en;
+  const message = language === "fa" ? fa : language === "en" ? en :
+    chatText(language, !quota ? "unavailable" : quota.period === "trial" ? "trial" : "limit");
   return NextResponse.json(
     {
       ok: false,

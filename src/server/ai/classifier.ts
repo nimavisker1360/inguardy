@@ -91,7 +91,7 @@ export type Signals = {
   prompt: string;
   feature?: Action;
   task?: Task;
-  language?: string;
+  language?: Language | "auto";
   images?: number;
   charts?: number;
   trades?: number;
@@ -104,8 +104,7 @@ export type Signals = {
 };
 const trade = /trades?|معامل|ترید|صفق|işlem|operaci[oó]n|сдел|交易/u;
 const count =
-  /how many|number of|\bcount\b|تعداد|چند|چقدر|كم|عدد|kaç|sayısı|cuánt|cantidad|сколько|число|多少|几笔/u;
-export const today = /today|امروز|اليوم|bugün|hoy|сегодня|今天/u;
+  /how many|number of|\bcount\b|تعداد|چند|چقدر|كم|عدد|kaç|sayısı|cu[aá]nt|cantidad|сколько|число|多少|几笔/u;
 const chart =
   /charts?|images?|چارت|نمودار|تصویر|صورة|رسم بياني|grafik|gráfic|график|图表|图片/u;
 const multi =
@@ -123,11 +122,11 @@ const behavior =
   /psych|behavio|روان|رفتار|سشن|نفسي|سلوك|psikolo|davranış|psicol|conduct|псих|поведен|心理|行为/u;
 const localMetrics: [RegExp, Task][] = [
   [
-    /win ?rate|نرخ برد|درصد برد|نسبة الفوز|kazanma oran|tasa de aciert|винрейт|胜率/u,
+    /win ?rate|نرخ برد|درصد برد|نسبة الفوز|kazanma oran|tasa de (?:aciert|éxito|victoria)|porcentaje de (?:acierto|victoria)|процент (?:побед|выигрыш)|винрейт|胜率/u,
     "winRate",
   ],
   [
-    /profit factor|ضریب سود|عامل الربح|k[âa]r faktör|factor de beneficio|профит.фактор|盈利因子/u,
+    /profit factor|ضریب سود|(?:عامل|معامل) الربح|k[âa]r faktör|factor de beneficio|профит.фактор|盈利因子/u,
     "profitFactor",
   ],
   [
@@ -143,16 +142,52 @@ const localMetrics: [RegExp, Task][] = [
     "positionSize",
   ],
 ];
-const digits = (s: string) =>
+export const digits = (s: string) =>
   s.replace(/[۰-۹٠-٩]/g, (c) => String(c.charCodeAt(0) % 16));
-export function detectLanguage(s: string, hint?: string) {
-  if (/[\u0600-\u06ff]/u.test(s))
-    return /[پچژگکی]|من |امروز|معاملاتم/u.test(s) ? "fa" : "ar";
+export const languages = ["en", "fa", "ar", "tr", "es", "ru", "zh"] as const;
+export type Language = (typeof languages)[number];
+export function detectLanguage(text: string, hint?: string): Language {
+  const s = text
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/\u0307/g, "");
+  const fallback = languages.find((l) => l === hint) ?? "en";
   if (/[\u4e00-\u9fff]/u.test(s)) return "zh";
   if (/[а-яё]/u.test(s)) return "ru";
-  if (/[ğışçüö]|bugün|neden|işlem/u.test(s)) return "tr";
-  if (/[áéíóúñ¿]|resumen|mi diario/u.test(s)) return "es";
-  return hint || "en";
+  if (/[\u0600-\u06ff]/u.test(s)) {
+    if (
+      /[پچژگکی]|امروز|معاملاتم|هفته|دیروز|نرخ برد|ضریب|افت سرمایه|خلاصه|سلام به|ماه گذشته|را حساب/u.test(
+        s,
+      )
+    )
+      return "fa";
+    if (
+      /[ةأإى]|الصفق|اليوم|كم |عدد |تداول|تقرير|ربح|صفقات|تراجع|احسب|المخاطر|لخص|لماذا|ترجم|اشرح|تحليل|مرحبا|السوق|سلوك|الاسبوع/u.test(
+        s,
+      )
+    )
+      return "ar";
+    return fallback === "ar" ? "ar" : "fa";
+  }
+  if (
+    /[ğışçüö]|bugün|neden|işlem|kazanma|gecen hafta|bu ay|son \d+|merhaba|grafik|hafta|aylık|hesapla|açıkla|koruyucu|getiri|pozisyon|zarar|yatırım/u.test(
+      s,
+    )
+  )
+    return "tr";
+  if (
+    /[áéíóúñ¿]|resum|mi diario|operacion|hola|ayer|hoy|semana|informe|explica(?:r|\b)|beneficio|riesgo|operar|acierto|calcula\b|traduc|estrategia|por que|este mes|mes pasado/u.test(
+      s,
+    )
+  )
+    return "es";
+  if (
+    /\b(?:i|my|how|what|why|show|please|win rate|profit factor|drawdown|risk|trades|today|yesterday|this|last|summari[sz]e|explain|hello|review|report)\b/u.test(
+      s,
+    )
+  )
+    return "en";
+  return fallback;
 }
 function intent(s: string, n: number, images: number, frames: number): Task {
   if (/translat|ترجمه|ترجم|çevir|traduc|перев|翻译/u.test(s) && !images)
@@ -283,6 +318,7 @@ export function classify(q: Signals) {
     q.prompt
       .normalize("NFKC")
       .toLowerCase()
+      .replace(/\u0307/g, "")
       .replace(/\u200c/g, " "),
   );
   const amount = s.match(

@@ -145,9 +145,14 @@ export function useAiAccess(backtest = false,feature='') {
     () =>
       !current.checking &&
       (!backtest || !current.data?.backtest || !!current.data.backtest.remaining) &&
-      !!((current.data?.features?.[feature]??current.data)?.isUnlimited || ((current.data?.features?.[feature]??current.data)?.remaining??0)>=(current.data?.weights?.[feature]??1)),
+      !!((current.data?.features?.[feature]??current.data)?.isUnlimited ||
+        ((current.data?.features?.[feature]??current.data)?.remaining??0) >=
+          (current.data?.creditRanges?.[feature]?.min ?? current.data?.weights?.[feature] ?? 1)),
     () => false,
   );
+}
+export function useLocalJournal() {
+  return useSyncExternalStore(subscribe, () => !!current.data?.localJournal, () => false);
 }
 export function AIUsageIndicator({
   feature="",
@@ -177,6 +182,8 @@ export function AIUsageIndicator({
       </span>
     );
   const ratio = d.isUnlimited ? 1 : d.limit ? d.remaining / d.limit : 0;
+  const range = data?.creditRanges?.[feature];
+  const charge = range ? (range.min === range.max ? range.min : range.min + "–" + range.max) : data?.weights?.[feature] ?? 1;
   const tone =
     ratio > 0.5
       ? "text-emerald-700 dark:text-emerald-400"
@@ -205,7 +212,8 @@ export function AIUsageIndicator({
     >
       <div className="flex flex-wrap gap-2">
       <a className="font-semibold text-blue-700 underline dark:text-blue-300" href="/dashboard/ai-usage">{text("AI Usage","مصرف هوش مصنوعی")}</a>
-      {feature&&<span>{text("Action cost","هزینه اقدام")} · {data?.weights?.[feature]??1} {text("credits","اعتبار")}</span>}
+      {feature&&<span>{text("Action cost","هزینه اقدام")} · {charge} {text("credits","اعتبار")}</span>}
+      {feature === "AI Assistant" && data?.localJournal && <span>{text("Local statistics are free.", "آمار محلی رایگان است.")}</span>}
       </div>
       {data?.simulated && <strong className="block text-amber-700 dark:text-amber-300">
         {text("Sandbox · Simulated AI credits", "سندباکس · اعتبار شبیه‌سازی‌شده")}

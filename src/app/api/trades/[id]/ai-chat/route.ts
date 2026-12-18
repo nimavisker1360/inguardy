@@ -1,4 +1,6 @@
-import {billedRequest,invalidResult} from "@/server/ai/meter"
+import { action, billedRequest, invalidResult } from "@/server/ai/meter";
+import { detectLanguage, languages } from "@/server/ai/classifier";
+import { chatText } from "@/server/ai/journal-language";
 import { personalSandbox } from "@/server/payments/whop-sandbox/personal";
 import { registry } from "@/server/payments/whop-sandbox/store";
 import { NextResponse } from "next/server";
@@ -22,7 +24,7 @@ export const dynamic = "force-dynamic";
 type RouteContext = { params: Promise<{ id: string }> };
 const requestSchema = z
   .object({
-    language: z.enum(["en", "fa"]).default("en"),
+    language: z.enum(languages).default("en"),
     action: z.enum(["intro", "message", "restart"]),
     content: z.string().trim().min(1).max(2000).optional(),
   })
@@ -77,7 +79,7 @@ function errorResponse(error: unknown) {
   }
   if (error instanceof OpenAiClientError) {
     return NextResponse.json(
-      { ok: false, error: "AI is temporarily unavailable. Please try again." },
+      { ok: false, error: chatText(action()?.language ?? "en", "unavailable") },
       { status: 502 },
     );
   }
@@ -128,6 +130,9 @@ async function runPost(request: Request, context: RouteContext) {
       );
     }
 
+    const language = detectLanguage(parsed.data.content ?? "", parsed.data.language);
+    const scope = action();
+    if (scope) scope.language = language;
     const owner = personalSandbox(user.id);
     const history = activeSession(await loadMessages(user.id, id));
     if (parsed.data.action === "intro" && history.length > 0) {
@@ -147,7 +152,7 @@ async function runPost(request: Request, context: RouteContext) {
     const answer = await answerTradeChat({
       userId: user.id,
       tradeId: id,
-      language: parsed.data.language,
+      language,
       intro: parsed.data.action !== "message",
       interviewTurn:
         parsed.data.action === "message"

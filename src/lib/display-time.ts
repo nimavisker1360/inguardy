@@ -76,6 +76,9 @@ export function countdown(ms: number) {
 }
 export type Usage = {
   weights?: Record<string,number>;
+  modelWeights?: import("./ai-cost").CostConfig["modelWeights"];
+  localJournal?: boolean;
+  creditRanges?: Record<string, { min: number; max: number }>;
   simulated?: boolean;
   used?:number; timezone?:string; monthlyLimit?:number|null; features?:Record<string,Usage>;
   backtest?: { limit: number; remaining: number; resetAt: string | null };

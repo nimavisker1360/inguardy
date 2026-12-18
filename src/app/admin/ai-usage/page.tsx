@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { AIUsageManagement } from "@/components/admin/AIUsageManagement";
 import { AIRoutingSimulator } from "@/components/admin/AIRoutingSimulator";
+import { modelRegistry } from "@/lib/ai-models";
 import {
   actionKeys,
   actions,
@@ -19,6 +20,12 @@ import {
 import { LocalTime } from "@/components/LocalTime";
 type Row = Record<string, string | number | null>;
 type Center = {
+  routing: {
+    flags: ReturnType<typeof import("@/server/ai/router").flags>;
+    models: string[];
+    policyVersion: string;
+    pricingVersion: string;
+  };
   zone: string;
   book: CostPolicy;
   t: {
@@ -185,7 +192,7 @@ export default function CostCenter() {
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">
-            AI Usage &amp; Cost Center
+            AI Control Center
           </h1>
           <p className="mt-1 text-sm opacity-75">
             OpenAI · USD · {data?.zone} · Actual tokens at estimated Standard
@@ -285,12 +292,25 @@ export default function CostCenter() {
                 "No active budget alerts."}
             </p>
           </section>
+          <section className={panel + " space-y-2"}>
+            <h2 className="font-semibold">Routing status</h2>
+            <p>{data.routing.flags.shadow ? "Shadow · legacy execution" :
+              data.routing.flags.enabled ? "Smart routing" : "Legacy execution"}</p>
+            <p className="text-sm">Enabled text models · {data.routing.models.join(", ")}</p>
+            <p className="text-sm">Vision preview · {data.routing.flags.vision ? "On" : "Off"}</p>
+            <p className="text-xs opacity-75">{data.routing.policyVersion} · {data.routing.pricingVersion}</p>
+            <p className="text-xs opacity-75">Estimated fallback counts link a successful attempt to a failed
+              attempt on a different model with the same operation key within ten minutes.</p>
+          </section>
           <Table
             title="Model usage · month"
             rows={data.models}
             labels={{
               provider: "Provider",
               model: "Model",
+              credits: "Settled credits",
+              failed: "Failed attempts",
+              fallbacks: "Est. fallback successes",
               n: "Requests",
               input: "Input",
               cached: "Cached",
@@ -338,7 +358,7 @@ export default function CostCenter() {
             </h2>
             <AIUsageManagement key={seq} />
           </section>
-          <AIRoutingSimulator />
+          <AIRoutingSimulator key={data.book.revision} />
           <section className={panel + " space-y-4"}>
             <h2 className="font-semibold">Proposed daily credits · inactive</h2>
             <p className="text-sm">
@@ -382,7 +402,8 @@ export default function CostCenter() {
               immediately. Blank means no cap. Zero blocks further requests.
               Weights apply to new purchases only. Existing terms keep their
               weights. A planned action stays locked even when assigned a
-              weight.
+              weight. Set an absolute credit price for each model or leave it
+              blank to use the base price. Failed attempts release their credits.
             </p>
             <label className="flex gap-2 font-semibold text-red-600"><input type="checkbox" checked={draft.paused ?? false} onChange={e=>patch({paused:e.target.checked})}/>Emergency stop for all new paid AI requests</label>
             <fieldset className="flex flex-wrap gap-4"><legend>Dashboard alert thresholds (includes holds)</legend>
@@ -431,7 +452,8 @@ export default function CostCenter() {
                 <thead>
                   <tr>
                     <th>Action</th>
-                    <th>Credits</th>
+                    <th>Base credits</th>
+                    {modelRegistry.map(m => <th key={m.id}>{m.displayName}</th>)}
                     <th>High cost</th><th>Daily USD</th><th>Monthly USD</th>
                   </tr>
                 </thead>
@@ -469,6 +491,24 @@ export default function CostCenter() {
                             }
                           />
                         </td>
+                        {modelRegistry.map(({id, displayName}) => (
+                          <td key={id}>
+                            <input className={field + " w-24"} type="number" min={1} max={1000}
+                              aria-label={actions[k] + " " + displayName + " credits"}
+                              placeholder={String(draft.weights[k])}
+                              value={draft.modelWeights?.[k]?.[id] ?? ""}
+                              onChange={e => {
+                                const modelWeights = { ...draft.modelWeights };
+                                const row = { ...modelWeights[k] };
+                                if (e.target.value === "") delete row[id];
+                                else row[id] = Number(e.target.value);
+                                if (Object.keys(row).length) modelWeights[k] = row;
+                                else delete modelWeights[k];
+                                patch({ modelWeights });
+                              }}
+                            />
+                          </td>
+                        ))}
                         <td>
                           <input
                             aria-label={actions[k] + " high cost"}

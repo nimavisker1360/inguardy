@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { modelIds, registered } from "./ai-models";
 export const actions = {
   "AI Assistant": "AI Assistant",
   "Trade Review": "AI Trade Review",
@@ -25,8 +26,10 @@ export const planned: Action[] = [
 ];
 const key = z.enum(actionKeys as [Action, ...Action[]]);
 const dollars = z.number().min(0).max(10000000).nullable();
+const creditUnits = z.number().int().min(1).max(1000);
 export const costConfig = z.strictObject({
-  weights: z.record(key, z.number().int().min(1).max(1000)),
+  weights: z.record(key, creditUnits),
+  modelWeights: z.partialRecord(key, z.partialRecord(z.enum(modelIds), creditUnits)).optional(),
   expensive: z
     .array(key)
     .max(actionKeys.length)
@@ -47,6 +50,16 @@ export const costConfig = z.strictObject({
   userMonthUsd: dollars.optional(),
 });
 export type CostConfig = z.infer<typeof costConfig>;
+// Absolute credit prices, pinned to the purchase revision. Older books only have base weights.
+export function creditPrice(
+  book: Pick<CostConfig, "weights" | "modelWeights">,
+  feature: Action,
+  model: string,
+) {
+  const id = registered(model)?.id;
+  if (!id || !Object.hasOwn(actions, feature)) throw Error("Unknown AI rate");
+  return book.modelWeights?.[feature]?.[id] ?? book.weights[feature];
+}
 export type CostPolicy = {
   revision: number;
   config: CostConfig;

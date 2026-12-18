@@ -1,8 +1,9 @@
 import { type Action } from "@/lib/ai-cost";
 import { registered, type ModelId } from "@/lib/ai-models";
 import type { Signals } from "./classifier";
+import { chatText } from "./journal-language";
 import { flags, retryable, shadowRecord, type RouteInput } from "./router";
-import { decideForUser } from "./routing-access";
+import { decideForUser, previewForUser } from "./routing-access";
 import { settle } from "./meter";
 import prisma from "@/lib/prisma";
 import { action, evidence, requestKey } from "./meter";
@@ -140,7 +141,7 @@ async function requestOpenAi(
   };
   if (f.shadow && !test) {
     try {
-      console.info(shadowRecord(await decideForUser(q, options.userId, true)));
+      console.info(shadowRecord(await previewForUser(q, options.userId), legacy));
     } catch {
       console.info({ event: "ai-router-shadow", decision: "unavailable" });
     }
@@ -162,8 +163,8 @@ async function requestOpenAi(
       ctx.blocked = "unpriced";
       throw new OpenAiClientError("Unknown or disabled model");
     }
-    if (index) {
-      const check = await decideForUser(q, options.userId);
+    const check = index ? await decideForUser(q, options.userId) : d;
+    if (index && check) {
       if (
         check.decision !== "allowed" ||
         ![check.selected, ...check.fallback].includes(model as ModelId)
@@ -179,6 +180,7 @@ async function requestOpenAi(
       meter: {
         ...op,
         model,
+        quotedCredits: check?.comparison.find((item) => item.model === model)?.requiredCredits,
         input: inputCeiling(Buffer.byteLength(body)),
         output: maxOutput,
         images: 0,
@@ -209,7 +211,7 @@ async function requestOpenAi(
         options.language === "fa"
           ? "پاسخ آزمایشی · برنامه و احساس خود را پیش از معامله ثبت کنید."
           : "Sandbox sample · Record your plan and mood before the trade, then review whether you followed your checklist.";
-      if (format === "text") return summary;
+      if (format === "text") return chatText(options.language ?? "en", "sandbox");
       if (
         options.feature === "AI Coach" &&
         options.systemInstruction.startsWith("Educational reflection only")

@@ -1,12 +1,17 @@
 "use client";
-import { useState } from "react";
+import React, { useState } from "react";
 import { columns } from "@/lib/entitlements";
 import type { modelRegistry } from "@/lib/ai-models";
-import type { Decision, flags } from "@/server/ai/router";
-import { matrix } from "@/server/ai/classifier";
+import { actionKeys } from "@/lib/ai-cost";
+import { browserZone } from "@/lib/display-time";
+import type { previewRoutes, flags } from "@/server/ai/router";
+import { matrix, languages } from "@/server/ai/classifier";
 
 type Report = {
-  decision: Decision;
+  decision: ReturnType<typeof previewRoutes>;
+  period: { from: string; through: string; hours: number | null } | null;
+  timeZone: string;
+  legacy: string | null;
   models: typeof modelRegistry;
   flags: ReturnType<typeof flags>;
 };
@@ -25,12 +30,13 @@ export function AIRoutingSimulator() {
   const [busy, wait] = useState(false);
   const [error, fail] = useState("");
   const d = report?.decision;
+  const live = d?.executable;
   return (
     <section className="min-w-0 space-y-4 rounded-2xl border border-cyan-500/30 p-5">
       <h2 className="text-lg font-semibold">AI Routing Simulator</h2>
       <p className="text-sm opacity-80">
         Offline preview across all models. No credits used. The estimate covers
-        your sample text and up to 1,200 output tokens. Leave limits blank to
+        the sample text, context bytes and output limit. Leave limits blank to
         use current policy.
       </p>
       <form
@@ -43,7 +49,18 @@ export function AIRoutingSimulator() {
               .filter(([, v]) => v !== "")
               .map(([k, v]) => [
                 k,
-                ["sku", "prompt", "task"].includes(k) ? v : Number(v),
+                [
+                  "sku",
+                  "prompt",
+                  "task",
+                  "timeZone",
+                  "language",
+                  "feature",
+                  "reasoning",
+                  "accuracy",
+                ].includes(k)
+                  ? v
+                  : Number(v),
               ]),
           );
           wait(true);
@@ -105,6 +122,37 @@ export function AIRoutingSimulator() {
         </label>
         {(
           [
+            ["feature", "Feature", actionKeys],
+            ["language", "Language hint", languages],
+            ["reasoning", "Reasoning", ["standard", "deep"]],
+            ["accuracy", "Accuracy", ["standard", "high"]],
+          ] as const
+        ).map(([key, label, values]) => (
+          <label key={key} className="text-sm">
+            {label}
+            <select disabled={busy} className={field} name={key}>
+              <option value="">Automatic</option>
+              {values.map((v) => (
+                <option key={v}>{v}</option>
+              ))}
+            </select>
+          </label>
+        ))}
+        <label className="text-sm">
+          Time zone
+          <input
+            name="timeZone"
+            className={field}
+            disabled={busy}
+            placeholder="UTC"
+            maxLength={80}
+            defaultValue={browserZone()}
+          />
+        </label>
+        {(
+          [
+            ["historyBytes", "Context bytes", 1000000],
+            ["maxOutput", "Output limit (default 1,200)", 128000],
             ["trades", "Trades", 100000],
             ["images", "Images", 10],
             ["timeframes", "Timeframes", 24],
@@ -119,7 +167,7 @@ export function AIRoutingSimulator() {
               className={field}
               name={k}
               type="number"
-              min={0}
+              min={k === "maxOutput" ? 1 : 0}
               max={max}
               step={k === "budget" ? "any" : 1}
             />
@@ -133,11 +181,40 @@ export function AIRoutingSimulator() {
         </button>
       </form>
       {error && <p role="alert">{error}</p>}
-      {report && d && (
+      {report && d && live && (
         <div role="status" className="space-y-4 text-sm">
           <div className="grid gap-3 rounded-xl bg-slate-400/10 p-4 sm:grid-cols-2 lg:grid-cols-3">
             {Object.entries({
-              "Selected model": d.selected,
+              "Preferred tier": d.target,
+              "Hypothetical model":
+                d.decision === "allowed"
+                  ? d.selected
+                  : "Blocked · " + d.decision,
+              "Executable with enabled models":
+                live.decision === "allowed"
+                  ? live.selected
+                  : "Blocked · " + live.decision,
+              "Executable credits":
+                live.decision === "allowed" ? live.requiredCredits : "—",
+              "Executable estimate":
+                live.decision === "allowed" ? usd(live.estimatedUsd) : "—",
+              "Executable fallback": live.fallback.join(" → ") || "None",
+              "Runtime mode": report.flags.shadow
+                ? "Shadow · legacy " + (report.legacy ?? "unavailable")
+                : report.flags.enabled
+                  ? "Smart router"
+                  : "Legacy · " + (report.legacy ?? "unavailable"),
+              Language: d.language,
+              "Journal dates":
+                (report.period
+                  ? report.period.from + " – " + report.period.through
+                  : "All time") +
+                " · " +
+                report.timeZone,
+              "Rolling hours": report.period?.hours ?? "—",
+              "Available credits": d.availableCredits ?? "Unlimited",
+              "Minimum tier": d.floor,
+              Capabilities: d.capabilities.join(", "),
               Complexity: d.score + "/100",
               Reason: d.reason,
               "Estimated input tokens":
@@ -145,10 +222,10 @@ export function AIRoutingSimulator() {
                 (d.images ? " + unverified image tokens" : ""),
               "Max output tokens": d.maxOutput,
               "Estimated cost": usd(d.estimatedUsd),
-              "Required credits": d.requiredCredits,
+              "Hypothetical credits": d.requiredCredits,
               "Subscription access": d.access ? "Yes" : "No",
-              Fallback: d.fallback.join(" → ") || "None",
-              "Budget decision": d.decision,
+              "Hypothetical fallback": d.fallback.join(" → ") || "None",
+              "Hypothetical decision": d.decision,
               "Available USD": d.availableBudget ?? "No cap",
               Feature: d.feature,
             }).map(([k, v]) => (
@@ -169,8 +246,8 @@ export function AIRoutingSimulator() {
                   {usd(c.estimatedUsd)}
                 </div>
                 <div className="text-xs">
-                  Reserve {usd(c.hold)} ·{" "}
-                  {c.blocked ??
+                  {c.requiredCredits} credits · Reserve {usd(c.hold)} ·{" "}
+                  {live.comparison[i].blocked ??
                     (i + 1 < d.floor ? "Below quality threshold" : "Priced")}
                 </div>
               </div>
@@ -179,7 +256,10 @@ export function AIRoutingSimulator() {
           <p>
             {d.policyVersion} · {d.pricingVersion} · Router{" "}
             {report.flags.enabled ? "on" : "off"} · Shadow{" "}
-            {report.flags.shadow ? "on" : "off"}
+            {report.flags.shadow ? "on" : "off"} · Luna{" "}
+            {report.flags.luna ? "on" : "off"} · Astra{" "}
+            {report.flags.astra ? "on" : "off"} · Vision preview{" "}
+            {report.flags.vision ? "on" : "off"}
           </p>
           <details>
             <summary className="cursor-pointer">OpenAI model registry</summary>
@@ -189,8 +269,10 @@ export function AIRoutingSimulator() {
                   {m.id}
                 </a>{" "}
                 · {m.availability} {m.lastVerified} ·{" "}
-                {m.executionVerified ? "Text execution verified" : "Execution unverified"} ·
-                Text, images and structured output · Context {m.context} ·
+                {m.executionVerified
+                  ? "Text execution verified"
+                  : "Execution unverified"}{" "}
+                · Text, images and structured output · Context {m.context} ·
                 Output {m.maxOutput}
                 <p>
                   Standard USD per million tokens · Input {m.rates.input / 1000}{" "}

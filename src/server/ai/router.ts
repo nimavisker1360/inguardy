@@ -1,5 +1,6 @@
 import {
   costHold,
+  creditPrice,
   imageQuote,
   inputCeiling,
   type CostConfig,
@@ -16,7 +17,7 @@ import {
 import { allowed, toolMap, type Rights } from "@/lib/entitlements";
 import { classify, features, type Signals } from "./classifier";
 
-export const policyVersion = "router-2026-12-18.1";
+export const policyVersion = "router-2026-12-18.2";
 export function flags() {
   return {
     enabled: process.env.AI_ROUTER_ENABLED === "true",
@@ -29,7 +30,8 @@ export function flags() {
 export type Access = {
   rights: Rights;
   credits: number | null;
-  weight: number;
+  priceBook?: Pick<CostConfig, "weights" | "modelWeights">;
+  trial?: boolean;
   budget: number | null;
   config: CostConfig;
   available?: readonly ModelId[];
@@ -77,10 +79,14 @@ export function canUse(r: Rights, c: ReturnType<typeof classify>) {
 export function route(q: RouteInput, a: Access) {
   const c = classify(q);
   const access = canUse(a.rights, c);
-  const requiredCredits = c.level ? a.weight : 0;
   const maxOutput = c.level ? q.maxOutput : 0;
   const cfg = a.config;
   const comparison = modelIds.map((model) => {
+    const requiredCredits = !c.level
+      ? 0
+      : a.trial
+        ? 1
+        : creditPrice(a.priceBook ?? cfg, c.feature, model);
     const m = registered(model);
     const bytes = q.bytes?.(model) ?? Buffer.byteLength(q.prompt);
     const input = Math.ceil(bytes / 3);
@@ -96,15 +102,15 @@ export function route(q: RouteInput, a: Access) {
     function denial() {
       if (!c.level) return null;
       if (!access) return "subscription";
+      if (cfg.paused || a.paused) return "paused";
+      if (!m || (a.available && !a.available.includes(model)))
+        return "unavailable";
       if (
         !Number.isSafeInteger(requiredCredits) ||
         requiredCredits <= 0 ||
         (a.credits !== null && a.credits < requiredCredits)
       )
         return "credits";
-      if (cfg.paused || a.paused) return "paused";
-      if (!m || (a.available && !a.available.includes(model)))
-        return "unavailable";
       if (!m.text || (q.structured && !m.structured) || (c.images && !m.image))
         return "unsupported";
       if (
@@ -121,7 +127,7 @@ export function route(q: RouteInput, a: Access) {
       return null;
     }
     const blocked = denial();
-    return { model, input, estimatedUsd, hold, blocked };
+    return { model, input, estimatedUsd, hold, requiredCredits, blocked };
   });
   const candidates = comparison
     .slice(Math.max(0, c.floor - 1), c.level)
@@ -130,14 +136,18 @@ export function route(q: RouteInput, a: Access) {
   if (c.level === 1 && candidates[0].blocked === "unavailable")
     candidates.push(comparison[1]);
   const qualified = candidates.filter((x) => !x.blocked);
-  const chosen = c.level ? (qualified[0] ?? candidates[0]) : undefined;
+  const chosen = c.level
+    ? (qualified[0] ??
+      candidates.find((x) => x.blocked !== "unavailable") ??
+      candidates[0])
+    : undefined;
   const target = c.level ? modelIds[c.level - 1] : "LOCAL";
   return {
     ...c,
     policyVersion,
     pricingVersion,
     access,
-    requiredCredits,
+    requiredCredits: chosen?.requiredCredits ?? 0,
     availableCredits: a.credits,
     availableBudget: a.budget,
     maxOutput,
@@ -162,7 +172,19 @@ export function activeModels(f = flags()) {
     (m) => m === sol || (m === luna && f.luna) || (m === astra && f.astra),
   );
 }
-export function shadowRecord(d: Decision) {
+export function previewRoutes(
+  q: RouteInput,
+  a: Access,
+  available = activeModels(),
+) {
+  const hypothetical = route(q, { ...a, available: undefined });
+  const executable = route(q, { ...a, available });
+  return { ...hypothetical, executable };
+}
+export function shadowRecord(
+  d: ReturnType<typeof previewRoutes>,
+  legacy: string,
+) {
   // Allowlist only. No user, request, text, chart, content hash or provider payload.
   return {
     event: "ai-router-shadow",
@@ -171,7 +193,16 @@ export function shadowRecord(d: Decision) {
     task: d.task,
     feature: d.feature,
     score: d.score,
-    selected: d.selected,
+    hypotheticalModel: d.decision === "allowed" ? d.selected : null,
+    hypotheticalCredits: d.requiredCredits,
+    executableModel:
+      d.executable.decision === "allowed" ? d.executable.selected : null,
+    executableDecision: d.executable.decision,
+    executableCredits:
+      d.executable.decision === "allowed" ? d.executable.requiredCredits : null,
+    legacyModel: registered(legacy)?.id ?? null,
+    executableEstimatedUsd:
+      d.executable.decision === "allowed" ? d.executable.estimatedUsd : null,
     estimatedUsd: d.estimatedUsd,
     decision: d.decision,
   };

@@ -1,5 +1,10 @@
 import { test } from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { AIRoutingSimulator } from "../src/components/admin/AIRoutingSimulator";
 import assert from "node:assert/strict";
+import { journalPeriod, journalZone, InvalidJournalPeriod } from "../src/server/ai/journal-period";
+import { chatText, localAnswer, replyInstruction, languageNames } from "../src/server/ai/journal-language";
 import sharp from "sharp";
 import { z } from "zod";
 import { readFileSync } from "node:fs";
@@ -11,6 +16,7 @@ import {
 } from "../src/server/ai/classifier";
 import {
   route,
+  previewRoutes,
   activeModels,
   retryable,
   shadowRecord,
@@ -39,7 +45,15 @@ const config = costConfig.parse(
 const rights = Object.fromEntries(
   keys.map((k) => [k, { mode: "advanced" }]),
 ) as Rights;
-const access: Access = { rights, config, weight: 1, credits: 3, budget: null };
+const access: Access = { rights, config, credits: 3, budget: null };
+test("admin simulator renders all routing and limit inputs without a provider", () => {
+  const html = renderToStaticMarkup(createElement(AIRoutingSimulator));
+  for (const key of [
+    "sku", "prompt", "feature", "task", "language", "timeZone", "reasoning",
+    "accuracy", "historyBytes", "maxOutput", "images", "trades", "timeframes",
+    "credits", "budget",
+  ]) assert.ok(html.includes('name="' + key + '"'), key);
+});
 const decide = (q: Partial<Signals>, a: Partial<Access> = {}) =>
   route({ prompt: "", maxOutput: 1200, ...q }, { ...access, ...a });
 // Only synthetic output and usage from the three 2026-12-18 text probes.
@@ -268,10 +282,11 @@ const prompts: Record<string, string[]> = {
   ],
 };
 for (const [task, examples] of Object.entries(prompts))
-  for (const prompt of examples)
+  for (const [i, prompt] of examples.entries())
     test(task + " | " + prompt, () => {
       const c = classify({ prompt });
       assert.equal(c.task, task);
+      assert.equal(c.language, ["en","fa","tr","ar","es","ru","zh"][i]);
       assert.equal(
         c.level,
         groups.findIndex((g) => g.split(" ").includes(task)),
@@ -344,7 +359,7 @@ test("local ignores paid limits", () =>
     "allowed",
   ));
 test("too few credits", () =>
-  assert.equal(decide({}, { weight: 4 }).decision, "credits"));
+  assert.equal(decide({}, { config: { ...config, weights: { ...config.weights, "AI Assistant": 4 } } }).decision, "credits"));
 test("zero credits", () =>
   assert.equal(decide({}, { credits: 0 }).decision, "credits"));
 test("unlimited", () =>
@@ -387,7 +402,7 @@ test("image tokens counted once", () =>
   assert.equal(imageQuote(sol, 100, [900, 1000], 0), 0.004));
 test("shadow allowlist", () =>
   assert.doesNotMatch(
-    JSON.stringify(shadowRecord(decide({ prompt: "SECRET" }))),
+    JSON.stringify(shadowRecord(previewRoutes({ prompt: "SECRET", maxOutput: 1200 }, access), sol)),
     /SECRET|prompt|userId|images/,
   ));
 test("all switches off", () =>
@@ -496,4 +511,105 @@ test("synthetic candles and discarded account header", async () => {
   const grid = await redactForMock(b);
   assert.equal(grid?.length, 64 * 36);
   assert.ok(!grid?.includes("SECRET"));
+});
+
+const now = new Date("2026-03-09T03:30Z"); // Still Sunday in New York
+const zone = "America/New_York";
+for (const [prompt, start, end] of [
+  ["today", "2026-03-08", "2026-03-08"],
+  ["هفت روز گذشته", "2026-03-02", "2026-03-08"],
+  ["2 days ago", "2026-03-06", "2026-03-06"],
+  ["دیروز", "2026-03-07", "2026-03-07"],
+  ["این هفته", "2026-03-02", "2026-03-08"],
+  ["last week", "2026-02-23", "2026-03-01"],
+  ["ماه قبل", "2026-02-01", "2026-02-28"],
+  ["هذا الشهر", "2026-03-01", "2026-03-08"],
+  ["geçen hafta", "2026-02-23", "2026-03-01"],
+  ["últimos 7 días", "2026-03-02", "2026-03-08"],
+  ["в прошлом месяце", "2026-02-01", "2026-02-28"],
+  ["最近30天", "2026-02-07", "2026-03-08"],
+  ["۳۰ روز گذشته", "2026-02-07", "2026-03-08"],
+  ["last 7 days", "2026-03-02", "2026-03-08"],
+  ["از ۲۰۲۴/۰۲/۲۹ تا ۲۰۲۴/۰۳/۰۲", "2024-02-29", "2024-03-02"],
+  ["امسال", "2026-01-01", "2026-03-08"],
+  ["last year", "2025-01-01", "2025-12-31"],
+]) test("journal calendar " + prompt, () => {
+  const p = journalPeriod(prompt,zone,now)!;
+  assert.equal(p.from,start);
+  assert.equal(p.through,end);
+  assert.equal(p.date.gte.toISOString(),start+"T00:00:00.000Z");
+  assert.equal(new Date(+p.date.lt - 1).toISOString().slice(0,10),end);
+});
+test("civil time is independent of quota clock and server zone", () => {
+  assert.equal(journalZone({mode:"manual",zone}, "Asia/Tehran"),zone);
+  assert.equal(journalZone({mode:"auto",zone}, "Asia/Tehran"),"Asia/Tehran");
+  assert.equal(journalZone(null,"bogus"),"UTC");
+  assert.equal(journalPeriod("today","Asia/Kathmandu",now)!.openedAt.gte.toISOString(),"2026-03-08T18:15:00.000Z");
+  for (const [date,hours] of [["2026-03-08",23],["2026-11-01",25]] as const) {
+    const p = journalPeriod(date,zone,now)!;
+    assert.equal(+p.openedAt.lt - +p.openedAt.gte,hours*3600000);
+  }
+  for (const text of ["۲۴ ساعت گذشته","last 24 hours","最近24小时"]) {
+    const period=journalPeriod(text,zone,now)!;
+    assert.equal(+period.openedAt.lt,+now);
+    assert.equal(+period.openedAt.gte,+now-86400000);
+  }
+  assert.equal(journalPeriod("all trades",zone,now),null);
+  for (const bad of ["2026-02-29","last 0 days","2026-04-09 to 2026-02-01"])
+    assert.throws(()=>journalPeriod(bad,zone,now),InvalidJournalPeriod);
+});
+for (const [lang,prompt,label] of [
+  ["en","How many trades today?","Trade count"],
+  ["fa","دیروز چند معامله داشتم؟","تعداد معاملات"],
+  ["ar","كم عدد الصفقات أمس؟","عدد الصفقات"],
+  ["tr","Bugün kaç işlem yaptım?","İşlem sayısı"],
+  ["es","¿Cuántas operaciones hice ayer?","Número de operaciones"],
+  ["ru","Сколько сделок вчера?","Количество сделок"],
+  ["zh","今天有多少笔交易？","交易笔数"],
+] as const) test("local, AI and error language " + lang,()=>{
+  const c = classify({prompt,language:lang==="en"?"fa":"en"});
+  assert.equal(c.language,lang);
+  assert.equal(c.task,"tradingStatistics");
+  const metrics={tradingStatistics:3,winRate:null,profitFactor:null,drawdown:null,riskReward:null};
+  const reply = localAnswer(lang,c.task,journalPeriod(prompt,zone,now),zone,metrics);
+  assert.ok(reply.startsWith(label+" · ") && reply.endsWith(" · 3"));
+  assert.doesNotMatch(localAnswer(lang,"winRate",null,zone,metrics),/winRate|null/);
+  assert.ok(replyInstruction(lang).includes(languageNames[lang]));
+  if(lang!=="en") assert.notEqual(chatText(lang,"limit"),chatText("en","limit"));
+});
+
+const weighted = costConfig.parse({...config, modelWeights:{
+  "AI Assistant":{[luna]:1,[sol]:2,[astra]:5},
+  "Trade Review":{[sol]:3},
+}});
+test("feature/model policy changes the eligible chain and exact hold in credits",()=>{
+  const d=decide(elevated,{config:weighted});
+  assert.equal(d.selected,sol);
+  assert.equal(d.requiredCredits,2);
+  assert.deepEqual(d.fallback,[luna]);
+  assert.deepEqual(d.comparison.map(c=>c.requiredCredits),[1,2,5]);
+  assert.equal(decide({feature:"Trade Review"},{config:weighted}).requiredCredits,3);
+  assert.equal(decide({feature:"Trade Review"},{config:weighted,credits:2}).decision,"credits");
+  assert.equal(decide({task:"winRate"},{config:weighted}).requiredCredits,0);
+  assert.equal(decide(elevated,{config:weighted,trial:true,credits:1}).requiredCredits,1);
+  assert.equal(decide(elevated,{config:weighted,priceBook:config}).requiredCredits,1);
+  assert.equal(decide(elevated,{config,priceBook:weighted,credits:5}).requiredCredits,5);
+});
+test("administrator model price validation",()=>{
+  for(const row of [{unknown:1},{[luna]:-1},{[sol]:0},{[sol]:1.5},{[astra]:1001}])
+    assert.equal(costConfig.safeParse({...config,modelWeights:{"AI Assistant":row}}).success,false);
+  assert.deepEqual(costConfig.parse(JSON.parse(JSON.stringify(weighted))),weighted);
+});
+test("shadow and control center show blocked and enabled alternatives separately",()=>{
+  const d=previewRoutes({prompt:"SECRET",maxOutput:1200},{...access,config:weighted},[sol]);
+  const log=shadowRecord(d,sol);
+  assert.equal(log.hypotheticalModel,luna);
+  assert.equal(log.executableModel,sol);
+  assert.equal(log.executableCredits,2);
+  assert.equal(log.legacyModel,sol);
+  const blocked=shadowRecord(previewRoutes({prompt:"SECRET",task:"multiTimeframe",maxOutput:1200},access,[sol]),sol);
+  assert.equal(blocked.hypotheticalModel,astra);
+  assert.equal(blocked.executableModel,null);
+  assert.equal(blocked.executableDecision,"unavailable");
+  assert.doesNotMatch(JSON.stringify(blocked),/SECRET/);
 });

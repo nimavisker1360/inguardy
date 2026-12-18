@@ -2,6 +2,8 @@ import { registry } from "@/server/payments/whop-sandbox/store";
 import { getUserEntitlements } from "@/server/entitlements";
 import { allowed, toolMap } from "@/lib/entitlements";
 import { actionKeys } from "@/lib/ai-cost";
+import { activeModels, flags } from "@/server/ai/router";
+import { registered, sol } from "@/lib/ai-models";
 import { planLimits } from "@/server/market/policy";
 import prisma from "@/lib/prisma";
 import { requireUser, authErrorResponse } from "@/lib/server-auth";
@@ -15,6 +17,14 @@ export async function GET(request: Request) {
       readAiAllowance(id, test?.slug ?? undefined),
       planLimits(id),
     ]);
+    const routing = flags();
+    usage.localJournal = routing.enabled && !routing.shadow;
+    const models = usage.localJournal ? activeModels(routing) :
+      [registered(process.env.OPENAI_MODEL?.trim() || sol)?.id ?? sol];
+    usage.creditRanges = Object.fromEntries(actionKeys.map(feature => {
+      const prices = models.map(id => usage.modelWeights?.[feature]?.[id] ?? usage.weights?.[feature] ?? 1);
+      return [feature, { min: Math.min(...prices), max: Math.max(...prices) }];
+    }));
     if (!usage.simulated && limits.ai !== undefined) {
       const where = {
         userId: id,

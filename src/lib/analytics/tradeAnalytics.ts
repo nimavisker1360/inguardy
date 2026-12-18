@@ -521,7 +521,8 @@ export function buildAnalyticsMetadata(trades: AnalyticsTrade[]): AnalyticsMetad
 
 export function buildTradeAnalytics(
   trades: AnalyticsTrade[],
-  metadata: AnalyticsMetadata = buildAnalyticsMetadata(trades)
+  metadata: AnalyticsMetadata = buildAnalyticsMetadata(trades),
+  timeZone = "UTC",
 ): JournalAnalyticsResponse {
   const normalized = trades
     .map(normalizeTrade)
@@ -564,8 +565,18 @@ export function buildTradeAnalytics(
     };
   });
 
+  const clock = timeZone === "UTC" ? null : new Intl.DateTimeFormat("en-US", {
+    timeZone, weekday: "long", hour: "numeric", hourCycle: "h23",
+  });
+  const local = new Map<NormalizedTrade, {weekday: number; hour: number}>();
+  if (clock) for (const trade of normalized) {
+    const date = trade.openedAt || trade.closedAt;
+    if (!date) continue;
+    const parts = Object.fromEntries(clock.formatToParts(date).map(p => [p.type, p.value]));
+    local.set(trade, { weekday: WEEKDAYS.findIndex(day => day === parts.weekday), hour: Number(parts.hour) });
+  }
   const weekdayMap = buildGroupMap(normalized, (trade) =>
-    String((trade.openedAt || trade.closedAt)?.getUTCDay() ?? 0)
+    String(local.get(trade)?.weekday ?? (trade.openedAt || trade.closedAt)?.getUTCDay() ?? 0)
   );
   const byWeekday: WeekdayAnalyticsRow[] = WEEKDAY_DISPLAY_ORDER.map((weekdayIndex) => {
     const stats = finalizeGroup(
@@ -582,10 +593,9 @@ export function buildTradeAnalytics(
     };
   });
 
-  const hourMap = buildGroupMap(normalized, (trade) => {
-    const date = trade.openedAt || trade.closedAt;
-    return String(date?.getUTCHours() ?? 0);
-  });
+  const hourMap = buildGroupMap(normalized, (trade) =>
+    String(local.get(trade)?.hour ?? (trade.openedAt || trade.closedAt)?.getUTCHours() ?? 0)
+  );
   const byHour: HourlyAnalyticsRow[] = Array.from({ length: 24 }, (_, hour) => {
     const stats = finalizeGroup(hourMap.get(String(hour)) || emptyMutableGroup());
 

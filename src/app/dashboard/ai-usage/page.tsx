@@ -183,15 +183,24 @@ export default function UsagePage() {
               <h2 className="mb-3 text-lg font-semibold">
                 {t("Credits per action", "اعتبار هر اقدام")}
               </h2>
-              {data.rates.map((x) => (
-                <div
-                  key={x.feature}
-                  className="flex justify-between gap-3 border-t border-slate-200 py-3 text-sm dark:border-slate-700"
-                >
-                  <span>{actions[x.feature]}</span>
-                  <b>{x.credits}</b>
-                </div>
-              ))}
+              {data.rates.map((x) => {
+                const range = data.usage.creditRanges?.[x.feature];
+                return (
+                  <div
+                    key={x.feature}
+                    className="flex justify-between gap-3 border-t border-slate-200 py-3 text-sm dark:border-slate-700"
+                  >
+                    <span>{actions[x.feature]}</span>
+                    <b dir="ltr">
+                      {range
+                        ? range.min === range.max
+                          ? range.min
+                          : range.min + "–" + range.max
+                        : x.credits}
+                    </b>
+                  </div>
+                );
+              })}
             </section>
           </div>
         </>

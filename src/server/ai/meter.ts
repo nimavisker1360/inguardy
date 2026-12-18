@@ -1,4 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import type { Language } from "./classifier";
+import { chatText } from "./journal-language";
 import { createHash, randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
@@ -6,6 +8,7 @@ import { registry } from "@/server/payments/whop-sandbox/store";
 import { tariff, type Action, costConfig, type CostPolicy, type Tokens } from "@/lib/ai-cost";
 type Tx = Prisma.TransactionClient;
 export type Meter = {
+  quotedCredits?: number;
   key: string;
   model: string;
   hold: number | null;
@@ -15,6 +18,7 @@ export type Meter = {
   images?: number;
 };
 type ActionScope = {
+  language?: Language;
   key?: string;
   route?: string;
   original?: Request;
@@ -104,6 +108,20 @@ export async function totals(tx: Tx, w: { dayStart: Date; monthStart: Date }, us
  count(*) FILTER(WHERE "estimatedUsd" IS NULL AND status<>'PENDING')::int "unknown",
  count(*) FILTER(WHERE status='FAILED')::int failed,count(*)::int requests FROM items`;
   return row;
+}
+// The operation key correlates attempts without exposing user content to the dashboard.
+export function modelUsage(monthStart: Date) {
+  return prisma.$queryRaw<{model:string; credits:number; failed:number; fallbacks:number}[]>`SELECT provider,coalesce(model,'Unreported') model,count(*)::int n,
+        coalesce(sum("creditCost") FILTER (WHERE status='SUCCESS'),0)::int credits,
+        count(*) FILTER (WHERE status='FAILED')::int failed,
+        count(*) FILTER (WHERE status='SUCCESS' AND "operationKey" IS NOT NULL AND EXISTS (
+          SELECT 1 FROM "AiUsageEvent" prior WHERE prior."userId"=e."userId" AND prior.feature=e.feature
+          AND prior."operationKey"=e."operationKey" AND prior.status='FAILED' AND prior.model<>e.model
+          AND prior."createdAt" BETWEEN e."createdAt"-interval '10 minutes' AND e."createdAt"
+        ))::int fallbacks,
+        sum(input)::float8 input,sum(cached)::float8 cached,sum(output)::float8 output,
+        sum(coalesce("write30",0)+coalesce("write12",0))::float8 writes,sum("estimatedUsd")::float8 cost
+        FROM "AiUsageEvent" e WHERE "createdAt">=${monthStart} GROUP BY 1,2 ORDER BY cost DESC NULLS LAST`;
 }
 export class Blocked extends Error {}
 export async function admit(
@@ -214,6 +232,10 @@ export async function billedRequest(
         return Response.json(
           {
             error:
+              scope.language ? chatText(scope.language,
+                scope.blocked === "duplicate" ? "duplicate" :
+                scope.blocked === "credits" ? "limit" :
+                scope.blocked === "paused" ? "unavailable" : "blocked") :
               scope.blocked === "duplicate"
                 ? "Already submitted. Check your AI usage."
                 : scope.blocked === "paused" ? "Paid AI is paused." : scope.blocked === "unpriced" ? "No verified price for this request." : "AI budget or request limit reached.",

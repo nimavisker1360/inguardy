@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { browserZone } from "@/lib/display-time";
 
 export type JournalAiMessage = {
   id: string;
@@ -87,6 +88,7 @@ export function useJournalAiChat({
         signal: controller.signal,
         body: JSON.stringify({
           accountId: accountId || null,
+          timeZone: browserZone(),
           language,
           messages: nextMessages.slice(-9).map(({ role, content }) => ({ role, content })),
         }),

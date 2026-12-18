@@ -1,4 +1,7 @@
-import {billedRequest} from "@/server/ai/meter"
+import { action, billedRequest } from "@/server/ai/meter";
+import { detectLanguage, languages, type Language } from "@/server/ai/classifier";
+import { chatText } from "@/server/ai/journal-language";
+import { InvalidJournalPeriod } from "@/server/ai/journal-period";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireFeatureAccess, subscriptionAccessResponse } from "@/lib/subscription";
@@ -20,7 +23,8 @@ const messageSchema = z.object({
 
 const requestSchema = z.object({
   accountId: z.string().trim().min(1).max(100).nullable().optional(),
-  language: z.enum(["en", "fa"]).default("en"),
+  language: z.enum(languages).default("en"),
+  timeZone: z.string().max(80).optional(),
   messages: z.array(messageSchema).min(1).max(10).superRefine((messages, context) => {
     if (messages[0]?.role !== "user") {
       context.addIssue({ code: "custom", message: "Conversation must start with a user message" });
@@ -34,56 +38,41 @@ const requestSchema = z.object({
   }),
 });
 
-function errorText(language: "en" | "fa", key: "invalid" | "lastUser" | "unavailable" | "failed") {
-  const copy = {
-    en: {
-      invalid: "The message is not valid.",
-      lastUser: "The last message must be from the user.",
-      unavailable: "Inguardy AI is temporarily unavailable. Please try again.",
-      failed: "Inguardy AI could not answer this question.",
-    },
-    fa: {
-      invalid: "پیام ارسال‌شده معتبر نیست.",
-      lastUser: "آخرین پیام باید از طرف کاربر باشد.",
-      unavailable: "در حال حاضر پاسخ‌گویی هوش مصنوعی ممکن نیست؛ دوباره تلاش کنید.",
-      failed: "پاسخ‌گویی به سؤال با خطا روبه‌رو شد.",
-    },
-  } as const;
-
-  return copy[language][key];
-}
-
 export async function POST(request: Request){
  return billedRequest(request,()=>runPost(request))
 }
 async function runPost(request: Request) {
-  let responseLanguage: "en" | "fa" = "en";
+  let responseLanguage: Language = "en";
 
   try {
     const user = await requireUser();
     const body = await request.json().catch(() => null);
-    responseLanguage = body && typeof body === "object" && body.language === "fa" ? "fa" : "en";
+    responseLanguage = languages.find(l => l === body?.language) ?? "en";
     const parsed = requestSchema.safeParse(body);
 
     if (!parsed.success) {
       return NextResponse.json(
-        { ok: false, error: errorText(responseLanguage, "invalid") },
+        { ok: false, error: chatText(responseLanguage, "invalid") },
         { status: 400 }
       );
     }
 
     if (parsed.data.messages.at(-1)?.role !== "user") {
       return NextResponse.json(
-        { ok: false, error: errorText(responseLanguage, "lastUser") },
+        { ok: false, error: chatText(responseLanguage, "lastUser") },
         { status: 400 }
       );
     }
 
+    responseLanguage = detectLanguage(parsed.data.messages.at(-1)!.content, parsed.data.language);
+    const scope = action();
+    if (scope) scope.language = responseLanguage;
     await requireFeatureAccess(user.id, "aiAnalysis");
     const result = await answerJournalQuestion({
       userId: user.id,
       accountId: parsed.data.accountId,
-      language: parsed.data.language,
+      language: responseLanguage,
+      timeZone: parsed.data.timeZone,
       messages: parsed.data.messages,
     });
 
@@ -98,20 +87,23 @@ async function runPost(request: Request) {
     const accessResponse = subscriptionAccessResponse(error);
     if (accessResponse) return accessResponse;
 
+    if (error instanceof InvalidJournalPeriod) {
+      return NextResponse.json({ ok: false, error: chatText(responseLanguage, "period") }, { status: 400 });
+    }
     if (error instanceof JournalChatAccountError) {
-      return NextResponse.json({ ok: false, error: error.message }, { status: 404 });
+      return NextResponse.json({ ok: false, error: chatText(responseLanguage, "account") }, { status: 404 });
     }
 
     if (error instanceof OpenAiClientError) {
       const status = error.status;
       return NextResponse.json(
-        { ok: false, error: errorText(responseLanguage, "unavailable") },
+        { ok: false, error: chatText(responseLanguage, "unavailable") },
         { status }
       );
     }
 
     return NextResponse.json(
-      { ok: false, error: errorText(responseLanguage, "failed") },
+      { ok: false, error: chatText(responseLanguage, "unavailable") },
       { status: 500 }
     );
   }

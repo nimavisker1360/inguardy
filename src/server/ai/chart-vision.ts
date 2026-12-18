@@ -1,7 +1,7 @@
 import sharp from "sharp";
 import prisma from "@/lib/prisma";
 import { flags } from "./router";
-import { decideForUser } from "./routing-access";
+import { previewForUser } from "./routing-access";
 
 export const visionTopics = [
   "Market structure",
@@ -66,7 +66,7 @@ export async function visionPreview(
     select: { id: true },
   });
   if (charts.length !== ids.length) throw Error("Unavailable");
-  const d = await decideForUser(
+  const d = await previewForUser(
     {
       prompt: "",
       task: ids.length > 1 ? "complexChart" : "standardChart",
@@ -75,7 +75,6 @@ export async function visionPreview(
       maxOutput: 1200,
     },
     userId,
-    true,
   );
   const quote = {
     mock: true,

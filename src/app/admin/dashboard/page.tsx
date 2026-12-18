@@ -114,7 +114,7 @@ export default function AdminDashboardPage() {
       </details>
       <details>
         <summary className="cursor-pointer text-sm font-medium">AI usage management</summary>
-        <Link className="mt-3 inline-flex rounded-xl border border-slate-300 px-4 py-3 font-semibold" href="/admin/ai-usage">AI Usage &amp; Cost Center →</Link>
+        <Link className="mt-3 inline-flex rounded-xl border border-slate-300 px-4 py-3 font-semibold" href="/admin/ai-usage">AI Control Center →</Link>
       </details>
       {!!data.latestPaymentsUnderReview?.length && (
       <AdminCard>

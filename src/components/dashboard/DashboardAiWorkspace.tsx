@@ -1,5 +1,6 @@
 "use client";
-import {AIUsageIndicator,useAiAccess,refreshCredits} from "@/components/AIUsageIndicator";
+import { classify } from "@/server/ai/classifier";
+import {AIUsageIndicator,useAiAccess,useLocalJournal,refreshCredits} from "@/components/AIUsageIndicator";
 
 import Image from "next/image";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
@@ -38,6 +39,8 @@ export function DashboardAiWorkspace({
   const [accountId, setAccountId] = useState(initialAccountId || "");
   const [input, setInput] = useState("");
   const allowed=useAiAccess(false, "AI Assistant");
+  const local = useLocalJournal();
+  const canAsk = (prompt: string) => allowed || (local && classify({prompt}).level === 0);
   const { messages, loading, meta, ask, newChat } = useJournalAiChat({ language, accountId });
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -47,7 +50,7 @@ export function DashboardAiWorkspace({
   }, [messages, loading]);
 
   async function send(question: string) {
-    if(!allowed)return;
+    if (!canAsk(question)) return;
     if (!question.trim() || loading) return;
     setInput("");
     try {await ask(question);} finally {refreshCredits()}
@@ -210,7 +213,7 @@ export function DashboardAiWorkspace({
                           ? "rounded-ss-md border border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300"
                           : "rounded-ss-md border border-slate-200 bg-white text-slate-700 shadow-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"
                     )}>
-                      {message.content}
+                      <span dir="auto" className="block">{message.content}</span>
                     </div>
                   </div>
                 ))}
@@ -254,7 +257,7 @@ export function DashboardAiWorkspace({
               />
               <button
                 type="submit"
-                disabled={!allowed||!input.trim() || loading}
+                disabled={!canAsk(input) || !input.trim() || loading}
                 aria-label={isRtl ? "ارسال" : "Send"}
                 className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-blue-600 to-cyan-500 text-white shadow-sm transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-45"
               >

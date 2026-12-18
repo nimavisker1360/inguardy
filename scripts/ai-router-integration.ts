@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
 import db from "../src/lib/prisma";
-import { billedRequest, settings } from "../src/server/ai/meter";
+import { billedRequest, settings, modelUsage } from "../src/server/ai/meter";
 import { readAiAllowance } from "../src/server/ai/daily-quota";
 import { generateOpenAiText } from "../src/server/ai/openai-client";
 import { answerJournalQuestion } from "../src/server/ai/journal-chat-service";
@@ -31,10 +31,12 @@ async function run() {
     AI_ROUTER_SHADOW_MODE: "false",
   });
   const calls: string[] = [];
+  let instructions = "";
   let responses: (number | string)[] = [];
   global.fetch = async (url, init) => {
     assert.equal(url, "https://api.openai.com/v1/responses");
     const model = JSON.parse(String(init?.body)).model;
+    instructions = JSON.parse(String(init?.body)).instructions;
     calls.push(model);
     const item = responses.shift() ?? 200;
     if (item === "timeout")
@@ -157,6 +159,7 @@ async function run() {
   assert.equal(await balance(), starting - 3);
   const before = calls.length;
   process.env.AI_ROUTER_SHADOW_MODE = "true";
+  process.env.AI_LUNA_ENABLED = "false";
   const records: unknown[] = [];
   const info = console.info;
   try {
@@ -164,11 +167,18 @@ async function run() {
     assert.ok((await send(randomUUID(), false)).ok);
   } finally {
     console.info = info;
+    process.env.AI_LUNA_ENABLED = "true";
     process.env.AI_ROUTER_SHADOW_MODE = "false";
   }
   assert.equal(calls.length, before + 1);
   assert.equal(calls.at(-1), sol);
-  assert.match(JSON.stringify(records), /gpt-6-luna/);
+  assert.deepEqual(
+    records.map((r) => {
+      const log = r as Record<string, unknown>;
+      return [log.hypotheticalModel, log.executableModel, log.legacyModel];
+    }),
+    [[luna, sol, sol]],
+  );
   assert.doesNotMatch(
     JSON.stringify(records),
     /PRIVATE_SAMPLE|private context/,
@@ -211,7 +221,9 @@ async function run() {
     assert.deepEqual(calls.slice(beforeFault), [luna]);
     assert.equal(await balance(invalidUser), starting);
   }
-  const failed = await db.aiUsageEvent.findMany({ where: { userId: invalidUser } });
+  const failed = await db.aiUsageEvent.findMany({
+    where: { userId: invalidUser },
+  });
   assert.equal(failed.length, 2);
   for (const e of failed) {
     assert.equal(e.status, "FAILED");
@@ -219,6 +231,103 @@ async function run() {
     assert.equal(e.estimatedUsd, null);
     assert.ok(Number(e.holdUsd) > 0);
   }
+  const journalUser = await fixture();
+  const account = await db.tradingAccount.create({
+    data: { userId: journalUser, name: "local test" },
+  });
+  const second = await db.tradingAccount.create({
+    data: { userId: journalUser, name: "out of scope" },
+  });
+  const accountId = account.id;
+  await db.timePreference.create({
+    data: {
+      userId: journalUser,
+      mode: "manual",
+      zone: "America/New_York",
+      hourCycle: "24",
+      dateFormat: "YYYY-MM-DD",
+      seconds: false,
+    },
+  });
+  for (const [id, stamp, symbol, pnl] of [
+    [accountId, "2026-03-08T04:59:59Z", "BEFORE", -1],
+    [accountId, "2026-03-08T05:00:00Z", "FIRST", 10],
+    [accountId, "2026-03-09T03:59:59Z", "LAST", -5],
+    [accountId, "2026-03-09T04:00:00Z", "AFTER", -1],
+    [second.id, "2026-03-08T09:00:00Z", "OTHER", 10],
+  ] as const) {
+    await db.trade.create({
+      data: {
+        userId: journalUser,
+        accountId: id,
+        symbol,
+        direction: "BUY",
+        status: "CLOSED",
+        openedAt: new Date(stamp),
+        closedAt: new Date(stamp),
+        profitLoss: pnl,
+      },
+    });
+  }
+  const ask = (content: string, owner = journalUser) =>
+    answerJournalQuestion({
+      userId: owner,
+      accountId,
+      language: "en",
+      timeZone: "Asia/Tokyo",
+      messages: [{ role: "user", content }],
+    });
+  for (const [date, tag] of [
+    ["2026-03-08", "IN_SCOPE"],
+    ["2026-03-09", "EXCLUDED"],
+  ]) {
+    const base = { userId: journalUser, date: new Date(date) };
+    await db.dailyJournal.create({
+      data: { ...base, todayFocus: "JOURNAL_" + tag },
+    });
+    await db.preTradeCheck.create({
+      data: { ...base, mainReason: "CHECK_" + tag, mindset: {}, checklist: {} },
+    });
+  }
+  const remainingBefore = await balance(journalUser);
+  const beforeJournal = calls.length;
+  const answer = await ask("نرخ برد ۲۰۲۶-۰۳-۰۸");
+  assert.equal(answer.meta.totalTrades, 2);
+  assert.match(answer.answer, /نرخ برد.*America\/New_York.* · 50%/);
+  assert.match(
+    (await ask("2026-03-08 有多少笔交易？")).answer,
+    /交易笔数.* · 2/,
+  );
+  await assert.rejects(
+    ask("How many trades today?", other),
+    /account not found/,
+  );
+  assert.equal(calls.length, beforeJournal);
+  assert.equal(await balance(journalUser), remainingBefore);
+  const journalResult = await billedRequest(
+    new Request("http://localhost/test", { method: "POST" }),
+    async () => {
+      const r = await ask("Resume mi diario del 2026-03-08");
+      return new Response(r.answer);
+    },
+  );
+  assert.ok(journalResult.ok);
+  assert.match(instructions, /in Spanish/);
+  assert.match(instructions, /FIRST/);
+  assert.match(instructions, /LAST/);
+  assert.match(instructions, /JOURNAL_IN_SCOPE/);
+  assert.match(instructions, /CHECK_IN_SCOPE/);
+  assert.doesNotMatch(instructions, /BEFORE|AFTER|OTHER|EXCLUDED/);
+  const ctx = JSON.parse(instructions.split("PRIVATE JOURNAL CONTEXT:")[1]);
+  assert.deepEqual(
+    ctx.analytics.byHour
+      .map((h: { hour: number }) => h.hour)
+      .sort((a: number, b: number) => a - b),
+    [0, 23],
+  );
+  assert.equal(ctx.analytics.byWeekday[0].weekday, "Sunday");
+  assert.equal(calls.length, beforeJournal + 1);
+  assert.equal(await balance(journalUser), remainingBefore - 1);
   const original = await settings();
   async function cap(userDayUsd: number | null) {
     const config = { ...original.config, userDayUsd };
@@ -238,8 +347,71 @@ async function run() {
   } finally {
     await cap(original.config.userDayUsd ?? null);
   }
+  const revise = async (config: typeof original.config) => {
+    await db.$executeRaw`INSERT INTO "AiCostPolicy"(config,actor,reason,proposal) VALUES (${JSON.stringify(config)}::jsonb,'fixture','test model credit prices',${JSON.stringify(original.proposal)}::jsonb)`;
+  };
+  try {
+    await revise({
+      ...original.config,
+      modelWeights: { "AI Assistant": { [astra]: 6, [sol]: 3, [luna]: 2 } },
+    });
+    const weighted = await fixture();
+    const weightedKey = randomUUID();
+    const reportFrom = new Date();
+    const sim = await simulate(
+      {
+        prompt: "test",
+        feature: "AI Assistant",
+        trades: 110,
+        historyBytes: 68000,
+        reasoning: "deep",
+        maxOutput: 1200,
+      },
+      plan.slug,
+    );
+    assert.equal(sim.requiredCredits, 6);
+    assert.deepEqual(
+      sim.comparison.map((m) => m.requiredCredits),
+      [2, 3, 6],
+    );
+    await revise(original.config); // Existing subscriptions must retain their model rates.
+    const offset: number = calls.length;
+    responses = [429, 200];
+    assert.ok((await send(weightedKey, true, weighted)).ok);
+    assert.deepEqual(calls.slice(offset), [astra, sol]);
+    const settlements = await db.aiUsageEvent.findMany({
+      where: { userId: weighted },
+      orderBy: { createdAt: "asc" },
+    });
+    assert.deepEqual(
+      settlements.map((e) => [e.model, e.status, e.creditCost]),
+      [
+        [astra, "FAILED", 6],
+        [sol, "SUCCESS", 3],
+      ],
+    );
+    assert.equal(settlements[0].operationKey, settlements[1].operationKey);
+    const usageReport = await modelUsage(reportFrom);
+    assert.equal(usageReport.find((r) => r.model === astra)?.failed, 1);
+    assert.equal(usageReport.find((r) => r.model === astra)?.credits, 0);
+    assert.equal(usageReport.find((r) => r.model === sol)?.credits, 3);
+    assert.equal(usageReport.find((r) => r.model === sol)?.fallbacks, 1);
+    assert.equal(await balance(weighted), starting - 3);
+    assert.equal(
+      (await db.aiDailyUsage.findUniqueOrThrow({ where: { userId: weighted } }))
+        .used,
+      3,
+    );
+    responses = [500, 500, 500];
+    assert.equal((await send(randomUUID(), true, weighted)).status, 502);
+    assert.equal(await balance(weighted), starting - 3);
+    assert.equal((await send(weightedKey, true, weighted)).status, 409);
+    assert.equal(await balance(weighted), starting - 3);
+  } finally {
+    if ((await settings()).config.modelWeights) await revise(original.config);
+  }
   console.log(
-    "PASS 9 plans, local, 3-model fallback, metering, timeout hold, race, duplicate, shadow, mock vision, owner and credit isolation",
+    "PASS weighted settlement, full failure refund, purchase revision, DST, multilingual local and AI context, 9 plans, local, 3-model fallback, metering, timeout hold, race, duplicate, shadow, mock vision, owner and credit isolation",
   );
 }
 run()

@@ -4,7 +4,7 @@ import { latest, getUserEntitlements } from "@/server/entitlements";
 import { policy, readAiAllowance, windowAt } from "./daily-quota";
 import { settings, totals } from "./meter";
 import { classify } from "./classifier";
-import { activeModels, route, type RouteInput } from "./router";
+import { activeModels, previewRoutes, route, type RouteInput } from "./router";
 
 type Balance = Awaited<ReturnType<typeof totals>>;
 export function remainingBudget(
@@ -45,11 +45,7 @@ async function snapshot(feature: Action, userId?: string) {
     paused: process.env.AI_KILL_SWITCH === "1",
   };
 }
-export async function decideForUser(
-  q: RouteInput,
-  userId: string,
-  shadow = false,
-) {
+async function userAccess(q: RouteInput, userId: string) {
   const { feature } = classify(q);
   const [{ rights }, usage, limits] = await Promise.all([
     getUserEntitlements(userId),
@@ -57,13 +53,26 @@ export async function decideForUser(
     snapshot(feature, userId),
   ]);
   const current = usage.features?.[feature] ?? usage;
-  return route(q, {
+  return {
     ...limits,
     rights,
-    weight: usage.weights?.[feature] ?? 1,
+    trial: usage.period === "trial",
+    priceBook: {
+      weights: (usage.weights ??
+        limits.config.weights) as CostConfig["weights"],
+      modelWeights: usage.modelWeights,
+    },
     credits: current.isUnlimited ? null : current.remaining,
-    available: shadow ? undefined : activeModels(),
+  };
+}
+export async function decideForUser(q: RouteInput, userId: string) {
+  return route(q, {
+    ...(await userAccess(q, userId)),
+    available: activeModels(),
   });
+}
+export async function previewForUser(q: RouteInput, userId: string) {
+  return previewRoutes(q, await userAccess(q, userId));
 }
 export async function simulate(
   q: RouteInput,
@@ -79,10 +88,9 @@ export async function simulate(
   const rights = book[sku];
   const max =
     rights.credits.mode === "unlimited" ? null : (rights.credits.limit ?? 0);
-  return route(q, {
+  return previewRoutes(q, {
     ...limits,
     rights,
-    weight: limits.config.weights[feature],
     credits: credits == null ? max : Math.min(credits, max ?? Infinity),
     budget:
       budget == null
