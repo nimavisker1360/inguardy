@@ -8,6 +8,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { AIUsageManagement } from "@/components/admin/AIUsageManagement";
+import { AIRoutingSimulator } from "@/components/admin/AIRoutingSimulator";
 import {
   actionKeys,
   actions,
@@ -337,6 +338,7 @@ export default function CostCenter() {
             </h2>
             <AIUsageManagement key={seq} />
           </section>
+          <AIRoutingSimulator />
           <section className={panel + " space-y-4"}>
             <h2 className="font-semibold">Proposed daily credits · inactive</h2>
             <p className="text-sm">

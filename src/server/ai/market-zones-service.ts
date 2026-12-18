@@ -156,7 +156,7 @@ async function explainMarketZonesWithGemini({
   historical: boolean;
 }) {
   const prompt = buildZonesPrompt({ symbol, timeframe, result, historical });
-  const responseText = await generateOpenAiJson(prompt, { feature:"Market Zones",
+  const responseText = await generateOpenAiJson(prompt, { feature:"Market Zones", validate:parseAiSummary,routing:{charts:1,timeframes:1},
     userId,
     language,
     systemInstruction: MARKET_ZONES_SYSTEM_INSTRUCTION,

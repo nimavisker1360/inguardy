@@ -67,6 +67,11 @@ export async function uploadChart(id:string,chart:PendingChart){
 }
 
 export function PrivateScreenshots({trade,onChange}:{trade:PrismaTradeDto;onChange:(trade:PrismaTradeDto)=>void}){
+  const [vision,show]=useState(false);
+  useEffect(()=>{
+    if(trade.screenshots?.length)void fetch("/api/journal/charts/vision",{method:"HEAD"})
+      .then(r=>show(r.ok)).catch(()=>show(false));
+  },[trade.screenshots?.length]);
   const [chart,set]=useState<PendingChart|null>(null);
   const [busy,work]=useState(false);
   async function save(id?:string){
@@ -93,9 +98,32 @@ export function PrivateScreenshots({trade,onChange}:{trade:PrismaTradeDto;onChan
     <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {trade.screenshots?.map(s=><figure key={s.id} className="grid min-w-0 gap-2 rounded-lg bg-slate-400/10 p-3">
         <Preview url={s.url} label={s.type}/>
+        {vision&&s.url.startsWith("/api/journal/charts/")&&<VisionMock key={s.url} id={s.url.split("/").pop()!}/>}
         <figcaption className="break-words text-sm">{stages[s.type as keyof typeof stages]??s.type}<p>{s.notes}</p></figcaption>
         <button className={button} disabled={busy} type="button" onClick={()=>save(s.id)}>Delete screenshot</button>
       </figure>)}
     </div>
   </section>;
+}
+
+function VisionMock({id}:{id:string}){
+  const [data,set]=useState<{quote:{credits:number;ready:boolean;model:string;reason:string};warning?:string;estimates?:{topic:string}[]}>();
+  const [busy,wait]=useState(false);
+  async function preview(confirm:boolean){
+    wait(true);
+    try{
+      const r=await fetch("/api/journal/charts/vision",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({ids:[id],action:confirm?"confirm-mock":"quote"})});
+      if(!r.ok)throw Error();
+      set(await r.json());
+    }catch{toast.error("Chart preview unavailable");}finally{wait(false);}
+  }
+  return <div className="space-y-2 text-sm">
+    {!data?<button className={button} type="button" disabled={busy} onClick={()=>preview(false)}>Preview analysis cost</button>:<>
+      <p>{data.quote.model} · {data.quote.credits} credits if enabled · Mock costs 0</p>
+      {!data.quote.ready?<p>{data.quote.reason}</p>:data.warning?<p>{data.warning}</p>:
+        <button type="button" className={button} disabled={busy} onClick={()=>preview(true)}>Run local mock analysis</button>}
+      {data.estimates&&<details><summary>Unverified topics</summary>{data.estimates.map(item=>item.topic).join(" · ")}</details>}
+    </>}
+  </div>;
 }

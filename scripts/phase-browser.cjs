@@ -218,6 +218,26 @@ async function controls(browser){
   await expectStatus(await ordinary.api.get(url),403);
   await page.goto("/admin/ai-usage",{waitUntil:"domcontentloaded"});
   await page.getByText(/Max input tokens/).first().waitFor();
+  const simulation="/api/admin/ai-usage/simulate";
+  const sample={prompt:"Summarize today's journal",sku:"COACH_30D"};
+  await expectStatus(await ordinary.api.post(simulation,{headers:{origin:base},data:sample}),403);
+  await expectStatus(await api.post(simulation,{headers:{origin:base},data:{...sample,model:"gpt-6.3-astra"}}),400);
+  const simulator=page.locator("section").filter({has:page.getByRole("heading",{name:"AI Routing Simulator"})}).last();
+  const usage=await db.aiUsageEvent.count();
+  for(const [prompt,model,width] of [
+    ["تعداد معاملات امروز من چقدر است؟","LOCAL",390],
+    [sample.prompt,"gpt-6-luna",1440],
+    ["Bu hafta neden kaybettim?","gpt-6.2-sol",390],
+    ["Compare 100 trades by behavior","gpt-6.3-astra",1440],
+  ]){
+    await page.setViewportSize({width,height:920});
+    await simulator.getByLabel("Sample request").fill(prompt);
+    await simulator.getByRole("button",{name:"Simulate route"}).click();
+    await simulator.getByText(model,{exact:true}).first().waitFor();
+    assert.equal(await simulator.evaluate(s=>s.scrollWidth<=s.clientWidth+1),true);
+  }
+  assert.equal(await db.aiUsageEvent.count(),usage);
+  console.log("PASS routing simulator, admin gate, tamper, four tiers, two widths and no ledger writes");
   const send=(baseId,config)=>api.post(url,{headers:{origin:base},data:{base:baseId,config,reason:"Disposable lab switch exercise",confirm:true}});
   const config={...initial.book.config,paused:true,dayUsd:5,monthUsd:100,thresholds:[50,75,90,100],perUserConcurrent:1,concurrent:3,maxImages:0,maxInput:24000,maxOutput:1500,userDayUsd:1,userMonthUsd:4,featureBudgets:{"AI Coach":{dayUsd:2,monthUsd:20}}};
   await expectStatus(await send(initial.book.revision,{...config,thresholds:[20]}),400);

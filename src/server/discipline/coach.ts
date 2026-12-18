@@ -343,7 +343,7 @@ export async function coach(userId: string, facts: Fact[], useAI: boolean) {
     .slice(0, 100)
     .map(({ topic, tone, values, ids }, index) => ({ index, topic, tone, values, available: !!ids.length }));
   try {
-    const output = await generateOpenAiJson(JSON.stringify(candidates), { feature:"Discipline Coach",
+    const output = await generateOpenAiJson(JSON.stringify(candidates), { feature:"Discipline Coach", validate:raw=>selection.parse(JSON.parse(raw)),
       userId,
       timeoutMs: 30000,
       maxOutputTokens: 1300,

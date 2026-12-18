@@ -781,6 +781,7 @@ async function reportResponse(request: Request, useAi: boolean) {
 
     try {
       const responseText = await generateOpenAiJson(buildPrompt(analytics, language, periodLabel), { feature:"Weekly Report",
+        routing:{trades:analytics.overview.totalTrades},validate:raw=>parseAIReport(raw,fallback),
         userId,
         language,
         systemInstruction:

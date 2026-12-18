@@ -56,7 +56,8 @@ export type CostPolicy = {
   actor: string;
   reason: string;
 };
-export const sol = "gpt-6.2-sol";
+import { tariff, pricingVersion } from "./ai-models";
+export { sol, tariff } from "./ai-models";
 export type Tokens = {
   input: number;
   cached: number;
@@ -65,21 +66,14 @@ export type Tokens = {
   write12?: number;
   reasoningTokens?: number;
 };
-// Only internally priced model families are admitted. All rates are nano-USD/token.
-const tariffs = [{
-  matches: /^gpt-6\.2-sol(?:-\d{4}-\d\d-\d\d)?$/,
-  input:2000, cached:100, write30:2500, write12:5000, output:10000,
-  longAt:272000, longInput:2, longOutput:1.5,
-}];
-export const tariff = (model:string) => tariffs.find(t=>t.matches.test(model));
 export function inputCeiling(bytes:number) {
   return Number.isSafeInteger(bytes) && bytes >= 0 ? bytes * 2 + 4096 : Infinity;
 }
 export function budgetThreshold(cap:number,spent:number,levels:readonly number[]=[50,75,90,100]){
   return levels.reduce((max,p)=> spent*100>=cap*p ? Math.max(max,p) : max,0);
 }
-export function price(model: string, u: Tokens) {
-  const rate=tariff(model);
+export function price(model: string, u: Tokens, version:string=pricingVersion) {
+  const rate=tariff(model,version);
   if(!rate) return null;
   const { input, cached, output, write30 = 0, write12 = 0 } = u;
   const ordinary = input - cached - write30 - write12;
@@ -89,7 +83,7 @@ export function price(model: string, u: Tokens) {
     )
   )
     return null;
-  // Standard text rates verified 2026-12-17. Reads, writes and ordinary input are disjoint.
+  // Billable image tokens are already included in input. Never add them again at settlement.
   const long = input > rate.longAt;
   const nano =
     (ordinary * rate.input + cached * rate.cached + write30 * rate.write30 + write12 * rate.write12) *
@@ -97,10 +91,16 @@ export function price(model: string, u: Tokens) {
     output * rate.output * (long ? rate.longOutput : 1);
   return Number.isSafeInteger(nano) ? nano / 1e9 : null;
 }
+// A separate text + image quote needs a verified billable token count per image.
+export function imageQuote(model:string,textTokens:number,images:readonly (number|null)[],output:number) {
+  if (!Number.isSafeInteger(textTokens) || textTokens < 0 || images.some(n=>n==null || !Number.isSafeInteger(n) || n<=0)) return null;
+  const input=images.reduce<number>((total,n)=>total+n!,textTokens);
+  return price(model,{input,cached:0,output});
+}
 export function costHold(model: string, bytes: number, maxOutput: number) {
   // Conservative admission ceiling for text + schema framing, 30m cache, no external tools.
   const n = inputCeiling(bytes);
-  if(n > 922000 || !Number.isSafeInteger(maxOutput) || maxOutput <= 0) return null;
+  if(n > 922000 || !Number.isSafeInteger(maxOutput) || maxOutput <= 0 || maxOutput > 128000) return null;
   return price(model, { input: n, write30: n, cached: 0, output: maxOutput });
 }
 export function metered(usage: unknown) {

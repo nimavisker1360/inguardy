@@ -168,7 +168,7 @@ export function serializeTradeAIReview(review: TradeAIReviewResponse & {
 
 export async function generateTradeAIReview(trade: TradeForReview, language: "en" | "fa") {
   const prompt = buildTradeReviewPrompt(buildStructuredTradeData(trade));
-  const responseText = await generateOpenAiJson(prompt, { feature:"Trade Review", userId: trade.userId, language });
+  const responseText = await generateOpenAiJson(prompt, { feature:"Trade Review", validate:parseTradeAIReviewJson, userId: trade.userId, language });
 
   return parseTradeAIReviewJson(responseText);
 }

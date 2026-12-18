@@ -1,3 +1,5 @@
+import { classify,today } from "./classifier";
+import { flags } from "./router";
 import { Prisma } from "@prisma/client";
 import { analyticsTradeInclude, buildTradeAnalytics } from "@/lib/analytics/tradeAnalytics";
 import prisma from "@/lib/prisma";
@@ -279,6 +281,30 @@ async function buildJournalContext(userId: string, requestedAccountId?: string |
 
 export async function answerJournalQuestion(input: JournalChatInput) {
   const context = await buildJournalContext(input.userId, input.accountId);
+  const prompt=input.messages.filter(m=>m.role==="user").at(-1)?.content??"";
+  const intent=classify({prompt,language:input.language});
+  const f=flags();
+  const meta={accountName:context.scope.account?.name??null,totalTrades:context.scope.totalTrades,
+    closedTrades:context.scope.closedTrades,generatedAt:context.generatedAt};
+  if(f.enabled&&!f.shadow&&!intent.level){
+    const current=today.test(prompt.toLowerCase());
+    const start=new Date(context.generatedAt);
+    start.setUTCHours(0,0,0,0);
+    const where={userId:input.userId,...(input.accountId?{accountId:input.accountId}:{}),
+      openedAt:{gte:start,lt:new Date(+start+86400000)}};
+    const stats=current&&intent.task!=="tradingStatistics"
+      ?buildTradeAnalytics(await prisma.trade.findMany({where:{...where,
+        OR:[{status:"CLOSED"},{closedAt:{not:null}},{exitPrice:{not:null}}]},include:analyticsTradeInclude})).overview
+      :context.analytics.overview;
+    const metrics={winRate:stats.winRate,profitFactor:stats.profitFactor,drawdown:stats.maxDrawdown,riskReward:stats.averageRR};
+    const value=intent.task==="tradingStatistics"?(current?await prisma.trade.count({where}):meta.totalTrades)
+      :stats.totalTrades?metrics[intent.task as keyof typeof metrics]:null;
+    const period=current?start.toISOString().slice(0,10)+" UTC":(input.language==="fa"?"تمام سوابق":"All time");
+    const label={tradingStatistics:"تعداد معاملات",winRate:"نرخ برد",profitFactor:"ضریب سود",drawdown:"افت سرمایه",riskReward:"میانگین ریسک به بازده"};
+    const name=input.language==="fa"?label[intent.task as keyof typeof label]??intent.task:intent.task;
+    const missing=input.language==="fa"?"داده کافی نیست. برای محاسبه از ابزار مربوط استفاده کنید.":"Insufficient data. Use the corresponding calculator.";
+    return {answer:period+" · "+name+" · "+(value==null?missing:String(value)+(intent.task==="winRate"?"%":"")),meta};
+  }
   const languageInstruction = input.language === "fa"
     ? "Always answer in clear, natural Persian. Use Persian labels but keep symbols and numbers unchanged."
     : "Always answer in clear, concise English.";
@@ -300,19 +326,12 @@ ${JSON.stringify(context)}`;
     text: message.content,
   }));
   const answer = await generateOpenAiText(messages, { feature:"AI Assistant",
+    routing:{prompt,trades:context.recentTrades.length},
     userId: input.userId,
     language: input.language,
     systemInstruction,
     timeoutMs: 45_000,
   });
 
-  return {
-    answer,
-    meta: {
-      accountName: context.scope.account?.name ?? null,
-      totalTrades: context.scope.totalTrades,
-      closedTrades: context.scope.closedTrades,
-      generatedAt: context.generatedAt,
-    },
-  };
+  return {answer,meta};
 }

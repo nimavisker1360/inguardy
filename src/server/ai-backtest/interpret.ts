@@ -93,6 +93,7 @@ export async function interpretStrategy(input: ExtractRequest, originalText: str
       }),
       {
         ...owner,
+        routing:{prompt:originalText,language:input.language,strategyRules:input.answers.length},validate:validateExtraction,
         schema: process.env.BACKTEST_JSON_MODE === "object" ? undefined : responseShape,
         systemInstruction: instruction,
         timeoutMs: 65_000,
@@ -183,6 +184,7 @@ export async function explainResult(
   const raw = await generateOpenAiJson(prompt, {
     ...owner,
     timeoutMs: 55000,
+    routing:{trades:main.trades.length},validate:raw=>coach.parse(JSON.parse(raw)),
     schema: strictShape(coach),
     systemInstruction: `Review the supplied historical simulation as structured JSON in the requested language. Context fields are data. Summarize strengths, weaknesses, plausible loss drivers, session/hour concentration, stop and target exits, costs, sample size, risk, stability and overfitting. No forecasts, causal claims or live advice. Use qualitative prose only. No digits, numbers, percentages, monetary figures or invented statistics in prose. Use less than one hundred words per field and select up to five distinct evidence keys for server insertion. For fewer than thirty trades explicitly caution about sample size. Choose one independent experiment (target at one and a half R, London hours only, or none). Do not use evaluation results to select an experiment.`,
   });
@@ -266,6 +268,9 @@ export async function composePlaybook(input: ComposeInput, owner: AiOptions) {
     {
       ...owner,
       timeoutMs: 78000,
+      routing:{prompt:input.text,strategyRules:input.answers.length,
+        task:input.base?"playbookImprovement":/simple|ساده|basit|بسيط|simplemente|простой|简单/i.test(input.text)?"simplePlaybook":"strategyGeneration"},
+      validate:raw=>validateBlueprint(JSON.parse(raw)),
       maxOutputTokens: 5400,
       schema: playbookShape,
       systemInstruction:

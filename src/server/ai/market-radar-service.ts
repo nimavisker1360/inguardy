@@ -109,7 +109,7 @@ export async function analyzeMarket({
     indicators,
     candles,
   });
-  const responseText = await generateOpenAiJson(prompt, { feature:"Market Radar",
+  const responseText = await generateOpenAiJson(prompt, { feature:"Market Radar", validate:parseMarketRadarJson,routing:{charts:1,timeframes:1},
     userId,
     systemInstruction: MARKET_RADAR_SYSTEM_INSTRUCTION,
     timeoutMs: 30_000,

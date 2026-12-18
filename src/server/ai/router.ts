@@ -1,0 +1,189 @@
+import {
+  costHold,
+  imageQuote,
+  inputCeiling,
+  type CostConfig,
+} from "@/lib/ai-cost";
+import {
+  astra,
+  luna,
+  sol,
+  modelIds,
+  pricingVersion,
+  registered,
+  type ModelId,
+} from "@/lib/ai-models";
+import { allowed, toolMap, type Rights } from "@/lib/entitlements";
+import { classify, features, type Signals } from "./classifier";
+
+export const policyVersion = "router-2026-12-18.1";
+export function flags() {
+  return {
+    enabled: process.env.AI_ROUTER_ENABLED === "true",
+    shadow: process.env.AI_ROUTER_SHADOW_MODE === "true",
+    luna: process.env.AI_LUNA_ENABLED === "true",
+    astra: process.env.AI_ASTRA_ENABLED === "true",
+    vision: process.env.AI_VISION_ENABLED === "true",
+  };
+}
+export type Access = {
+  rights: Rights;
+  credits: number | null;
+  weight: number;
+  budget: number | null;
+  config: CostConfig;
+  available?: readonly ModelId[];
+  paused?: boolean;
+};
+export type RouteInput = Signals & {
+  maxOutput: number;
+  bytes?: (id: ModelId) => number;
+};
+export function canUse(r: Rights, c: ReturnType<typeof classify>) {
+  if (!c.level) return true;
+  const key = toolMap[c.feature];
+  if (!key || !allowed(r, "credits") || !allowed(r, key)) return false;
+  // A chat request cannot inherit access to a more restricted feature from the assistant.
+  const inferred = features[c.task];
+  if (
+    c.feature === "AI Assistant" &&
+    inferred &&
+    toolMap[inferred] &&
+    !allowed(r, toolMap[inferred])
+  )
+    return false;
+  if (c.images && !allowed(r, "zones")) return false;
+  switch (c.task) {
+    case "advancedMentor":
+      return allowed(r, "mentor");
+    case "monthlyReport":
+      return allowed(r, "monthly");
+    case "growthPlan":
+      return allowed(r, "improvement");
+    case "optimization":
+      return allowed(r, "optimizer");
+    case "playbookImprovement":
+      return allowed(r, "strategy", "advanced");
+    case "deepBehavior":
+      return allowed(r, "behavior", "advanced");
+    case "advancedLiquidity":
+      return allowed(r, "radar", "advanced");
+    case "strategyComparison":
+      return allowed(r, "backtest", "advanced");
+    default:
+      return true;
+  }
+}
+export function route(q: RouteInput, a: Access) {
+  const c = classify(q);
+  const access = canUse(a.rights, c);
+  const requiredCredits = c.level ? a.weight : 0;
+  const maxOutput = c.level ? q.maxOutput : 0;
+  const cfg = a.config;
+  const comparison = modelIds.map((model) => {
+    const m = registered(model);
+    const bytes = q.bytes?.(model) ?? Buffer.byteLength(q.prompt);
+    const input = Math.ceil(bytes / 3);
+    const estimatedUsd =
+      c.level === 0
+        ? 0
+        : c.images
+          ? null
+          : imageQuote(model, input, [], maxOutput);
+    const hold =
+      c.level === 0 ? 0 : c.images ? null : costHold(model, bytes, maxOutput);
+    const ceiling = inputCeiling(bytes);
+    function denial() {
+      if (!c.level) return null;
+      if (!access) return "subscription";
+      if (
+        !Number.isSafeInteger(requiredCredits) ||
+        requiredCredits <= 0 ||
+        (a.credits !== null && a.credits < requiredCredits)
+      )
+        return "credits";
+      if (cfg.paused || a.paused) return "paused";
+      if (!m || (a.available && !a.available.includes(model)))
+        return "unavailable";
+      if (!m.text || (q.structured && !m.structured) || (c.images && !m.image))
+        return "unsupported";
+      if (
+        (cfg.maxInput != null && ceiling > cfg.maxInput) ||
+        (cfg.maxOutput != null && maxOutput > cfg.maxOutput) ||
+        (cfg.maxImages != null && c.images > cfg.maxImages) ||
+        maxOutput > m.maxOutput ||
+        ceiling + maxOutput > m.context
+      )
+        return "request-size";
+      if (c.images) return "image-tokens-unverified";
+      if (estimatedUsd === null || hold === null) return "unpriced";
+      if (a.budget !== null && hold > a.budget) return "budget";
+      return null;
+    }
+    const blocked = denial();
+    return { model, input, estimatedUsd, hold, blocked };
+  });
+  const candidates = comparison
+    .slice(Math.max(0, c.floor - 1), c.level)
+    .reverse();
+  // When Luna is disabled the existing Sol service can still handle a simple task.
+  if (c.level === 1 && candidates[0].blocked === "unavailable")
+    candidates.push(comparison[1]);
+  const qualified = candidates.filter((x) => !x.blocked);
+  const chosen = c.level ? (qualified[0] ?? candidates[0]) : undefined;
+  const target = c.level ? modelIds[c.level - 1] : "LOCAL";
+  return {
+    ...c,
+    policyVersion,
+    pricingVersion,
+    access,
+    requiredCredits,
+    availableCredits: a.credits,
+    availableBudget: a.budget,
+    maxOutput,
+    comparison,
+    target,
+    selected: chosen?.model ?? ("LOCAL" as const),
+    estimatedInput: chosen?.input ?? 0,
+    estimatedUsd: chosen ? chosen.estimatedUsd : 0,
+    hold: chosen ? chosen.hold : 0,
+    decision: chosen?.blocked ?? "allowed",
+    fallback: qualified.slice(1).map((x) => x.model),
+    reason:
+      c.reason +
+      (chosen && chosen.model !== target
+        ? " · " + candidates[0].blocked + " at preferred tier"
+        : ""),
+  };
+}
+export type Decision = ReturnType<typeof route>;
+export function activeModels(f = flags()) {
+  return modelIds.filter(
+    (m) => m === sol || (m === luna && f.luna) || (m === astra && f.astra),
+  );
+}
+export function shadowRecord(d: Decision) {
+  // Allowlist only. No user, request, text, chart, content hash or provider payload.
+  return {
+    event: "ai-router-shadow",
+    policyVersion,
+    pricingVersion,
+    task: d.task,
+    feature: d.feature,
+    score: d.score,
+    selected: d.selected,
+    estimatedUsd: d.estimatedUsd,
+    decision: d.decision,
+  };
+}
+export function retryable(status: number | null, kind: string) {
+  return (
+    kind === "timeout" ||
+    kind === "network" ||
+    kind === "invalid" ||
+    status === 404 ||
+    status === 408 ||
+    status === 429 ||
+    (status != null && status >= 500 && status <= 599)
+  );
+}

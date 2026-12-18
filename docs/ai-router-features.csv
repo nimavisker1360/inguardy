@@ -1,0 +1,44 @@
+task,feature,level,default_model,input,output,default_usd,sol_usd,astra_usd,luna_usd,pricing_version
+winRate,local,0,LOCAL,0,0,0,0,0,0,openai-standard-2026-12-18
+profitFactor,local,0,LOCAL,0,0,0,0,0,0,openai-standard-2026-12-18
+drawdown,local,0,LOCAL,0,0,0,0,0,0,openai-standard-2026-12-18
+riskReward,local,0,LOCAL,0,0,0,0,0,0,openai-standard-2026-12-18
+positionSize,local,0,LOCAL,0,0,0,0,0,0,openai-standard-2026-12-18
+tradingStatistics,local,0,LOCAL,0,0,0,0,0,0,openai-standard-2026-12-18
+riskGuardian,local,0,LOCAL,0,0,0,0,0,0,openai-standard-2026-12-18
+checklistValidation,local,0,LOCAL,0,0,0,0,0,0,openai-standard-2026-12-18
+backtestEngine,local,0,LOCAL,0,0,0,0,0,0,openai-standard-2026-12-18
+indicators,local,0,LOCAL,0,0,0,0,0,0,openai-standard-2026-12-18
+quizScoring,local,0,LOCAL,0,0,0,0,0,0,openai-standard-2026-12-18
+subscriptionMath,local,0,LOCAL,0,0,0,0,0,0,openai-standard-2026-12-18
+generalChat,AI Assistant,1,gpt-6-luna,3727,1049,0.0008972,0.017944,0.071776,0.0008972,openai-standard-2026-12-18
+faq,AI Assistant,1,gpt-6-luna,3727,1049,0.0008972,0.017944,0.071776,0.0008972,openai-standard-2026-12-18
+translation,AI Assistant,1,gpt-6-luna,3727,1049,0.0008972,0.017944,0.071776,0.0008972,openai-standard-2026-12-18
+journalSummary,AI Assistant,1,gpt-6-luna,3727,1049,0.0008972,0.017944,0.071776,0.0008972,openai-standard-2026-12-18
+tradeClassification,AI Assistant,1,gpt-6-luna,3727,1049,0.0008972,0.017944,0.071776,0.0008972,openai-standard-2026-12-18
+simplePlaybook,Create with AI,1,gpt-6-luna,3727,1049,0.0008972,0.017944,0.071776,0.0008972,openai-standard-2026-12-18
+checklistGeneration,AI Assistant,1,gpt-6-luna,3727,1049,0.0008972,0.017944,0.071776,0.0008972,openai-standard-2026-12-18
+education,AI Assistant,1,gpt-6-luna,3727,1049,0.0008972,0.017944,0.071776,0.0008972,openai-standard-2026-12-18
+lessonSummary,AI Assistant,1,gpt-6-luna,3727,1049,0.0008972,0.017944,0.071776,0.0008972,openai-standard-2026-12-18
+basicRecommendation,AI Assistant,1,gpt-6-luna,3727,1049,0.0008972,0.017944,0.071776,0.0008972,openai-standard-2026-12-18
+preTrade,AI Coach,2,gpt-6.2-sol,3727,1049,0.017944,0.017944,0.071776,0.0008972,openai-standard-2026-12-18
+postTrade,Trade Review,2,gpt-6.2-sol,3727,1049,0.017944,0.017944,0.071776,0.0008972,openai-standard-2026-12-18
+psychology,Trade Review,2,gpt-6.2-sol,3727,1049,0.017944,0.017944,0.071776,0.0008972,openai-standard-2026-12-18
+tradingCoach,AI Coach,2,gpt-6.2-sol,3727,1049,0.017944,0.017944,0.071776,0.0008972,openai-standard-2026-12-18
+standardChart,Market Zones,2,gpt-6.2-sol,3727,1049,0.017944,0.017944,0.071776,0.0008972,openai-standard-2026-12-18
+strategyGeneration,Create with AI,2,gpt-6.2-sol,3727,1049,0.017944,0.017944,0.071776,0.0008972,openai-standard-2026-12-18
+backtestRules,AI Backtest,2,gpt-6.2-sol,3727,1049,0.017944,0.017944,0.071776,0.0008972,openai-standard-2026-12-18
+weeklyReport,Weekly Report,2,gpt-6.2-sol,3727,1049,0.017944,0.017944,0.071776,0.0008972,openai-standard-2026-12-18
+playbookImprovement,Create with AI,2,gpt-6.2-sol,3727,1049,0.017944,0.017944,0.071776,0.0008972,openai-standard-2026-12-18
+riskExplanation,AI Assistant,2,gpt-6.2-sol,3727,1049,0.017944,0.017944,0.071776,0.0008972,openai-standard-2026-12-18
+behavior,Discipline Coach,2,gpt-6.2-sol,3727,1049,0.017944,0.017944,0.071776,0.0008972,openai-standard-2026-12-18
+advancedMentor,AI Trading Mentor,3,gpt-6.3-astra,3727,1049,0.071776,0.017944,0.071776,0.0008972,openai-standard-2026-12-18
+complexChart,Market Zones,3,gpt-6.3-astra,3727,1049,0.071776,0.017944,0.071776,0.0008972,openai-standard-2026-12-18
+multiTimeframe,Market Zones,3,gpt-6.3-astra,3727,1049,0.071776,0.017944,0.071776,0.0008972,openai-standard-2026-12-18
+advancedLiquidity,Market Radar,3,gpt-6.3-astra,3727,1049,0.071776,0.017944,0.071776,0.0008972,openai-standard-2026-12-18
+optimization,AI Backtest,3,gpt-6.3-astra,3727,1049,0.071776,0.017944,0.071776,0.0008972,openai-standard-2026-12-18
+deepBehavior,Discipline Coach,3,gpt-6.3-astra,3727,1049,0.071776,0.017944,0.071776,0.0008972,openai-standard-2026-12-18
+monthlyReport,AI Monthly Report,3,gpt-6.3-astra,3727,1049,0.071776,0.017944,0.071776,0.0008972,openai-standard-2026-12-18
+growthPlan,AI Personalized Plan,3,gpt-6.3-astra,3727,1049,0.071776,0.017944,0.071776,0.0008972,openai-standard-2026-12-18
+strategyComparison,AI Backtest,3,gpt-6.3-astra,3727,1049,0.071776,0.017944,0.071776,0.0008972,openai-standard-2026-12-18
+chartAndHistory,Market Zones,3,gpt-6.3-astra,3727,1049,0.071776,0.017944,0.071776,0.0008972,openai-standard-2026-12-18
