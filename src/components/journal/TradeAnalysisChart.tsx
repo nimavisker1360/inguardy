@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { CandlestickSeries, LineSeries, HistogramSeries, ColorType, CrosshairMode, LineStyle, PriceScaleMode, createChart, createSeriesMarkers, type IChartApi, type ISeriesApi, type Logical, type UTCTimestamp, type SeriesMarker } from "lightweight-charts";
-import { Activity, ArrowUpRight, Brush, Camera, CandlestickChart, ChartLine, Check, ChevronDown, ChevronRight, Crosshair, Eye, EyeOff, Flag, Grid2X2, Layers, ListTree, Loader2, Lock, Magnet, Maximize2, Minus, MoveHorizontal, Pencil, Redo2, RefreshCw, Ruler, Settings2, Square, Trash2, TrendingUp, Type, Undo2, Unlock, X, ZoomIn } from "lucide-react";
-import { chartAnalysisSchema, emptyChartAnalysis, CHART_TIMEFRAMES, DRAWINGS_PER_TIMEFRAME, replayDrawings, replaceReplayDrawings, logicalToTime, timeToLogical, emaValues, rsiValues, macdValues, type ChartAnalysis, type ChartAnchor, type ChartDrawing, type ChartSettings, type ChartTimeframe, type DrawingTool } from "@/lib/chart-analysis";
+import { Activity, Camera, CandlestickChart, ChartLine, Check, ChevronDown, Flag, Loader2, Maximize2, Redo2, RefreshCw, Settings2, Trash2, Undo2, X } from "lucide-react";
+import { DrawingToolbar, SHORTCUTS, toolName } from "./DrawingToolbar";
+import { PATTERN_LABELS, drawingPointCount, chartAnalysisSchema, emptyChartAnalysis, CHART_TIMEFRAMES, DRAWINGS_PER_TIMEFRAME, replayDrawings, replaceReplayDrawings, logicalToTime, timeToLogical, emaValues, rsiValues, macdValues, type ChartAnalysis, type ChartAnchor, type ChartDrawing, type ChartSettings, type ChartTimeframe, type DrawingTool } from "@/lib/chart-analysis";
 import { cn } from "@/lib/utils";
 import type { AutoscaleInfoProvider } from "lightweight-charts";
 
@@ -19,27 +20,8 @@ const INTERVALS: Record<ChartTimeframe, number> = { M5: 300, M15: 900, H1: 3600,
 const TF_LABELS: Record<ChartTimeframe, string> = { M5: "5m", M15: "15m", H1: "1h", H4: "4h", D1: "1D" };
 const INITIAL_REPLAY_BAR_SPACING = 2;
 const EMA_COLORS = ["#f23645", "#ff9800", "#00bcd4", "#7755ff", "#ec407a", "#26a69a"];
-const TOOLS: Array<{ id: DrawingTool | "cursor"; label: string; icon: typeof Crosshair; shortcut: string }> = [
-  { id: "cursor", label: "Crosshair / select", icon: Crosshair, shortcut: "Esc" },
-  { id: "trend", label: "Trend line", icon: TrendingUp, shortcut: "T" },
-  { id: "ray", label: "Ray", icon: ArrowUpRight, shortcut: "" },
-  { id: "horizontal", label: "Horizontal line", icon: Minus, shortcut: "H" },
-  { id: "vertical", label: "Vertical line", icon: MoveHorizontal, shortcut: "V" },
-  { id: "channel", label: "Parallel channel", icon: Layers, shortcut: "C" },
-  { id: "fib", label: "Fibonacci retracement", icon: Grid2X2, shortcut: "F" },
-  { id: "rectangle", label: "Rectangle", icon: Square, shortcut: "R" },
-  { id: "brush", label: "Brush", icon: Pencil, shortcut: "B" },
-  { id: "text", label: "Text", icon: Type, shortcut: "N" },
-  { id: "ruler", label: "Measure price / time", icon: Ruler, shortcut: "M" },
-];
-const REPLAY_DRAWING_GROUPS: ReadonlyArray<{ label: string; fa: string; icon: typeof Crosshair; tools: DrawingTool[] }> = [
-  { label: "Lines", fa: "خطوط", icon: TrendingUp, tools: ["trend", "ray", "horizontal", "vertical", "channel"] },
-  { label: "Fibonacci tools", fa: "ابزارهای فیبوناچی", icon: Grid2X2, tools: ["fib"] },
-  { label: "Brush and shapes", fa: "قلم و شکل‌ها", icon: Brush, tools: ["brush", "rectangle"] },
-];
 const replayMenu = "z-50 min-w-28 max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 text-slate-800 shadow-lg dark:border-slate-700 dark:bg-[#1e222d] dark:text-slate-200";
 const replayMenuItem = "flex cursor-pointer items-center gap-2 rounded px-2.5 py-2 text-xs outline-none data-[highlighted]:bg-slate-100 dark:data-[highlighted]:bg-slate-700";
-const replayToolTrigger = "relative grid h-9 w-9 shrink-0 place-items-center rounded-md text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-500 disabled:opacity-30 data-[state=open]:bg-blue-50 data-[state=open]:text-blue-600 dark:text-slate-300 dark:hover:bg-slate-800 dark:data-[state=open]:bg-slate-800";
 const number = (value: Props["entryPrice"]) => value === null || value === "" || !Number.isFinite(Number(value)) ? null : Number(value);
 const stamp = (value: string) => Math.floor(new Date(value).getTime() / 1000);
 
@@ -90,6 +72,8 @@ export function TradeAnalysisChart(props: Props) {
   const [selected, setSelected] = useState<string | null>(null);
   const [visible, setVisible] = useState(true);
   const [locked, setLocked] = useState(false);
+  const [repeat, setRepeat] = useState(false);
+  const [glyph, setGlyph] = useState("☺");
   const [magnet, setMagnet] = useState(false);
   const [panel, setPanel] = useState<"indicators" | "settings" | "objects" | null>(null);
   const [undo, setUndo] = useState<ChartDrawing[][]>([]);
@@ -140,10 +124,16 @@ export function TradeAnalysisChart(props: Props) {
     let cancelled = false;
     setHydrated(false); setSaveState("loading"); loadedTradeRef.current = "";
     async function load() {
-      if (!analysisUrl) { setAnalysis(emptyChartAnalysis()); setSaveState("saved"); return; }
       let local: ChartAnalysis | null = null;
       let pending = false;
       try { const cached = JSON.parse(localStorage.getItem(storageKey) || "null"); const parsed = chartAnalysisSchema.safeParse(cached?.analysis ?? cached); if (parsed.success) { local = parsed.data; pending = cached?.pending === true; } } catch { /* Server storage remains available. */ }
+      if (!analysisUrl) {
+        setAnalysis(local ?? emptyChartAnalysis());
+        loadedTradeRef.current = tradeId;
+        setHydrated(true);
+        setSaveState("saved");
+        return;
+      }
       try {
         const response = await fetch(analysisUrl, { cache: "no-store" });
         if (!response.ok) throw new Error("load");
@@ -167,7 +157,14 @@ export function TradeAnalysisChart(props: Props) {
   }, [storageKey, tradeId, loadRevision, analysisUrl]);
 
   useEffect(() => {
-    if (!analysisUrl || !hydrated || loadedTradeRef.current !== tradeId) return;
+    if (!hydrated || loadedTradeRef.current !== tradeId) return;
+    if (!analysisUrl) {
+      try {
+        localStorage.setItem(storageKey, JSON.stringify({ analysis }));
+        setSaveState("saved");
+      } catch { setSaveState("error"); }
+      return;
+    }
     const body = JSON.stringify(analysis);
     pendingBodyRef.current = body;
     try { localStorage.setItem(storageKey, JSON.stringify({ analysis, pending: body !== persistedRef.current })); } catch { /* Report server status separately. */ }
@@ -251,7 +248,7 @@ export function TradeAnalysisChart(props: Props) {
       grid: { vertLines: { visible: false }, horzLines: { visible: false } },
       crosshair: { mode: CrosshairMode.Normal, vertLine: { color: "#9598a1", style: LineStyle.Dashed, labelBackgroundColor: "#161a25" }, horzLine: { color: "#9598a1", style: LineStyle.Dashed, labelBackgroundColor: "#161a25" } },
       rightPriceScale: { borderVisible: false, minimumWidth: 72, scaleMargins: { top: .12, bottom: .06 } },
-      timeScale: { borderColor: "#e2e5ec", timeVisible: true, secondsVisible: false, rightOffset: 12, barSpacing: 7, minBarSpacing: isReplay ? 0.35 : 2 },
+      timeScale: { borderColor: "#e2e5ec", timeVisible: true, secondsVisible: false, rightOffset: 12, barSpacing: 7, minBarSpacing: isReplay ? 0.008 : 2 },
       handleScroll: true, handleScale: true,
     });
     const series = chart.addSeries(CandlestickSeries, { upColor: "#2962ff", downColor: "#161a25", wickUpColor: "#2962ff", wickDownColor: "#161a25", borderVisible: false, autoscaleInfoProvider: includePositionLevels });
@@ -467,12 +464,12 @@ export function TradeAnalysisChart(props: Props) {
         }
         return;
       }
-      if (event.key === "Escape") { setTool("cursor"); setPoints([]); setPreview(null); setSelected(null); setPanel(null); return; }
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") { event.preventDefault(); if (event.shiftKey) redoAction(); else undoAction(); return; }
+      if (event.key === "Escape") { brushRef.current=null; setNotice(""); setTool("cursor"); setPoints([]); setPreview(null); setSelected(null); setPanel(null); return; }
+      if (!locked && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") { event.preventDefault(); if (event.shiftKey) redoAction(); else undoAction(); return; }
       if (event.key === "Delete" || event.key === "Backspace") { if (selected && !locked) { event.preventDefault(); removeSelected(); } return; }
       if (event.ctrlKey || event.metaKey || event.altKey) return;
-      const item = TOOLS.find(row=>row.shortcut.toLowerCase()===event.key.toLowerCase());
-      if (item && hydrated && candlesRef.current.length && !locked) { replayRef.current?.onPause(); setTool(item.id); setPoints([]); setPreview(null); }
+      const item = SHORTCUTS[event.key.toLowerCase()];
+      if (item && hydrated && candlesRef.current.length && !locked) { replayRef.current?.onPause(); setTool(item); setSelected(null); setVisible(true); setPoints([]); setPreview(null); brushRef.current=null; }
     };
     window.addEventListener("keydown",keydown); return ()=>window.removeEventListener("keydown",keydown);
   }, [undoAction, redoAction, removeSelected, selected, locked, hydrated]);
@@ -503,15 +500,26 @@ export function TradeAnalysisChart(props: Props) {
       setNotice(isReplay ? tr("Maximum 1,000 drawings per replay", "حداکثر ۱۰۰۰ رسم در هر سشن بک‌تست") : tr("Maximum 200 drawings per timeframe", "حداکثر ۲۰۰ رسم در هر تایم‌فریم"));
       return;
     }
-    const next: ChartDrawing = { id: crypto.randomUUID(), type, points: anchors, ...style, ...(type === "text" ? { text } : {}) };
+    const next: ChartDrawing = { id: crypto.randomUUID(), type, points: anchors, ...style, ...(type === "symbol" ? { text: glyph } : type === "text" || type === "callout" ? { text } : {}) };
     const nextDocument = drawingDocument(analysis, [...drawsRef.current, next]);
     if (new Blob([JSON.stringify(nextDocument)]).size > 900000) { setNotice(tr("Analysis is full. Remove a drawing to continue.", "حجم تحلیل پر شده است؛ یک رسم را حذف کنید.")); return; }
-    replaceDrawings([...drawsRef.current,next]); setSelected(next.id); setTool("cursor"); setPoints([]); setPreview(null);
+    replaceDrawings([...drawsRef.current,next]); setSelected(repeat ? null : next.id); if (!repeat) setTool("cursor"); setPoints([]); setPreview(null); setNotice("");
   }
   function drawClick(event: React.MouseEvent) {
     const anchor = anchorAt(event.clientX,event.clientY);
-    if (!anchor || tool === "cursor" || tool === "brush" || locked) return;
-    const count = ["horizontal","vertical","text"].includes(tool) ? 1 : tool === "channel" ? 3 : 2;
+    if (!anchor || tool === "cursor" || tool === "brush" || tool === "marker" || locked) return;
+    const count = drawingPointCount(tool);
+    if ((tool === "long" || tool === "short") && points.length) {
+      const direction = tool === "long" ? 1 : -1;
+      const side = (anchor.price - points[0].price) * direction;
+      if (points.length === 1 ? side <= 0 : side >= 0) {
+        setNotice(points.length === 1
+          ? tr("Place the target on the profit side of entry.", "هدف را در سمت سود نسبت به ورود قرار دهید.")
+          : tr("Place the stop on the loss side of entry.", "حد ضرر را در سمت زیان نسبت به ورود قرار دهید."));
+        return;
+      }
+      setNotice("");
+    }
     const next = [...points,anchor];
     if (next.length >= count) finishDrawing(tool,next); else setPoints(next);
   }
@@ -531,6 +539,10 @@ export function TradeAnalysisChart(props: Props) {
       if (drag.handle !== "move" && drag.handle !== index) return point;
       return { time: logicalToTime(timeToLogical(point.time,timesRef.current,INTERVALS[timeframe])+delta,timesRef.current,INTERVALS[timeframe]), price: point.price+current.price-drag.origin.price };
     });
+    if (drag.drawing.type === "long" || drag.drawing.type === "short") {
+      const side = drag.drawing.type === "long" ? 1 : -1;
+      if ((next[1].price-next[0].price)*side <= 0 || (next[2].price-next[0].price)*side >= 0) return;
+    }
     replaceDrawings(drawsRef.current.map(row=>row.id===drag.drawing.id?{...row,points:next}:row),false);
   }
   function endDrag() {
@@ -548,19 +560,88 @@ export function TradeAnalysisChart(props: Props) {
     const path = projected.map((point,i)=>`${i ? "L" : "M"}${point!.x},${point!.y}`).join(" ");
     const hit = { stroke: "transparent", strokeWidth: 14, pointerEvents: "stroke" as const, onPointerDown: (event: React.PointerEvent<SVGElement>)=>startDrag(event,drawing,"move"), style: { cursor: locked ? "pointer" : "move" } };
     const line = (x1:number,y1:number,x2:number,y2:number,key:string) => <g key={key}><line x1={x1} y1={y1} x2={x2} y2={y2} stroke={color} strokeWidth={drawing.width} strokeDasharray={dash}/>{!draft && <line x1={x1} y1={y1} x2={x2} y2={y2} {...hit}/>}</g>;
+    const pattern = PATTERN_LABELS[drawing.type];
+    const left = Math.min(a.x,b.x), top = Math.min(a.y,b.y), width = Math.abs(b.x-a.x), height = Math.abs(b.y-a.y);
+    const fill = { stroke:color, strokeWidth:drawing.width, strokeDasharray:dash, fill:color+"18",
+      pointerEvents:draft?"none" as const:"all" as const, onPointerDown:hit.onPointerDown, style:hit.style };
+    const badge = (x:number,y:number,value:string,tint=color) => {
+      const w = Math.min(viewport.width, Math.max(40, value.length*6.6+16));
+      return <g transform={`translate(${Math.max(0,Math.min(viewport.width-w,x))} ${Math.max(0,Math.min(viewport.height-21,y))})`} pointerEvents={draft?"none":"all"} onPointerDown={hit.onPointerDown} style={hit.style}>
+        <rect width={w} height={21} rx={4} fill={tint}/>
+        <text x={w/2} y={14} fontSize={11} fill="white" fontFamily="Arial" textAnchor="middle">{value}</text>
+      </g>;
+    };
     let shape: React.ReactNode;
-    if (drawing.type === "horizontal") shape = <>{line(0,a.y,viewport.width,a.y,"h")}<text x={viewport.width-6} y={a.y-5} fill={color} textAnchor="end" fontSize={11}>{format(drawing.points[0].price)}</text></>;
+    if (pattern) {
+      shape=<>
+        {drawing.type==="xabcd" && projected.length>=3 && <path d={`M${a.x} ${a.y}L${b.x} ${b.y}L${c.x} ${c.y}Z`} fill={color+"20"}/>}
+        {drawing.type==="xabcd" && projected.length===5 && <path d={`M${c.x} ${c.y}L${projected[3]!.x} ${projected[3]!.y}L${projected[4]!.x} ${projected[4]!.y}Z`} fill={color+"20"}/>}
+        {drawing.type==="headShoulders" && projected.length>=5 && line(c.x,c.y,projected[4]!.x,projected[4]!.y,"neck")}
+        <path d={path} stroke={color} strokeWidth={drawing.width} strokeDasharray={dash} fill="none"/>
+        {!draft && <path d={path} fill="none" {...hit}/>}
+        {projected.map((p,i)=>p && pattern[i] && <text key={i} x={p.x} y={p.y+(p.y>(projected[i-1]??b).y?20:-10)} fill={color} fontSize={12} fontWeight={600} textAnchor="middle">{pattern[i]}</text>)}
+      </>;
+    } else if (drawing.type==="long" || drawing.type==="short") {
+      const risk=Math.abs(drawing.points[0].price-(drawing.points[2]?.price??drawing.points[0].price));
+      const reward=Math.abs(drawing.points[1].price-drawing.points[0].price);
+      const end=width<16?a.x+90:b.x;
+      const x=Math.min(a.x,end), w=Math.abs(end-a.x);
+      const zone=(y:number,tint:string,caption:string)=><g>
+        <rect {...fill} x={x} y={Math.min(a.y,y)} width={w} height={Math.abs(y-a.y)} stroke="none" fill={tint+"38"}/>
+        <line x1={x} x2={x+w} y1={y} y2={y} stroke={tint} strokeWidth={drawing.width} strokeDasharray={dash}/>
+        {badge(x,y+(y<a.y?-24:3),caption,tint)}
+      </g>;
+      shape=<>{zone(b.y,"#008573","TP "+format(drawing.points[1].price))}
+        {drawing.points[2] && zone(c.y,"#d5344d","SL "+format(drawing.points[2].price))}
+        {line(x,a.y,x+w,a.y,"entry")}
+        {badge(x+8,a.y-10,(drawing.type==="long"?"Long ":"Short ")+format(drawing.points[0].price)+(risk?" · R/R "+(reward/risk).toFixed(2):""))}
+      </>;
+    } else if (drawing.type==="symbol") {
+      shape=<text x={a.x} y={a.y} dy=".35em" fontSize={22+drawing.width*3} fill={color} textAnchor="middle" pointerEvents="all" onPointerDown={hit.onPointerDown} style={hit.style}>{drawing.text||"☺"}</text>;
+    } else if (drawing.type==="callout" || drawing.type==="priceLabel") {
+      shape=<>{drawing.type==="callout" && line(a.x,a.y,b.x,b.y,"leader")}
+        <circle cx={a.x} cy={a.y} r={3} fill={color}/>
+        {badge(b.x+3,b.y-10,drawing.type==="callout"?(drawing.text||"Note"):format(drawing.points[0].price))}
+      </>;
+    } else if (drawing.type==="triangle") {
+      shape=<polygon {...fill} points={projected.map(p=>p!.x+","+p!.y).join(" ")}/>;
+    } else if (drawing.type==="ellipse") {
+      shape=<ellipse {...fill} cx={left+width/2} cy={top+height/2} rx={width/2} ry={height/2}/>;
+    } else if (drawing.type==="arrow") {
+      const angle=Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI;
+      shape=<>{line(a.x,a.y,b.x,b.y,"arrow")}<path transform={`translate(${b.x} ${b.y}) rotate(${angle})`} d="M-12 -6L0 0L-12 6" stroke={color} strokeWidth={drawing.width} strokeLinejoin="round" fill="none"/></>;
+    } else if (drawing.type==="horizontalRay") shape=line(a.x,a.y,viewport.width,a.y,"half");
+    else if (drawing.type==="cross") shape=<>{line(0,a.y,viewport.width,a.y,"h")}{line(a.x,0,a.x,viewport.height,"v")}</>;
+    else if (drawing.type==="extended") {
+      const slope=(b.y-a.y)/(b.x-a.x);
+      shape=Number.isFinite(slope)?line(0,a.y-a.x*slope,viewport.width,a.y+(viewport.width-a.x)*slope,"full"):line(a.x,0,a.x,viewport.height,"v");
+    } else if (drawing.type==="fibTime") {
+      shape=<>{[0,1,2,3,5,8,13,21,34,55,89].map(level=>{
+        const x=a.x+level*(b.x-a.x);
+        return <g key={level}>{line(x,0,x,viewport.height,"zone")}<text x={x+4} y={viewport.height-10} fill={color} fontSize={11}>{level}</text></g>;
+      })}</>;
+    } else if (drawing.type==="fibExtension") {
+      shape=<>{line(a.x,a.y,b.x,b.y,"leg")}{line(b.x,b.y,c.x,c.y,"pullback")}
+        {drawing.points[2] && [0,.382,.5,.618,1,1.272,1.618,2.618].map(level=>{
+          const price=drawing.points[2].price+level*(drawing.points[1].price-drawing.points[0].price);
+          const y=seriesRef.current?.priceToCoordinate(price);
+          if (y==null) return null;
+          return <g key={level}>{line(c.x,y,viewport.width,y,"level")}<text x={c.x+6} y={y-4} fill={color} fontSize={11}>{level} ({format(price)})</text></g>;
+        })}
+      </>;
+    } else if (drawing.type === "horizontal") shape = <>{line(0,a.y,viewport.width,a.y,"h")}<text x={viewport.width-6} y={a.y-5} fill={color} textAnchor="end" fontSize={11}>{format(drawing.points[0].price)}</text></>;
     else if (drawing.type === "vertical") shape = line(a.x,0,a.x,viewport.height,"v");
     else if (drawing.type === "text") shape = <text x={a.x} y={a.y} fill={color} fontSize={14} fontFamily="Arial" pointerEvents={draft?"none":"all"} onPointerDown={event=>startDrag(event,drawing,"move")} style={{cursor: "move"}}>{drawing.text||"Note"}</text>;
-    else if (drawing.type === "brush") shape = <><path d={path} fill="none" stroke={color} strokeWidth={drawing.width} strokeLinecap="round" strokeLinejoin="round"/>{!draft && <path d={path} fill="none" {...hit}/>}</>;
-    else if (drawing.type === "rectangle" || drawing.type === "ruler") {
-      const left=Math.min(a.x,b.x), top=Math.min(a.y,b.y), width=Math.abs(b.x-a.x),height=Math.abs(b.y-a.y);
+    else if (drawing.type === "brush" || drawing.type === "marker") shape = <><path d={path} fill="none" stroke={color} opacity={drawing.type==="marker"?.36:1} strokeWidth={drawing.type==="marker"?drawing.width*7:drawing.width} strokeLinecap="round" strokeLinejoin="round"/>{!draft && <path d={path} fill="none" {...hit}/>}</>;
+    else if (drawing.type === "rectangle" || drawing.type === "ruler" || drawing.type === "priceRange" || drawing.type === "dateRange") {
       const change=drawing.points[1].price-drawing.points[0].price, percent=drawing.points[0].price?change/drawing.points[0].price*100:0;
       const bars=Math.round(Math.abs(timeToLogical(drawing.points[1].time,timesRef.current,INTERVALS[timeframe])-timeToLogical(drawing.points[0].time,timesRef.current,INTERVALS[timeframe])));
-      shape=<><rect x={left} y={top} width={width} height={height} stroke={color} strokeWidth={drawing.width} strokeDasharray={dash} fill={`${color}15`} pointerEvents={draft?"none":"all"} onPointerDown={event=>startDrag(event,drawing,"move")} style={{cursor:"move"}}/>{drawing.type==="ruler" && <g><rect x={left} y={Math.max(0,top-42)} width={190} height={36} rx={4} fill={color}/><text x={left+8} y={Math.max(0,top-42)+15} fill="white" fontSize={11}>{change>=0?"+":""}{format(change)} ({percent.toFixed(2)}%)</text><text x={left+8} y={Math.max(0,top-42)+29} fill="white" fontSize={10}>{bars} bars · {(Math.abs(drawing.points[1].time-drawing.points[0].time)/3600).toFixed(1)} hours</text></g>}</>;
+      shape=<><rect x={left} y={top} width={width} height={height} stroke={color} strokeWidth={drawing.width} strokeDasharray={dash} fill={`${color}15`} pointerEvents={draft?"none":"all"} onPointerDown={event=>startDrag(event,drawing,"move")} style={{cursor:"move"}}/>{drawing.type==="priceRange" && badge(left,top-24,format(change)+" ("+percent.toFixed(2)+"%)")}
+        {drawing.type==="dateRange" && badge(left,top-24,bars+" bars · "+(Math.abs(drawing.points[1].time-drawing.points[0].time)/86400).toFixed(2)+" d")}
+        {drawing.type==="ruler" && <g><rect x={left} y={Math.max(0,top-42)} width={190} height={36} rx={4} fill={color}/><text x={left+8} y={Math.max(0,top-42)+15} fill="white" fontSize={11}>{change>=0?"+":""}{format(change)} ({percent.toFixed(2)}%)</text><text x={left+8} y={Math.max(0,top-42)+29} fill="white" fontSize={10}>{bars} bars · {(Math.abs(drawing.points[1].time-drawing.points[0].time)/3600).toFixed(1)} hours</text></g>}</>;
     } else if (drawing.type === "fib") {
       const ratios=[0,.236,.382,.5,.618,.786,1], colors=["#787b86","#f23645","#ff9800","#26a69a","#089981","#2962ff","#787b86"];
-      shape=<>{ratios.map((ratio,i)=>{const y=a.y+(b.y-a.y)*ratio,price=drawing.points[0].price+(drawing.points[1].price-drawing.points[0].price)*ratio;return <g key={ratio}><line x1={Math.min(a.x,b.x)} y1={y} x2={Math.max(a.x,b.x)} y2={y} stroke={colors[i]} strokeWidth={drawing.width}/><text x={Math.max(a.x,b.x)+5} y={y+3} fill={colors[i]} fontSize={10}>{ratio} ({format(price)})</text>{i<ratios.length-1&&<rect x={Math.min(a.x,b.x)} y={Math.min(y,a.y+(b.y-a.y)*ratios[i+1])} width={Math.abs(b.x-a.x)} height={Math.abs((b.y-a.y)*(ratios[i+1]-ratio))} fill={`${colors[i]}12`}/>}</g>})}{line(a.x,a.y,b.x,b.y,"diagonal")}</>;
+      shape=<>{ratios.map((ratio,i)=>{const y=a.y+(b.y-a.y)*ratio,price=drawing.points[0].price+(drawing.points[1].price-drawing.points[0].price)*ratio;return <g key={ratio}><line x1={Math.min(a.x,b.x)} y1={y} x2={Math.max(a.x,b.x)} y2={y} stroke={colors[i]} strokeWidth={drawing.width}/>{!draft&&<line x1={Math.min(a.x,b.x)} y1={y} x2={Math.max(a.x,b.x)} y2={y} {...hit}/>}<text x={Math.max(a.x,b.x)+5} y={y+3} fill={colors[i]} fontSize={10}>{ratio} ({format(price)})</text>{i<ratios.length-1&&<rect x={Math.min(a.x,b.x)} y={Math.min(y,a.y+(b.y-a.y)*ratios[i+1])} width={Math.abs(b.x-a.x)} height={Math.abs((b.y-a.y)*(ratios[i+1]-ratio))} fill={`${colors[i]}12`}/>}</g>})}{line(a.x,a.y,b.x,b.y,"diagonal")}</>;
     } else if (drawing.type === "channel") {
       const offset=c.y-(a.y+(b.x===a.x?0:(c.x-a.x)*(b.y-a.y)/(b.x-a.x)));
       shape=<><polygon points={`${a.x},${a.y} ${b.x},${b.y} ${b.x},${b.y+offset} ${a.x},${a.y+offset}`} fill={`${color}12`}/>{line(a.x,a.y,b.x,b.y,"base")}{line(a.x,a.y+offset,b.x,b.y+offset,"parallel")}<line x1={a.x} y1={a.y+offset/2} x2={b.x} y2={b.y+offset/2} stroke={color} strokeDasharray="4 4"/></>;
@@ -568,7 +649,7 @@ export function TradeAnalysisChart(props: Props) {
       const factor=b.x===a.x?1:((b.x>a.x?viewport.width:0)-a.x)/(b.x-a.x);
       shape=line(a.x,a.y,a.x+(b.x-a.x)*Math.max(1,factor),a.y+(b.y-a.y)*Math.max(1,factor),"ray");
     } else shape=line(a.x,a.y,b.x,b.y,"trend");
-    return <g key={drawing.id} opacity={draft?.65:1}>{shape}{selectedDrawing&&!locked&&projected.map((point,index)=><circle key={index} cx={point!.x} cy={point!.y} r={5} fill="white" stroke="#2962ff" strokeWidth={2} pointerEvents="all" style={{cursor:"grab"}} onPointerDown={event=>startDrag(event,drawing,index)}/>)}</g>;
+    return <g key={drawing.id} data-drawing-type={drawing.type} opacity={draft?.65:1}>{shape}{selectedDrawing&&!locked&&projected.map((point,index)=>((drawing.type==="brush"||drawing.type==="marker") && index!==0 && index!==projected.length-1)?null:<circle key={index} cx={point!.x} cy={point!.y} r={5} fill="white" stroke="#2962ff" strokeWidth={2} pointerEvents="all" style={{cursor:"grab"}} onPointerDown={event=>startDrag(event,drawing,index)}/>)}</g>;
   }
 
   async function snapshot() {
@@ -609,26 +690,23 @@ export function TradeAnalysisChart(props: Props) {
     document.addEventListener("fullscreenchange", sync);
     return () => document.removeEventListener("fullscreenchange", sync);
   }, [getFullscreenTarget]);
-  const draftPoints=points.length&&preview?[...points,preview]:null;
-  const draft=tool!=="cursor"&&draftPoints?{id:"draft",type:tool,points: draftPoints,...style,text}:null;
-  const pendingLabel=tool==="channel"&&points.length===2?"Click to set channel width":points.length?"Click to finish drawing":"Click to place first point";
+  const freehand = tool === "brush" || tool === "marker";
+  const draftPoints = !points.length ? null : freehand ? points : preview ? [...points, preview] : null;
+  const draft = tool !== "cursor" && draftPoints ? { id: "draft", type: tool, points: draftPoints, ...style, text } : null;
+  const pendingLabel = tool === "cursor" ? "" : freehand ? tr("Drag to draw", "برای رسم بکشید")
+    : tool === "long" || tool === "short"
+      ? tr(["Set entry", "Set target and width", "Set stop"][points.length], ["نقطهٔ ورود", "هدف و عرض", "حد ضرر"][points.length])
+      : tr("Place point", "نقطه را مشخص کنید") + " " + (points.length+1) + " / " + drawingPointCount(tool);
   const drawingUnavailable = !hydrated || !candles.length || loading || pickingStart;
   const pickableCandle = pickingStart && !loading && hovered && hovered !== candles.at(-1) ? hovered : null;
   const startX = pickableCandle ? chartRef.current?.timeScale().timeToCoordinate(stamp(pickableCandle.time) as UTCTimestamp) : null;
   const startY = pickableCandle ? seriesRef.current?.priceToCoordinate(pickableCandle.close) : null;
-  function selectTool(id: DrawingTool | "cursor") {
+  function selectTool(id: DrawingTool | "cursor", mark?: string) {
     replay?.onPause();
-    setTool(id);
-    setPoints([]);
-    setPreview(null);
-    setPanel(null);
-  }
-  function drawingButton(item: (typeof TOOLS)[number]) {
-    const { id, label, icon: Icon, shortcut } = item;
-    return <ToolButton key={id} label={`${label}${shortcut ? ` (${shortcut})` : ""}`} active={tool === id}
-      disabled={drawingUnavailable || (locked && id !== "cursor")} onClick={() => selectTool(id)}>
-      <Icon size={20} strokeWidth={1.4}/>
-    </ToolButton>;
+    if (mark) setGlyph(mark);
+    if (id !== "cursor") setVisible(true);
+    brushRef.current = null;
+    setSelected(null); setNotice(""); setTool(id); setPoints([]); setPreview(null); setPanel(null);
   }
   function timeframeButton(tf: ChartTimeframe) {
     return <button key={tf} type="button" disabled={isReplay && (loading || pickingStart)} onClick={() => replay ? replay.onTimeframeChange(tf) : setTimeframe(tf)}
@@ -679,7 +757,7 @@ export function TradeAnalysisChart(props: Props) {
         </button>}
       </div>
       <div className="flex items-center gap-0.5">
-        {!isLive && <button type="button" aria-label="Save chart analysis" disabled={!analysisUrl} onClick={()=>{if(!hydrated){setLoadRevision(value=>value+1);return;}persistedRef.current="";setAnalysis(current=>({...current}));}} title={saveState==="error"?"Save failed. Click to retry.":"Analysis is saved to your account"} className={cn("me-2 flex items-center gap-1.5 text-[11px]",saveState==="error"?"text-amber-600":"text-slate-500")}>
+        {!analysisUrl ? <span className="px-2 text-[11px] text-slate-500">{saveState==="error"?tr("Local save failed","خطای ذخیره"):tr("On this device","روی این دستگاه")}</span> : <button type="button" aria-label="Save chart analysis" disabled={!analysisUrl} onClick={()=>{if(!hydrated){setLoadRevision(value=>value+1);return;}persistedRef.current="";setAnalysis(current=>({...current}));}} title={saveState==="error"?"Save failed. Click to retry.":"Analysis is saved to your account"} className={cn("me-2 flex items-center gap-1.5 text-[11px]",saveState==="error"?"text-amber-600":"text-slate-500")}>
           {saveState==="saving"||saveState==="loading"?<Loader2 size={13} className="animate-spin"/>:saveState==="saved"?<Check size={13} className="text-emerald-500"/>:<RefreshCw size={13}/>}{saveState==="saved"?tr("Saved","ذخیره شد"):saveState==="error"?tr("Retry save","تلاش مجدد"):saveState==="loading"?tr("Loading","بارگذاری"):tr("Saving…","ذخیره…")}
         </button>}
         {!isReplay&&<ToolButton label="Reload market data" disabled={loading} onClick={()=>setReload(value=>value+1)}><RefreshCw size={17} className={loading?"animate-spin":""}/></ToolButton>}
@@ -689,42 +767,19 @@ export function TradeAnalysisChart(props: Props) {
       </div>
     </div>
     <div className="flex min-h-0 flex-1">
-      <aside aria-label="Drawing tools" className={cn("flex w-[48px] shrink-0 flex-col items-center gap-0.5 overflow-y-auto border-r border-slate-200 py-2 dark:border-slate-800", isReplay && "[scrollbar-width:none]")}>
-        {isReplay ? <>
-          {drawingButton(TOOLS[0])}
-          {REPLAY_DRAWING_GROUPS.map(group => {
-            const activeTool = TOOLS.find(({ id }) => id !== "cursor" && id === tool && group.tools.includes(id));
-            const Icon = activeTool?.icon ?? group.icon;
-            const label = tr(group.label, group.fa);
-            return <DropdownMenu.Root key={group.label} dir="ltr" modal={false}>
-              <DropdownMenu.Trigger disabled={drawingUnavailable || locked} aria-label={label} title={label}
-                className={cn(replayToolTrigger, activeTool && "bg-blue-50 text-[#2962ff] dark:bg-blue-500/15")}>
-                <Icon size={20} strokeWidth={1.4}/><ChevronRight size={10} className="absolute bottom-0.5 right-0.5"/>
-              </DropdownMenu.Trigger>
-              <DropdownMenu.Portal container={rootRef.current}>
-                <DropdownMenu.Content side="right" align="start" sideOffset={8} collisionPadding={8} className={replayMenu}>
-                  {group.tools.map(id => {
-                    const item = TOOLS.find(candidate => candidate.id === id)!;
-                    return <DropdownMenu.Item key={id} onSelect={() => selectTool(id)} className={replayMenuItem}>
-                      <item.icon size={18} strokeWidth={1.4}/><span className="min-w-24 flex-1">{item.label}</span>
-                      <span aria-hidden="true" className="text-[10px] text-slate-500">{item.shortcut}</span>
-                    </DropdownMenu.Item>;
-                  })}
-                </DropdownMenu.Content>
-              </DropdownMenu.Portal>
-            </DropdownMenu.Root>;
-          })}
-          {TOOLS.filter(({ id }) => id === "text" || id === "ruler").map(drawingButton)}
-        </> : TOOLS.map(drawingButton)}
-        <span className="my-1 w-7 border-t border-slate-200 dark:border-slate-700"/>
-        <ToolButton label="Zoom in" onClick={()=>{const axis=chartRef.current?.timeScale(),range=axis?.getVisibleLogicalRange();if(axis&&range){const mid=(range.from+range.to)/2,half=(range.to-range.from)*.4;axis.setVisibleLogicalRange({from:mid-half,to:mid+half});}}}><ZoomIn size={20} strokeWidth={1.4}/></ToolButton>
-        <ToolButton label="Magnet: snap to candle OHLC" active={magnet} onClick={()=>setMagnet(!magnet)}><Magnet size={20} strokeWidth={1.4}/></ToolButton>
-        <ToolButton label="Lock drawings" active={locked} onClick={()=>{setLocked(!locked);setTool("cursor");setPoints([]);}}>{locked?<Lock size={19}/>:<Unlock size={19} strokeWidth={1.4}/>}</ToolButton>
-        <ToolButton label="Hide drawings" active={!visible} onClick={()=>setVisible(!visible)}>{visible?<Eye size={20} strokeWidth={1.4}/>:<EyeOff size={20}/>}</ToolButton>
-        <ToolButton label="Object tree" active={panel==="objects"} onClick={()=>setPanel(panel==="objects"?null:"objects")}>{isReplay?<ListTree size={20} strokeWidth={1.4}/>:<Layers size={20} strokeWidth={1.4}/>}</ToolButton>
-        <span className="my-1 w-7 border-t border-slate-200 dark:border-slate-700"/>
-        <ToolButton label="Delete selected drawing" disabled={!chosen||locked} onClick={removeSelected}><Trash2 size={20} strokeWidth={1.4}/></ToolButton>
-      </aside>
+      <DrawingToolbar root={rootRef} language={language} tool={tool} select={selectTool} disabled={drawingUnavailable}
+        repeat={repeat} toggleRepeat={()=>setRepeat(!repeat)} locked={locked} lock={()=>{selectTool("cursor");setLocked(!locked);}}
+        visible={visible} hide={()=>{selectTool("cursor");setVisible(!visible);}} magnet={magnet} snap={()=>setMagnet(!magnet)}
+        objects={panel==="objects"} toggleObjects={()=>{selectTool("cursor");setPanel(panel==="objects"?null:"objects");}}
+        zoom={factor=>{
+          const axis=chartRef.current?.timeScale(), range=axis?.getVisibleLogicalRange();
+          if (!axis || !range) return;
+          const mid=(range.from+range.to)/2, half=(range.to-range.from)*factor/2;
+          axis.setVisibleLogicalRange({from:mid-half,to:mid+half});
+        }}
+        selected={Boolean(chosen)} hasDrawings={draws.length>0} remove={removeSelected}
+        clear={()=>{if(window.confirm(tr("Remove all drawings from this chart?","همهٔ رسم‌های این نمودار حذف شوند؟"))){replaceDrawings([]);selectTool("cursor");}}}
+      />
       <div className={cn("relative min-w-0 flex-1",isReplay?"min-h-[360px] lg:min-h-0":"min-h-[580px]",fullscreen&&isReplay&&"min-h-0")} style={{backgroundColor:background}}>
         <div ref={containerRef} className="absolute inset-0" data-testid="chart-canvas"/>
         {pickableCandle && startX != null && startY != null && <svg data-replay-start-time={pickableCandle.time} aria-hidden="true"
@@ -743,17 +798,17 @@ export function TradeAnalysisChart(props: Props) {
         {visible&&!pickingStart&&<svg data-chart-drawings="true" data-testid="drawing-overlay" width={viewport.width} height={viewport.height} className="pointer-events-none absolute left-0 top-0 z-[11] overflow-hidden" onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}>
           {draws.map(drawing=>renderDrawing(drawing))}{draft&&renderDrawing(draft,true)}
         </svg>}
-        {tool!=="cursor"&&!locked&&hydrated&&<div data-chart-drawing-capture className="absolute left-0 top-0 z-[12] touch-none cursor-crosshair" style={{width:viewport.width,height:viewport.height}} title={pendingLabel} onClick={drawClick}
-          onPointerDown={event=>{if(tool!=="brush")return;event.currentTarget.setPointerCapture(event.pointerId);const point=anchorAt(event.clientX,event.clientY);brushRef.current=point?[point]:null;}}
+        {tool!=="cursor"&&!locked&&!drawingUnavailable&&<div data-chart-drawing-capture className="absolute left-0 top-0 z-[12] touch-none cursor-crosshair" style={{width:viewport.width,height:viewport.height}} title={pendingLabel} onClick={drawClick}
+          onPointerDown={event=>{if(!freehand)return;event.currentTarget.setPointerCapture(event.pointerId);const point=anchorAt(event.clientX,event.clientY);brushRef.current=point?[point]:null;}}
           onPointerMove={event=>{const point=anchorAt(event.clientX,event.clientY);if(!point)return;if(brushRef.current&&brushRef.current.length<1500){brushRef.current.push(point);setPoints([...brushRef.current]);}setPreview(point);}}
-          onPointerUp={()=>{if(brushRef.current){const path=brushRef.current;brushRef.current=null;if(path.length>1)finishDrawing("brush",path);else{setPoints([]);setPreview(null);}}}}
+          onPointerUp={()=>{if(brushRef.current){const path=brushRef.current;brushRef.current=null;if(path.length>1)finishDrawing(tool==="marker"?"marker":"brush",path);else{setPoints([]);setPreview(null);}}}}
           onPointerCancel={()=>{brushRef.current=null;setPoints([]);setPreview(null);}}/>}
         {(chosen||tool!=="cursor")&&<div className="absolute left-3 top-[92px] z-[15] flex max-w-[calc(100%-90px)] flex-wrap items-center gap-1 rounded-lg border border-slate-200 bg-white p-1.5 shadow-lg dark:border-slate-700 dark:bg-slate-900" aria-label="Drawing style">
-          <span className="px-1 text-[10px] text-slate-400">{chosen?.type??tool}</span>
+          <span className="px-1 text-[10px] text-slate-400">{toolName(chosen?.type??tool,language)}</span>
           <input aria-label="Drawing color" type="color" value={chosen?.color??style.color} disabled={locked} className="h-7 w-7 cursor-pointer rounded border-0 bg-transparent p-0.5" onChange={event=>{setStyle(current=>({...current,color:event.target.value}));if(chosen)replaceDrawings(draws.map(row=>row.id===chosen.id?{...row,color:event.target.value}:row));}}/>
           <select aria-label="Line thickness" value={chosen?.width??style.width} disabled={locked} className="h-7 rounded bg-transparent px-1 text-xs" onChange={event=>{const width=Number(event.target.value);setStyle(current=>({...current,width}));if(chosen)replaceDrawings(draws.map(row=>row.id===chosen.id?{...row,width}:row));}}>{[1,2,3,4].map(width=><option key={width} value={width}>{width}px</option>)}</select>
           <select aria-label="Line style" value={chosen?.style??style.style} disabled={locked} className="h-7 rounded bg-transparent px-1 text-xs" onChange={event=>{const next=event.target.value as ChartDrawing["style"];setStyle(current=>({...current,style:next}));if(chosen)replaceDrawings(draws.map(row=>row.id===chosen.id?{...row,style:next}:row));}}>{["solid","dashed","dotted"].map(value=><option key={value}>{value}</option>)}</select>
-          {(chosen?.type==="text"||tool==="text")&&<input aria-label="Chart text" value={chosen?.text??text} maxLength={500} disabled={locked} className="h-7 w-32 rounded border border-slate-200 bg-transparent px-2 text-xs dark:border-slate-700" onChange={event=>{setText(event.target.value);if(chosen)replaceDrawings(draws.map(row=>row.id===chosen.id?{...row,text:event.target.value}:row));}}/>}
+          {(["text","callout"].includes(chosen?.type??tool))&&<input aria-label="Chart text" value={chosen?.text??text} maxLength={500} disabled={locked} className="h-7 w-32 rounded border border-slate-200 bg-transparent px-2 text-xs dark:border-slate-700" onChange={event=>{setText(event.target.value);if(chosen)replaceDrawings(draws.map(row=>row.id===chosen.id?{...row,text:event.target.value}:row));}}/>}
           {chosen&&<ToolButton label="Remove drawing" disabled={locked} onClick={removeSelected}><Trash2 size={15}/></ToolButton>}
           <ToolButton label="Close drawing toolbar" onClick={()=>{setSelected(null);setTool("cursor");setPoints([]);setPreview(null);}}><X size={15}/></ToolButton>
         </div>}
@@ -762,7 +817,7 @@ export function TradeAnalysisChart(props: Props) {
           <div className="space-y-3 p-4 text-xs">
             {panel==="indicators"&&<><p className="text-[11px] text-slate-500">{tr("Exponential moving averages","میانگین متحرک نمایی")}</p>{[20,50,100,200].map((period,i)=><label key={period} className="flex cursor-pointer items-center justify-between"><span style={{color:EMA_COLORS[i]}}>EMA {period}</span><input type="checkbox" checked={settings.emaPeriods.includes(period)} onChange={()=>changeSettings({emaPeriods:settings.emaPeriods.includes(period)?settings.emaPeriods.filter(value=>value!==period):[...settings.emaPeriods,period].sort((a,b)=>a-b)})}/></label>)}<div className="border-t border-slate-100 pt-2 dark:border-slate-700"/>{([ ["rsi","RSI · 14"],["macd","MACD · 12, 26, 9"],["volume","Volume"] ] as const).map(([key,label])=><label key={key} className="flex cursor-pointer items-center justify-between"><span>{label}</span><input type="checkbox" checked={settings[key]} onChange={()=>changeSettings({[key]:!settings[key]})}/></label>)}</>}
             {panel==="settings"&&<>{([ ["upColor","Bullish candles"],["downColor","Bearish candles"],["background","Background"] ] as const).map(([key,label])=><label key={key} className="flex items-center justify-between"><span>{label}</span><input aria-label={label} type="color" value={settings[key]} onChange={event=>changeSettings({[key]:event.target.value})}/></label>)}<label className="flex items-center justify-between">Grid lines<input type="checkbox" checked={settings.grid} onChange={()=>changeSettings({grid:!settings.grid})}/></label><label className="flex items-center justify-between">Chart type<select className="rounded border bg-transparent p-1 dark:border-slate-600" value={settings.chartType} onChange={event=>changeSettings({chartType:event.target.value as ChartSettings["chartType"]})}><option value="candles">Candlesticks</option><option value="line">Line</option></select></label><button type="button" className="w-full rounded-lg border border-slate-200 p-2 hover:bg-slate-50 dark:border-slate-600 dark:hover:bg-slate-800" onClick={()=>changeSettings(emptyChartAnalysis().settings)}>Reset chart appearance</button></>}
-            {panel==="objects"&&<>{!draws.length&&<p className="py-3 text-center text-slate-400">{isReplay ? tr("No drawings in this replay", "در این سشن بک‌تست رسمی وجود ندارد") : tr("No drawings on this timeframe","در این تایم‌فریم رسمی وجود ندارد")}</p>}{draws.map((drawing,i)=><div key={drawing.id} className="flex items-center gap-2"><button type="button" className={cn("flex-1 rounded px-2 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800",selected===drawing.id&&"text-[#2962ff]")} onClick={()=>{setSelected(drawing.id);setTool("cursor");}}><span style={{color:drawing.color}}>●</span> {drawing.type} {i+1}</button><ToolButton label={`Delete ${drawing.type} ${i+1}`} disabled={locked} onClick={()=>replaceDrawings(draws.filter(row=>row.id!==drawing.id))}><Trash2 size={14}/></ToolButton></div>)}{draws.length>0&&<button type="button" disabled={locked} className="w-full rounded border border-rose-200 p-2 text-rose-500 disabled:opacity-40" onClick={()=>{if(window.confirm(isReplay ? tr("Remove all drawings in this replay?", "همه رسم‌های این سشن بک‌تست حذف شوند؟") : tr("Remove all drawings on this timeframe?","همه رسم‌های این تایم‌فریم حذف شوند؟"))){replaceDrawings([]);setSelected(null);}}}>Remove all drawings</button>}</>}
+            {panel==="objects"&&<>{!draws.length&&<p className="py-3 text-center text-slate-400">{isReplay ? tr("No drawings in this replay", "در این سشن بک‌تست رسمی وجود ندارد") : tr("No drawings on this timeframe","در این تایم‌فریم رسمی وجود ندارد")}</p>}{draws.map((drawing,i)=><div key={drawing.id} className="flex items-center gap-2"><button type="button" className={cn("flex-1 rounded px-2 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800",selected===drawing.id&&"text-[#2962ff]")} onClick={()=>{setSelected(drawing.id);setTool("cursor");setVisible(true);}}><span style={{color:drawing.color}}>●</span> {toolName(drawing.type,language)} {i+1}</button><ToolButton label={`Delete ${drawing.type} ${i+1}`} disabled={locked} onClick={()=>replaceDrawings(draws.filter(row=>row.id!==drawing.id))}><Trash2 size={14}/></ToolButton></div>)}{draws.length>0&&<button type="button" disabled={locked} className="w-full rounded border border-rose-200 p-2 text-rose-500 disabled:opacity-40" onClick={()=>{if(window.confirm(isReplay ? tr("Remove all drawings in this replay?", "همه رسم‌های این سشن بک‌تست حذف شوند؟") : tr("Remove all drawings on this timeframe?","همه رسم‌های این تایم‌فریم حذف شوند؟"))){replaceDrawings([]);setSelected(null);}}}>Remove all drawings</button>}</>}
           </div>
         </div>}
         {loading&&<div className="absolute inset-0 z-30 grid place-items-center bg-white/65 backdrop-blur-sm dark:bg-slate-950/65"><div className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="animate-spin" size={18}/>{replay?.loadingMessage??tr("Loading market history…","دریافت داده‌های بازار…")}</div></div>}
@@ -771,10 +826,10 @@ export function TradeAnalysisChart(props: Props) {
       </div>
     </div>
     <div className="flex min-h-10 shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-3 py-1 text-[11px] dark:border-slate-800">
-      <div className="flex items-center gap-1">{(isReplay?[["1D",86400],["5D",432000],["1W",604800],["All",0]]:[["1D",86400],["5D",432000],["1M",2592000],["3M",7776000],["All",0]]).map(([label,seconds])=><button key={label} type="button" className="rounded px-2 py-1 hover:bg-blue-50 hover:text-[#2962ff] dark:hover:bg-slate-800" title="Show available loaded history" onClick={()=>{const chart=chartRef.current;if(!chart)return;if(!seconds)chart.timeScale().fitContent();else{const last=timesRef.current.at(-1);if(last)chart.timeScale().setVisibleLogicalRange({from:Math.max(0,timeToLogical(last-Number(seconds),timesRef.current,INTERVALS[timeframe])),to:timesRef.current.length+5});}}}>{label}</button>)}<span className="ml-2 hidden text-slate-400 sm:inline">{candles.length} bars</span></div>
+      <div className="flex items-center gap-1">{(isReplay?[["1D",86400],["5D",432000],["1W",604800],["1M",2592000],["3M",7776000],["All",0]]:[["1D",86400],["5D",432000],["1M",2592000],["3M",7776000],["All",0]]).map(([label,seconds])=><button key={label} type="button" className="rounded px-2 py-1 hover:bg-blue-50 hover:text-[#2962ff] dark:hover:bg-slate-800" title="Show available loaded history" onClick={()=>{const chart=chartRef.current;if(!chart)return;if(!seconds)chart.timeScale().fitContent();else{const last=timesRef.current.at(-1);if(last)chart.timeScale().setVisibleLogicalRange({from:Math.max(0,timeToLogical(last-Number(seconds),timesRef.current,INTERVALS[timeframe])),to:timesRef.current.length+5});}}}>{label}</button>)}<span className="ml-2 hidden text-slate-400 sm:inline">{candles.length} bars</span></div>
       <div className="flex items-center gap-2 text-slate-500"><span>{isLive ? tr("Broker time", "ساعت بروکر") : "UTC"}</span><button type="button" aria-pressed={scale==="percent"} onClick={()=>setScale(scale==="percent"?"normal":"percent")} className={scale==="percent"?"text-[#2962ff]":""}>%</button><button type="button" aria-pressed={scale==="log"} onClick={()=>setScale(scale==="log"?"normal":"log")} className={scale==="log"?"text-[#2962ff]":""}>log</button><button type="button" onClick={resetView} className="rounded px-2 py-1 font-semibold text-[#2962ff] hover:bg-blue-50 dark:hover:bg-slate-800">{isLive ? tr("Auto / fit chart", "تنظیم خودکار چارت") : isReplay?"Auto / fit replay":"Auto / fit trade"}</button></div>
     </div>
-    {tool!=="cursor"&&<div className="pointer-events-none absolute bottom-12 left-16 z-20 rounded bg-slate-900/85 px-3 py-1.5 text-[11px] text-white">{tool==="brush"?"Drag to draw · Esc to cancel":`${pendingLabel} · Esc to cancel`}</div>}
+    {tool!=="cursor"&&<div className="pointer-events-none absolute bottom-12 left-16 z-20 rounded bg-slate-900/85 px-3 py-1.5 text-[11px] text-white">{pendingLabel + tr(" · Esc to cancel"," · لغو با Esc")}</div>}
     {pickingStart&&!loading&&<div role="status" dir={language === "fa" ? "rtl" : "ltr"} className="pointer-events-none absolute bottom-12 left-16 right-6 z-20 w-fit max-w-[calc(100%-5rem)] rounded bg-slate-900/90 px-3 py-1.5 text-xs text-white">
       {tr("Select a candle to start a new replay and hide the candles to its right.", "یک کندل را انتخاب کنید تا بک‌تست تازه از همان‌جا شروع شود و کندل‌های سمت راست پنهان شوند.")}
     </div>}

@@ -10,6 +10,7 @@ import { CtraderDirectConnectionPanel } from "@/components/dashboard/CtraderDire
 import { TradeLockerConnectionPanel } from "@/components/dashboard/TradeLockerConnectionPanel";
 import { TradingAccountForm } from "@/components/dashboard/TradingAccountForm";
 import { useLanguage } from "@/lib/language-context";
+import { marketPath } from "@/lib/market-intelligence/types";
 import {
   formatMoney,
   type ApiResult,
@@ -19,9 +20,11 @@ import {
 export function AccountsManager({
   initialAccounts,
   journalAccess,
+  showLiquidityRadar,
 }: {
   userId?: string;
   initialAccounts: TradingAccountDto[];
+  showLiquidityRadar: boolean;
   journalAccess: {
     canUseJournal: boolean;
     status: string;
@@ -139,6 +142,13 @@ export function AccountsManager({
           {t("dashboard.accounts.create")}
         </Link>
       </div>
+
+      {showLiquidityRadar && <p className="text-sm text-slate-400">
+        {language === "fa" ? "اتصال مستقیم MT5 معاملات را همگام می‌کند. برای بررسی قیمت و عمق کارگزار، نمادی از دیده‌بان بازار پایانه را در " : "A direct MT5 connection syncs trades. To check broker prices and depth, choose a terminal Market Watch symbol in "}
+        <Link href={marketPath + "/liquidity-radar"} className="font-semibold text-blue-300 underline underline-offset-2">
+          {language === "fa" ? "رادار نقدینگی" : "Liquidity Radar"}
+        </Link>{language === "fa" ? " انتخاب کنید." : "."}
+      </p>}
 
       {message ? (
         <div role={messageKind === "success" ? "status" : "alert"} className={messageKind === "success"

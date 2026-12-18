@@ -168,12 +168,13 @@ async function requestPersistentBridge<T extends { ok: true }>(
   bridgeUrl: string,
   bridgeSecret: string,
   payload: string,
-  timeoutMs: number
+  timeoutMs: number,
+  limits?: { path: string; responseBytes: number },
 ) {
   let response: Response;
   let result: T | Mt5BridgeFailure;
   try {
-    response = await fetch(`${bridgeUrl.replace(/\/$/, "")}/bridge`, {
+    response = await fetch(`${bridgeUrl.replace(/\/$/, "")}${limits?.path ?? "/bridge"}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -190,7 +191,22 @@ async function requestPersistentBridge<T extends { ok: true }>(
     );
   }
   try {
-    result = (await response.json()) as T | Mt5BridgeFailure;
+    if (limits && response.body) {
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let body = "", size = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > limits.responseBytes) {
+          await reader.cancel();
+          throw new Error("Response exceeded limit");
+        }
+        body += decoder.decode(value, { stream: true });
+      }
+      result = JSON.parse(body + decoder.decode()) as T | Mt5BridgeFailure;
+    } else result = (await response.json()) as T | Mt5BridgeFailure;
     if (!result || typeof result.ok !== "boolean") throw new Error("Invalid response");
   } catch {
     throw new Mt5BridgeError("The MT5 connection service returned an invalid response", "MT5_INVALID_RESPONSE");
@@ -198,6 +214,29 @@ async function requestPersistentBridge<T extends { ok: true }>(
   if (!response.ok || !result.ok) {
     const failure = result as Mt5BridgeFailure;
     throw new Mt5BridgeError(failure.error || "MT5 bridge request failed", failure.errorCode);
+  }
+  return result;
+}
+
+export async function readMt5MarketBridge(login: string, server: string, symbol?: string) {
+  const { bridgeUrl, bridgeSecret } = bridgeConfiguration();
+  if (!bridgeUrl || !bridgeSecret) throw new Mt5BridgeError("The MT5 market-data bridge is not configured", "MT5_BRIDGE_UNAVAILABLE");
+  return requestPersistentBridge(bridgeUrl, bridgeSecret, JSON.stringify({ operation: "market_data", login, server, symbol }), 7500,
+    { path: "/bridge/market-data", responseBytes: 16_384 });
+}
+
+export async function readHistoryBridge(connection: { login: string; server: string }, request: {
+  symbol: string; timeframe: string; start?: string; from?: string; to?: string;
+}) {
+  const { bridgeUrl, bridgeSecret } = bridgeConfiguration();
+  if (!bridgeUrl || !bridgeSecret) throw new Mt5BridgeError("Configure the authenticated MT5 bridge.", "MT5_BRIDGE_UNAVAILABLE");
+  const result = await requestPersistentBridge<{ ok: true; historyVersion: number; login: string; server: string;
+    symbol: string; timeframe: string; clock: string; candles?: unknown }>(bridgeUrl, bridgeSecret,
+    JSON.stringify({ ...request, operation: "backtest_history", login: connection.login, server: connection.server }),
+    25000, { path: "/bridge/market-data", responseBytes: 2_000_000 });
+  if (result.historyVersion !== 2 || result.login !== connection.login || result.server?.toLowerCase() !== connection.server.toLowerCase()
+      || result.symbol !== request.symbol || result.timeframe !== request.timeframe) {
+    throw new Mt5BridgeError("Unverified MT5 history.", "MT5_INVALID_RESPONSE");
   }
   return result;
 }
@@ -350,3 +389,4 @@ export async function runMt5Bridge(input: {
     child.stdin.end(payload);
   });
 }
+

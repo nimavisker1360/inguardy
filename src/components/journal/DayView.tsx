@@ -1,4 +1,5 @@
 "use client";
+import {LocalTime} from "@/components/LocalTime";
 
 import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
@@ -285,7 +286,7 @@ function DayCard({ day, currency, language, labels, open, onToggle }: {
                       <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
                         <span>{utcDate(day.date).toLocaleDateString(language === "fa" ? "fa-IR-u-ca-gregory" : "en-US", { month: "short", day: "numeric", timeZone: "UTC" })}</span>
                         <span>•</span>
-                        <span>{new Date(trade.openedAt).toLocaleTimeString(language === "fa" ? "fa-IR" : "en-US", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" })}</span>
+                        <span>{<LocalTime value={trade.openedAt} part="time"/>}</span>
                         <span>•</span>
                         <span className="truncate">{trade.accountName}</span>
                         <span>•</span>

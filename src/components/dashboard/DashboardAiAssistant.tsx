@@ -1,4 +1,5 @@
 "use client";
+import {AIUsageIndicator,useAiAccess,refreshCredits} from "@/components/AIUsageIndicator";
 
 import Image from "next/image";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -23,6 +24,7 @@ export function DashboardAiAssistant({
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
   const [animatedPlaceholder, setAnimatedPlaceholder] = useState("");
+  const allowed=useAiAccess(false, "AI Assistant");
   const { messages, loading, ask, newChat } = useJournalAiChat({ language, accountId: activeAccountId });
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -90,10 +92,11 @@ export function DashboardAiAssistant({
   }, [activeAccountName, input, isRtl, open]);
 
   async function askQuestion(question: string) {
+    if(!allowed)return;
     if (!question.trim() || loading) return;
     setInput("");
     setOpen(true);
-    await ask(question);
+    try {await ask(question);} finally {refreshCredits()}
   }
 
   function submit(event: FormEvent) {
@@ -134,17 +137,17 @@ export function DashboardAiAssistant({
         </label>
         <button
           type="submit"
-          disabled={!input.trim() || loading}
+          disabled={!allowed||!input.trim() || loading}
           aria-label={isRtl ? "ارسال سؤال" : "Send question"}
           className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-500 transition hover:bg-sky-100 hover:text-sky-700 disabled:cursor-not-allowed disabled:opacity-45 dark:bg-slate-800 dark:text-slate-300"
         >
           {loading ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <ArrowRight className={cn("h-4 w-4", isRtl && "rotate-180")} />}
         </button>
-      </form>
+      </form><div className="w-full max-w-[520px]"><AIUsageIndicator feature="AI Assistant"/></div>
 
       <div className="mt-3 flex max-w-[680px] flex-wrap justify-center gap-2">
         {journalAiPrompts[language].map((prompt) => (
-          <button key={prompt} type="button" onClick={() => void askQuestion(prompt)} className="dashboard-home-chip">
+          <button disabled={!allowed} key={prompt} type="button" onClick={() => void askQuestion(prompt)} className="dashboard-home-chip">
             {prompt}
           </button>
         ))}
@@ -253,7 +256,7 @@ export function DashboardAiAssistant({
             </div>
 
             <footer className="shrink-0 border-t border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950">
-              <form onSubmit={submit} className="flex min-h-12 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 shadow-sm focus-within:border-sky-400 dark:border-slate-700 dark:bg-slate-900">
+              <AIUsageIndicator feature="AI Assistant"/><form onSubmit={submit} className="flex min-h-12 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 shadow-sm focus-within:border-sky-400 dark:border-slate-700 dark:bg-slate-900">
                 <input
                   ref={inputRef}
                   value={input}
@@ -264,7 +267,7 @@ export function DashboardAiAssistant({
                 />
                 <button
                   type="submit"
-                  disabled={!input.trim() || loading}
+                  disabled={!allowed||!input.trim() || loading}
                   className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-blue-600 to-cyan-500 text-white transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-45"
                   aria-label={isRtl ? "ارسال" : "Send"}
                 >

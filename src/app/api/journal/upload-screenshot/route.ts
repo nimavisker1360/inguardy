@@ -1,4 +1,4 @@
-import { put } from "@vercel/blob";
+import { boundedForm, chartFile, storeChart, InvalidChart } from "@/server/private-chart";
 import { NextResponse } from "next/server";
 import { resolveJournalIngestionUserId } from "@/lib/journal/prisma-trades";
 import { assertUserCanUseJournal, JournalSubscriptionError } from "@/server/mt5/subscription-service";
@@ -7,9 +7,6 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const ALLOWED_STAGES = new Set(["START", "END", "TEST"]);
-const ALLOWED_TYPES = new Set(["image/png", "image/jpeg"]);
-const MAX_FILE_SIZE_BYTES = 8 * 1024 * 1024;
-
 function sanitizePart(value: FormDataEntryValue | null) {
   return String(value || "")
     .trim()
@@ -30,11 +27,10 @@ export async function POST(request: Request) {
   }
 
   try {
-    await assertUserCanUseJournal(await resolveJournalIngestionUserId());
-    const formData = await request.formData();
+    const userId = await resolveJournalIngestionUserId();
+    await assertUserCanUseJournal(userId);
+    const formData = await boundedForm(request);
     const file = formData.get("file");
-    const tradeId = sanitizePart(formData.get("tradeId"));
-    const symbol = sanitizePart(formData.get("symbol")).toUpperCase();
     const stage = sanitizePart(formData.get("stage")).toUpperCase();
 
     if (!ALLOWED_STAGES.has(stage)) {
@@ -45,32 +41,10 @@ export async function POST(request: Request) {
       return jsonError("Screenshot file is required", 400);
     }
 
-    if (!ALLOWED_TYPES.has(file.type)) {
-      return jsonError("Only PNG and JPEG screenshots are allowed", 400);
-    }
-
-    if (file.size > MAX_FILE_SIZE_BYTES) {
-      return jsonError("Screenshot file is too large", 413);
-    }
-
-    const extension = file.type === "image/jpeg" ? "jpg" : "png";
-    const timestamp = new Date()
-      .toISOString()
-      .replace(/[-:]/g, "")
-      .replace(/\.\d{3}Z$/, "Z");
-    const pathname = `journal-screenshots/${symbol}/${tradeId}/${stage}_${symbol}_${tradeId}_${timestamp}.${extension}`;
-    const blob = await put(pathname, file, {
-      access: "public",
-      contentType: file.type,
-    });
-
-
-    return NextResponse.json({
-      success: true,
-      url: blob.url,
-      pathname: blob.pathname,
-    });
+    const url = await storeChart(userId, await chartFile(file));
+    return NextResponse.json({ success:true, url, pathname:url });
   } catch (error) {
+    if(error instanceof InvalidChart) return jsonError(error.message,400);
     if (error instanceof JournalSubscriptionError) {
       return jsonError(error.message, error.status);
     }

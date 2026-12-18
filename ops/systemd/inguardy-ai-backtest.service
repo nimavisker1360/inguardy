@@ -1,0 +1,21 @@
+[Unit]
+Description=Inguardy AI strategy backtest worker
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+User=tradivix
+Group=tradivix
+WorkingDirectory=/opt/tradivix/app
+Environment=NODE_ENV=production
+EnvironmentFile=-/etc/inguardy/openai.env
+ExecStart=/usr/local/bin/node --env-file=.env --import tsx src/workers/ai-backtest-worker.ts
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=80
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

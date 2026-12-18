@@ -1,3 +1,4 @@
+import {DateTimePreferences} from "@/components/dashboard/DateTimePreferences"
 import { redirect } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
 import { DashboardText } from "@/components/dashboard/DashboardText";
@@ -36,6 +37,7 @@ export default async function SettingsPage() {
         }}
       />
 
+      <DateTimePreferences/>
       <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0F172A]">
         <div className="flex items-start gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-700 dark:bg-slate-950 dark:text-slate-300">

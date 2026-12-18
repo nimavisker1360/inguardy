@@ -1,27 +1,19 @@
 import { Prisma } from "@prisma/client";
 import { calculateChecklistProgress } from "@/lib/checklists/calculateChecklistProgress";
 
-export const CHECKLIST_CATEGORIES = [
-  "Pre Trade",
-  "Entry Confirmation",
-  "Risk Management",
-  "Psychology",
-  "Trade Management",
-  "Exit Review",
-  "Custom",
-] as const;
-
-export const CHECKLIST_ITEM_SECTIONS = [
-  "Market Context",
-  "Setup",
-  "Entry",
-  "Risk",
-  "News",
-  "Psychology",
-  "Management",
-  "Exit",
-  "Custom",
-] as const;
+import { categories as CHECKLIST_CATEGORIES, sections as CHECKLIST_ITEM_SECTIONS } from "./run";
+import { prisma } from "@/lib/prisma";
+export { CHECKLIST_CATEGORIES, CHECKLIST_ITEM_SECTIONS };
+export function visibleTemplates(userId: string) {
+  return { OR: [{ userId }, { userId: null }] };
+}
+export async function validLinks(userId: string, ids: string[]) {
+  return (
+    !ids.length ||
+    ids.length ===
+      (await prisma.checklistTemplate.count({ where: { id: { in: ids }, ...visibleTemplates(userId) } }))
+  );
+}
 
 export const checklistTemplateInclude = {
   items: {
@@ -63,6 +55,9 @@ type NormalizedChecklistItem = {
   isRequired: boolean;
   isCritical: boolean;
   sortOrder: number;
+  allowNA: boolean;
+  expectedAnswer: string;
+  helpText: string | null;
 };
 
 export function optionalString(value: unknown) {
@@ -98,23 +93,15 @@ export function optionalBoolean(value: unknown, fallback: boolean) {
 
 export function inferChecklistItemSection(
   itemTitle: string | null | undefined,
-  templateCategory?: string | null
+  templateCategory?: string | null,
 ) {
   const title = String(itemTitle || "").toLowerCase();
 
-  if (
-    title.includes("trend") ||
-    title.includes("bias") ||
-    title.includes("direction")
-  ) {
+  if (title.includes("trend") || title.includes("bias") || title.includes("direction")) {
     return "Market Context";
   }
 
-  if (
-    title.includes("setup") ||
-    title.includes("strategy") ||
-    title.includes("plan")
-  ) {
+  if (title.includes("setup") || title.includes("strategy") || title.includes("plan")) {
     return "Setup";
   }
 
@@ -161,13 +148,17 @@ export function inferChecklistItemSection(
 
 export function normalizeTemplatePayload(
   body: ChecklistTemplatePayload,
-  options: { partial?: boolean } = {}
+  options: { partial?: boolean } = {},
 ) {
   const errors: string[] = [];
   const title = optionalString(body.title);
   const description = optionalString(body.description);
   const category = optionalString(body.category);
   const itemsInput = Array.isArray(body.items) ? body.items : [];
+  if (body.title != null && (typeof body.title !== "string" || body.title.length > 400))
+    errors.push("Use a title of up to 400 characters");
+  if (description && description.length > 10000) errors.push("Use a description of up to 10,000 characters");
+  if (itemsInput.length > 500) errors.push("A checklist may contain up to 500 rules");
 
   if (!options.partial || body.title !== undefined) {
     if (!title) {
@@ -181,14 +172,12 @@ export function normalizeTemplatePayload(
 
   const items: NormalizedChecklistItem[] = [];
 
-  itemsInput.forEach((rawItem, index) => {
-    const item =
-      rawItem && typeof rawItem === "object"
-        ? (rawItem as Record<string, unknown>)
-        : {};
+  itemsInput.slice(0, 500).forEach((rawItem, index) => {
+    const item = rawItem && typeof rawItem === "object" ? (rawItem as Record<string, unknown>) : {};
     const itemTitle = optionalString(item.title);
 
-    if (!itemTitle) {
+    if (typeof item.title !== "string" || !itemTitle || itemTitle.length > 2000) {
+      errors.push("Every rule needs a title of up to 2,000 characters");
       return;
     }
 
@@ -196,21 +185,27 @@ export function normalizeTemplatePayload(
     const id = optionalString(item.id);
     const section = optionalString(item.section ?? item.category);
 
-    if (
-      section &&
-      !(CHECKLIST_ITEM_SECTIONS as readonly string[]).includes(section)
-    ) {
+    if (section && !(CHECKLIST_ITEM_SECTIONS as readonly string[]).includes(section)) {
       errors.push(`Item "${itemTitle}" section is not supported`);
     }
 
+    if (item.expectedAnswer !== undefined && item.expectedAnswer !== "YES" && item.expectedAnswer !== "NO")
+      errors.push("Invalid expected answer");
+    const critical = optionalBoolean(item.isCritical, false);
     items.push({
       ...(id ? { id } : {}),
       title: itemTitle,
       description: optionalString(item.description),
       section,
-      isRequired: optionalBoolean(item.isRequired, false),
-      isCritical: optionalBoolean(item.isCritical, false),
-      sortOrder: Number.isInteger(parsedSortOrder) ? parsedSortOrder : index,
+      isRequired: critical || optionalBoolean(item.isRequired, false),
+      isCritical: critical,
+      allowNA: item.allowNA === true || (!critical && item.allowNA === undefined),
+      expectedAnswer: item.expectedAnswer === "NO" ? "NO" : "YES",
+      helpText: optionalString(item.helpText),
+      sortOrder:
+        Number.isSafeInteger(parsedSortOrder) && parsedSortOrder >= 0 && parsedSortOrder <= 2147483647
+          ? parsedSortOrder
+          : index,
     });
   });
 
@@ -234,7 +229,7 @@ export function normalizeTemplatePayload(
 export function serializeChecklistTemplate(
   template: Prisma.ChecklistTemplateGetPayload<{
     include: typeof checklistTemplateInclude;
-  }>
+  }>,
 ) {
   return {
     ...template,
@@ -245,7 +240,7 @@ export function serializeChecklistTemplate(
 export function serializeTradeChecklist(
   checklist: Prisma.TradeChecklistGetPayload<{
     include: typeof tradeChecklistInclude;
-  }>
+  }>,
 ) {
   const { checklistTemplate, ...payload } = checklist;
 
@@ -260,13 +255,10 @@ export function serializeTradeChecklist(
           itemCount: checklistTemplate.items.length,
         }
       : null,
-    requiredIncompleteCount:
-      checklist.requiredTotalCount - checklist.requiredCompletedCount,
+    requiredIncompleteCount: checklist.requiredTotalCount - checklist.requiredCompletedCount,
   };
 }
 
-export function progressFromAnswers(
-  answers: Array<{ checked: boolean; isRequiredSnapshot: boolean }>
-) {
+export function progressFromAnswers(answers: Array<{ checked: boolean; isRequiredSnapshot: boolean }>) {
   return calculateChecklistProgress(answers);
 }

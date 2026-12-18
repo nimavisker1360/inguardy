@@ -396,6 +396,7 @@ const hiddenNavbarPrefixes = [
   "/admin",
   "/economic-calendar",
   "/premium",
+  "/assessment",
   "/sign-up",
   "/sign-in",
   "/login",

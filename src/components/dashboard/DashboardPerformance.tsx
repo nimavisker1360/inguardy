@@ -1,6 +1,8 @@
 "use client";
+import {LocalTime} from "@/components/LocalTime";
 
 import Link from "next/link";
+import { DisciplineCard } from "@/components/discipline/Card";
 import { useRouter } from "next/navigation";
 import { MetricCard, ProfitRing, ResultCounts, SemiGauge } from "@/components/dashboard/DashboardMetrics";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -472,6 +474,7 @@ export function DashboardPerformance({
         <Link href="/dashboard/settings" aria-label={copy.settings} className={cn(dashboardControlClass, "col-start-2 row-start-1 grid w-9 shrink-0 place-items-center")}><Settings className="h-3.5 w-3.5" aria-hidden="true" /></Link>
       </div>
 
+      <DisciplineCard key={activeAccountId} accountId={activeAccountId} />
       <div aria-busy={loading} className={cn("grid gap-2.5 [@container_(min-width:20rem)]:grid-cols-2 [@container_(min-width:38rem)]:grid-cols-6 [@container_(min-width:64rem)]:grid-cols-5", loading && "opacity-60")}>
         <MetricCard
           label={copy.tradeWin}
@@ -551,7 +554,7 @@ export function DashboardPerformance({
             <div className="max-h-[325px] overflow-y-auto px-4">
               {visibleTrades.length ? visibleTrades.map((trade) => {
                 const date = tradeDate(trade);
-                return <Link href={`/journal/${trade.id}`} key={trade.id} className="grid grid-cols-[1fr_1fr_auto] items-center gap-3 border-b border-slate-100 py-3 text-xs transition hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/50"><span className="text-slate-500">{date?.toLocaleDateString(isFa ? "fa-IR" : "en-US") || "—"}</span><span className="font-bold text-slate-900 dark:text-white">{trade.symbol}</span><strong className={trade.profitLoss >= 0 ? "text-emerald-500" : "text-rose-500"}>{formatMoney(trade.profitLoss, currency)}</strong></Link>;
+                return <Link href={`/journal/${trade.id}`} key={trade.id} className="grid grid-cols-[1fr_1fr_auto] items-center gap-3 border-b border-slate-100 py-3 text-xs transition hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/50"><span className="text-slate-500">{date?<LocalTime value={date} part="date"/>:"—"}</span><span className="font-bold text-slate-900 dark:text-white">{trade.symbol}</span><strong className={trade.profitLoss >= 0 ? "text-emerald-500" : "text-rose-500"}>{formatMoney(trade.profitLoss, currency)}</strong></Link>;
               }) : <EmptyChart text={copy.noData} />}
             </div>
             <Link href="/journal" className="block py-3 text-center text-xs font-bold text-violet-600">{copy.viewMore}</Link>

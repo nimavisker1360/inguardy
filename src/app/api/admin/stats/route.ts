@@ -1,11 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/server-auth";
-import {
-  apiJson,
-  handleApiError,
-  serializePayment,
-  serializeSubscription,
-} from "@/lib/payments-api";
+import { apiJson, handleApiError, serializePayment, serializeSubscription } from "@/lib/payments-api";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +8,13 @@ export async function GET() {
   try {
     await requireAdmin();
 
+    const [playbookUsage] = await prisma.$queryRaw<
+      { tokens: string; estimatedUsd: string | null; missing: number }[]
+    >`
+      SELECT COALESCE(sum((usage->>'input')::bigint + (usage->>'output')::bigint),0)::text tokens,
+       sum((usage->>'estimatedUsd')::numeric)::text "estimatedUsd",
+       count(*) FILTER (WHERE usage->>'estimatedUsd' IS NULL)::int missing
+      FROM "AiBacktestJob" WHERE kind='compose' AND usage IS NOT NULL`;
     const db = prisma as any;
     const now = new Date();
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -39,7 +41,7 @@ export async function GET() {
       db.user.count(),
       db.subscription.count({
         where: {
-          status: { in: ["ACTIVE", "MANUAL"] },
+          startedAt:{lte:now},status: { in: ["ACTIVE", "MANUAL"] },
           expiresAt: { gt: now },
         },
       }),
@@ -124,9 +126,27 @@ export async function GET() {
       }),
     ]);
 
+    const whop = { provider: "whop", environment: "production" };
+    const [gross, pending, failed, review] = await prisma.$transaction([
+      prisma.checkoutAttempt.aggregate({
+        where: { ...whop, confirmedAt: { not: null } },
+        _sum: { paid: true, refunded: true },
+        _count: true,
+      }),
+      prisma.checkoutAttempt.count({ where: { ...whop, status: { in: ["creating", "pending"] } } }),
+      prisma.checkoutAttempt.count({ where: { ...whop, status: "failed" } }),
+      prisma.checkoutAttempt.count({ where: { ...whop, review: { not: null } } }),
+    ]);
     return apiJson({
       success: true,
       stats: {
+        whopGross:gross._sum.paid?.toFixed(2)??"0.00",
+        whopRevenue: gross._sum.paid?.minus(gross._sum.refunded ?? 0).toFixed(2) ?? "0.00",
+        whopConfirmed: gross._count,
+        whopPending: pending,
+        whopFailed: failed,
+        whopReview: review,
+        playbookUsage,
         totalUsers,
         activePaidSubscriptions,
         trialUsers,

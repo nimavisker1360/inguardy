@@ -8,6 +8,9 @@ export type Candle = {
   low: number;
   close: number;
   volume?: number;
+  spreadPoints?: number;
+  realVolume?: number;
+  closeAt?: string;
 };
 
 export type MarketTimeframe = "M5" | "M15" | "H1" | "H4" | "D1";
@@ -165,7 +168,7 @@ function parseTwelveDataCandles(values: TwelveDataCandle[] | undefined) {
     }
 
     return {
-      time: new Date(value.datetime).toISOString(),
+      time: new Date(/^\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d$/.test(value.datetime)?value.datetime.replace(" ","T")+"Z":value.datetime).toISOString(),
       open,
       high,
       low,

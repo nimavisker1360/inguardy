@@ -1,3 +1,5 @@
+import { personalSandbox } from "@/server/payments/whop-sandbox/personal";
+import { whopEnabled } from "@/lib/billing";
 import { prisma } from "@/lib/prisma";
 import { lockPaymentUser } from "@/server/payments/activate-payment";
 import { deriveTronDepositAddress, getTronDepositWallet } from "@/server/payments/tron-wallet";
@@ -17,6 +19,7 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   try {
     const user = await requireUser();
+    if (personalSandbox(user.id) || whopEnabled()) return apiError("Checkout retired",410);
     const body = (await request.json()) as Record<string, unknown>;
     const planId = typeof body.planId === "string" ? body.planId.trim() : "";
     const network = parsePaymentNetwork(body.network);
@@ -39,6 +42,7 @@ export async function POST(request: Request) {
     const plan = await prisma.plan.findFirst({
       where: {
         id: planId,
+        tier: null,
         isActive: true,
       },
     });

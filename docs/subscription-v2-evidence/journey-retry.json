@@ -1,0 +1,21 @@
+{
+  "COACH_180D": {
+    "catalog": true,
+    "statuses": {
+      "pub": 200,
+      "admin": 403,
+      "growth": 307,
+      "cert": 307,
+      "bill": 200,
+      "ai": 200,
+      "back": 200,
+      "home": 200
+    },
+    "progress": 1,
+    "credits": 3,
+    "balance": 20,
+    "authorization": true,
+    "errors": [],
+    "browser": true
+  }
+}

@@ -1,11 +1,12 @@
+import {billedRequest} from "@/server/ai/meter"
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { claimMarketRadarAnalysis } from "@/lib/market-radar-access";
 import { authErrorResponse, requireUser } from "@/lib/server-auth";
 import { subscriptionAccessResponse } from "@/lib/subscription";
 import { aiQuotaResponse } from "@/server/ai/daily-quota";
-import { GeminiClientError } from "@/server/ai/gemini-client";
-import { analyzeMarketWithGemini } from "@/server/ai/market-radar-service";
+import { OpenAiClientError } from "@/server/ai/openai-client";
+import { analyzeMarket } from "@/server/ai/market-radar-service";
 import { MarketDataProviderError } from "@/server/market/market-data-service";
 import { twelveDataLicensed } from "@/server/market/twelve-data-access";
 
@@ -21,7 +22,10 @@ function jsonError(error: string, status: number, extra: Record<string, unknown>
   return NextResponse.json({ ok: false, error, ...extra }, { status, headers: { "Cache-Control": "private, no-store" } });
 }
 
-export async function POST(request: Request) {
+export async function POST(request: Request){
+ return billedRequest(request,()=>runPost(request))
+}
+async function runPost(request: Request) {
   try {
     const user = await requireUser();
     if (!twelveDataLicensed("ai-market-radar")) {
@@ -35,7 +39,7 @@ export async function POST(request: Request) {
     }
 
     const analysisAccess = await claimMarketRadarAnalysis(user.id);
-    const result = await analyzeMarketWithGemini({ userId: user.id, ...body.data });
+    const result = await analyzeMarket({ userId: user.id, ...body.data });
 
     return NextResponse.json({
       ok: true,
@@ -65,8 +69,8 @@ export async function POST(request: Request) {
       return jsonError(error.message, error.status);
     }
 
-    if (error instanceof GeminiClientError) {
-      const status = error.message.includes("GEMINI_API_KEY") ? 500 : 502;
+    if (error instanceof OpenAiClientError) {
+      const status = error.status;
       return jsonError(error.message, status);
     }
 

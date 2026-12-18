@@ -22,7 +22,7 @@ export type AnalyticsOverview = {
   averageWin: number;
   averageLoss: number;
   profitFactor: number | null;
-  averageRR: number;
+  averageRR: number | null;
   bestTrade: AnalyticsTradeReference | null;
   worstTrade: AnalyticsTradeReference | null;
   maxDrawdown: number;

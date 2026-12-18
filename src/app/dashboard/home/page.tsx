@@ -1,3 +1,10 @@
+import { enabled } from "@/server/dna/model";
+import { PlanTools } from "@/components/dashboard/PlanTools";
+import { paidTier } from "@/server/plan-tools";
+import { dashboardReceipt } from "@/server/payments/dashboard-receipt";
+import { PaymentWelcome } from "@/components/dashboard/PaymentWelcome";
+import { DashboardEntry } from "@/components/dna/Entry";
+import { LearningWidget } from "@/components/academy/LearningWidget";
 import { DashboardOverview } from "@/components/dashboard/DashboardOverview";
 import { FirstDashboardVisit } from "@/components/dashboard/FirstDashboardVisit";
 import { redirect } from "next/navigation";
@@ -39,7 +46,15 @@ export default async function HomePage({ searchParams }: HomePageProps) {
         message: null,
       }, null];
 
+  const receiptKey = getSingleParam(params.receipt);
+  const receipt = user ? await dashboardReceipt(user.id, receiptKey) : null;
   const dashboard = (
+    <>
+    {receiptKey && !receipt && <p role="status" className="mb-4 rounded-xl border p-4">Receipt unavailable. Sign in with the account used at checkout.</p>}
+    {receipt && user && <PaymentWelcome userId={user.id} receipt={receipt} expanded={!!receiptKey} />}
+    {user && <PlanTools tier={await paidTier(user.id)} />}
+    {enabled() && !receiptKey && <DashboardEntry />}
+    {user && <LearningWidget userId={user.id} />}
     <DashboardOverview
       userId={user?.id}
       userName={user?.name}
@@ -51,9 +66,10 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       canUseAutoSync={journalAccess.canUseJournal}
       subscription={subscription}
     />
+    </>
   );
 
-  return user?.accountSetupPromptHandledAt === null
-    ? <FirstDashboardVisit from="home">{dashboard}</FirstDashboardVisit>
+  return !receipt && user?.accountSetupPromptHandledAt === null
+    ? <FirstDashboardVisit assessment={enabled()} from="home">{dashboard}</FirstDashboardVisit>
     : dashboard;
 }

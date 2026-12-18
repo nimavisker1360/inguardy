@@ -1,3 +1,5 @@
+import {LocalTime} from "@/components/LocalTime";
+import {journalCheck} from "@/lib/checklists/repository"
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -57,16 +59,11 @@ function formatMoney(value: number | null | undefined, currency = "USD", signed 
   return `${value > 0 ? "+" : "-"}${absolute}`;
 }
 
-function formatTime(value: string | null | undefined, language: Language) {
+function formatTime(value: string | null | undefined) {
   if (!value) return "–";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "–";
-  return date.toLocaleTimeString(language === "fa" ? "fa-IR" : "en-GB", {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-  });
+  return <LocalTime value={value} part="time"/>;
 }
 
 function formatDuration(openTime: string | null, closeTime: string | null) {
@@ -134,12 +131,12 @@ function TradeRow({ trade, language, accountId, currency }: { trade: JournalTrad
       <TradeCell href={detailHref} className="font-medium text-slate-900 dark:text-slate-100">{formatNumber(trade.takeProfit, 5)}</TradeCell>
       <TradeCell href={detailHref} className="font-medium text-slate-900 dark:text-slate-100">{trade.riskAmount ? formatMoney(-Math.abs(trade.riskAmount), currency) : "–"}</TradeCell>
       <TradeCell href={detailHref} className="font-medium text-slate-900 dark:text-slate-100">{formatNumber(trade.stopLoss, 5)}</TradeCell>
-      <TradeCell href={detailHref} className="font-medium text-slate-900 dark:text-slate-100">{formatTime(trade.openTime, language)}</TradeCell>
+      <TradeCell href={detailHref} className="font-medium text-slate-900 dark:text-slate-100">{formatTime(trade.openTime)}</TradeCell>
       <TradeCell href={detailHref} className="font-bold text-slate-950 dark:text-white">{trade.symbol}</TradeCell>
       <TradeCell href={detailHref}><span className={cn("rounded-full px-2 py-1 text-xs font-bold", side === "BUY" ? "bg-cyan-50 text-cyan-600 dark:bg-cyan-500/15 dark:text-cyan-300" : "bg-orange-50 text-orange-600 dark:bg-orange-500/15 dark:text-orange-300")}>{side}</span></TradeCell>
       <TradeCell href={detailHref} className="font-medium text-slate-900 dark:text-slate-100">{formatDuration(trade.openTime, trade.closeTime)}</TradeCell>
       <TradeCell href={detailHref} className="text-slate-600 dark:text-slate-300">{trade.session || "–"}</TradeCell>
-      <TradeCell href={detailHref} className="font-medium text-slate-900 dark:text-slate-100">{formatTime(trade.closeTime, language)}</TradeCell>
+      <TradeCell href={detailHref} className="font-medium text-slate-900 dark:text-slate-100">{formatTime(trade.closeTime)}</TradeCell>
       <TradeCell href={detailHref} className="max-w-44 truncate text-slate-600 dark:text-slate-300">{trade.accountNumber || "–"}</TradeCell>
       <TradeCell href={detailHref}><span className={cn("rounded-full px-2.5 py-1 text-xs font-semibold", reviewStatus(trade.strategyReview) === "Reviewed" ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300" : "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-300")}>{reviewStatus(trade.strategyReview)}</span></TradeCell>
       <td className="px-3 py-2 text-center"><DeleteTradeButton tradeId={trade._id} symbol={trade.symbol} language={language} compact /></td>
@@ -160,6 +157,9 @@ export default async function JournalPage({ searchParams }: JournalPageProps) {
   const languageCookie = cookieStore.get(LANGUAGE_COOKIE_KEY)?.value;
   const language: Language = languageCookie === "en" || languageCookie === "fa" ? languageCookie : DEFAULT_LANGUAGE;
   const params = (await searchParams) || {};
+  const checkId=first(params.check)
+  const check=checkId?await journalCheck(session.user.id,checkId):null
+  if(checkId&&!check)redirect("/journal/checklists?tab=history")
   const preferenceCookieName = `inguardy_journal_account_${encodeURIComponent(session.user.id)}`;
   const requestedAccountId = first(params.accountId) ?? cookieStore.get(preferenceCookieName)?.value;
   const accountRecords = await prisma.tradingAccount.findMany({
@@ -308,7 +308,7 @@ export default async function JournalPage({ searchParams }: JournalPageProps) {
         </form>
       </details>
 
-      <details className="rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#111827]"><summary className="flex cursor-pointer list-none items-center justify-between px-5 py-4 marker:hidden [&::-webkit-details-marker]:hidden"><div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white"><Plus className="h-4 w-4 text-cyan-500" />{language === "fa" ? "افزودن یا ایمپورت معامله" : "Add or import trades"}</div><ChevronDown className="h-4 w-4 text-slate-400" /></summary><div className="space-y-4 border-t border-slate-100 p-4 dark:border-slate-800" data-dashboard-tour="journal-manual-entry"><ManualTradeForm accountId={activeAccount?.id} accountLabel={activeAccountNumber || undefined} /><TradeImportPanel /></div></details>
+      <details id="new-trade" open={!!check} className="scroll-mt-24 rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#111827]"><summary className="flex cursor-pointer list-none items-center justify-between px-5 py-4 marker:hidden [&::-webkit-details-marker]:hidden"><div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white"><Plus className="h-4 w-4 text-cyan-500" />{language === "fa" ? "افزودن یا ایمپورت معامله" : "Add or import trades"}</div><ChevronDown className="h-4 w-4 text-slate-400" /></summary><div className="space-y-4 border-t border-slate-100 p-4 dark:border-slate-800" data-dashboard-tour="journal-manual-entry"><ManualTradeForm key={check?.id} check={check} accountId={check?.accountId || activeAccount?.id} accountLabel={check?.accountId ? accountRecords.find(a=>a.id===check.accountId)?.name : activeAccountNumber || undefined} /><TradeImportPanel /></div></details>
 
       <section data-dashboard-tour="journal-trade-list" className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#111827]">
         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4 dark:border-slate-800"><div><h2 className="text-base font-bold text-slate-950 dark:text-white">{language === "fa" ? "معاملات" : "Trades"}</h2><p className="mt-0.5 text-xs text-slate-500">{pagination.total} {language === "fa" ? "معامله — برای مشاهده جزئیات روی ردیف کلیک کنید" : "trades — click a row to view details"}</p></div><Settings2 className="h-5 w-5 text-slate-400" /></div>

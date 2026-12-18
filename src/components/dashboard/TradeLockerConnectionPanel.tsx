@@ -1,4 +1,5 @@
 "use client";
+import {LocalTime} from "@/components/LocalTime";
 
 import { AlertCircle, CheckCircle2, Clock3, RefreshCw, RotateCcw, Unplug } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -8,7 +9,7 @@ import { cn } from "@/lib/utils";
 
 function formatDate(value: string | null, language: string) {
   if (!value) return language === "fa" ? "هنوز انجام نشده" : "Not synced yet";
-  return new Intl.DateTimeFormat(language === "fa" ? "fa-IR" : "en-US", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+  return <LocalTime value={value}/>;
 }
 
 export function TradeLockerConnectionPanel({

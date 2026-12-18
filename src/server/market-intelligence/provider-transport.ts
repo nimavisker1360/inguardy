@@ -12,6 +12,7 @@ type Endpoint = "quote" | "time_series" | "api_usage";
 type Outcome<T> = { data: T; issue?: undefined } | { data: null; issue: ProviderIssue };
 type Cached = { expires: number; pending?: string; result?: Outcome<unknown> };
 type State = {
+  adminLimits?: {minute?:number;daily?:number};
   minute?: number; minuteLocal?: number; day?: number; dayLocal?: number;
   blockedUntil?: number; blockIssue?: ProviderIssue; failures?: number;
   lastSuccess?: ProviderEvent; lastFailure?: ProviderEvent; usage?: ProviderUsage; usageDayLocal?: number; usageCredential?: string;
@@ -28,9 +29,14 @@ const budget = (name: string, fallback: number, ceiling: number) => {
   return Number.isSafeInteger(value) && value > 0 ? Math.min(value, ceiling) : fallback;
 };
 export const globalLimits = () => ({
-  minute: budget("MARKET_TWELVE_DATA_CREDITS_PER_MINUTE", 6, 6),
-  day: budget("MARKET_TWELVE_DATA_DAILY_BUDGET", 650, 650),
+  minute: budget("MARKET_TWELVE_DATA_CREDITS_PER_MINUTE", 6, Number.MAX_SAFE_INTEGER),
+  day: budget("MARKET_TWELVE_DATA_DAILY_BUDGET", 650, Number.MAX_SAFE_INTEGER),
 });
+
+function effectiveLimits(state:State){
+ const fallback=globalLimits()
+ return {minute: state.adminLimits?.minute??fallback.minute,day:state.adminLimits?.daily??fallback.day}
+}
 
 async function changeState<T>(action: (state: State) => T): Promise<T> {
   return prisma.$transaction(async tx => {
@@ -38,6 +44,9 @@ async function changeState<T>(action: (state: State) => T): Promise<T> {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(318021, 12)`;
     const row = await tx.marketIntelligenceConfig.findUnique({ where: { id: stateId } });
     const state = (row?.settings as State | undefined) ?? {};
+    const config=await tx.marketIntelligenceConfig.findUnique({where:{id:"market-history-v1"}})
+    const cap=(config?.id==="market-history-v1"?config.settings:undefined) as {minute?:number;daily?:number}|undefined
+    state.adminLimits={minute:cap?.minute,daily:cap?.daily}
     const result = action(state);
     const settings = state as Prisma.InputJsonObject;
     await tx.marketIntelligenceConfig.upsert({ where: { id: stateId }, create: { id: stateId, settings }, update: { settings } });
@@ -53,7 +62,7 @@ export function endpointCredits(endpoint: Endpoint, query: Record<string, string
 
 function reserve(state: State, now: number, weight: number, consumer: TwelveDataConsumer): ProviderIssue | null {
   if ((state.blockedUntil ?? 0) > now) return state.blockIssue ?? "unavailable";
-  const limits = globalLimits();
+  const limits = effectiveLimits(state);
   const currentDay = Math.floor(now / day);
   const currentMinute = Math.floor(now / minute);
   const recentUsage = state.usage && Math.floor(Date.parse(state.usage.checkedAt) / day) === currentDay ? state.usage : undefined;
@@ -147,7 +156,7 @@ async function request<T>(consumer: TwelveDataConsumer, endpoint: Endpoint, quer
   while (Date.now() < until) {
     started = Date.now();
     const slot = await changeState(state => {
-      if (!diagnostics && (state.usageCredential !== credential || !state.usage?.plan || state.usage.plan.toLowerCase() === "basic")) {
+      if (!diagnostics && (state.usageCredential !== credential || !state.usage?.plan || started-Date.parse(state.usage.checkedAt)>day || state.usage.plan.toLowerCase() === "basic")) {
         return { issue: "disabled" } as const;
       }
       const cache = compactCache(state, started);
@@ -280,7 +289,7 @@ export async function providerReport() {
     minute: sameMinute ? state.minuteByModule?.[consumer] ?? 0 : 0,
   }));
   return {
-    limits: globalLimits(), usage: state.usage ?? null, totalToday, byModule,
+    limits: effectiveLimits(state), usage: state.usage ?? null, totalToday, byModule,
     priorToday: Math.max(0, totalToday - byModule.reduce((sum, item) => sum + item.today, 0)),
     minuteLeft: state.providerMinute?.at === Math.floor(now / minute) ? state.providerMinute.left : null,
     lastSuccess: state.lastSuccess ?? null, lastFailure: state.lastFailure ?? null,
@@ -292,3 +301,6 @@ export async function providerReport() {
 export function recordInstrumentCheck(test: InstrumentCheck) {
   return changeState(state => { state.checks = { ...state.checks, [test.symbol]: test }; });
 }
+
+
+

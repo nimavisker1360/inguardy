@@ -1,4 +1,6 @@
 "use client";
+import { displayRR } from "@/lib/risk-reward";
+import {useClock} from "@/components/LocalTime";
 
 import Link from "next/link";
 import { useState } from "react";
@@ -1218,7 +1220,7 @@ function RecentTradesTable({
               <div className="grid grid-cols-3 gap-2 sm:min-w-[360px]">
                 <TradeMetric label={copy.symbolPanel.trades} value={formatNumber(group.trades.length, 0)} tone="blue" />
                 <TradeMetric label={copy.trades.pnl} value={formatMoney(group.totalPnl)} tone={pnlTone(group.totalPnl)} />
-                <TradeMetric label="RR" value={formatNumber(group.averageRr, 2)} tone="amber" />
+                <TradeMetric label="RR" value={displayRR(group.averageRr)} tone="amber" />
               </div>
               <ChevronDown className="recent-date-chevron hidden h-4 w-4 shrink-0 text-slate-400 transition-transform print:hidden sm:block" />
             </summary>
@@ -1242,7 +1244,7 @@ function RecentTradesTable({
                     <div className="grid grid-cols-3 gap-2 sm:min-w-[360px]">
                       <TradeMetric label={copy.symbolPanel.trades} value={formatNumber(symbolGroup.trades.length, 0)} tone="blue" />
                       <TradeMetric label={copy.trades.pnl} value={formatMoney(symbolGroup.totalPnl)} tone={pnlTone(symbolGroup.totalPnl)} />
-                      <TradeMetric label="RR" value={formatNumber(symbolGroup.averageRr, 2)} tone="amber" />
+                      <TradeMetric label="RR" value={displayRR(symbolGroup.averageRr)} tone="amber" />
                     </div>
                   </summary>
 
@@ -1256,7 +1258,7 @@ function RecentTradesTable({
                                 {localizedDirection(trade.direction, copy)}
                               </span>
                               <span className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-xs font-semibold text-slate-300 print:border-slate-300 print:bg-white print:text-slate-700">
-                                RR {formatNumber(trade.rr, 2)}
+                                RR {displayRR(trade.rr)}
                               </span>
                             </div>
                             <p className="mt-2 truncate text-sm text-slate-400 print:text-slate-600">
@@ -1546,7 +1548,7 @@ function buildTradeReportText(tradeReport: JournalReport["tradeReports"][number]
     `Opened At: ${trade.openedAt || "-"}`,
     `Closed At: ${trade.closedAt || "-"}`,
     `PnL: ${trade.pnl}`,
-    `RR: ${trade.rr ?? "-"}`,
+    `RR: ${displayRR(trade.rr)}`,
     `Setup: ${trade.setup || "-"}`,
     `Session: ${trade.session || "-"}`,
     `Emotion: ${trade.emotion || "-"}`,
@@ -1802,6 +1804,7 @@ function TradeReportFilesPanel({
 }) {
   const copy = COPY[language];
   const ui = REPORT_UI[language].reportFiles;
+  const {format}=useClock();
   const groupedTradeReports = groupTradeReportsByDate(report.tradeReports, language);
 
   if (report.tradeReports.length === 0) {
@@ -1869,9 +1872,9 @@ function TradeReportFilesPanel({
                           </span>
                         </div>
                         <div className="mt-2 grid gap-2 text-xs text-slate-400 print:text-slate-600 sm:grid-cols-2 xl:grid-cols-4">
-                          <span className="min-w-0 truncate">{formatDate(trade.openedAt, language)}</span>
+                          <span className="min-w-0 truncate">{trade.openedAt?format(trade.openedAt):"—"}</span>
                           <span className="min-w-0 truncate">{trade.accountNumber || trade.accountName}</span>
-                          <span className="min-w-0 truncate">RR {formatNumber(trade.rr, 2)}</span>
+                          <span className="min-w-0 truncate">RR {displayRR(trade.rr)}</span>
                           <span className="min-w-0 truncate">{trade.setup || trade.session || ui.noSetup}</span>
                         </div>
                       </div>
@@ -1995,10 +1998,10 @@ function TradeReportFilesPanel({
                           <ReportInfoPanel
                             title={ui.execution}
                             rows={[
-                              { label: ui.entry, value: trade.openedAt ? formatDate(trade.openedAt, language) : "-" },
-                              { label: ui.exit, value: trade.closedAt ? formatDate(trade.closedAt, language) : "-" },
+                              { label: ui.entry, value: trade.openedAt ? format(trade.openedAt) : "-" },
+                              { label: ui.exit, value: trade.closedAt ? format(trade.closedAt) : "-" },
                               { label: "PnL", value: formatMoney(trade.pnl), tone: pnlTone(trade.pnl) },
-                              { label: "RR", value: formatNumber(trade.rr, 2) },
+                              { label: "RR", value: displayRR(trade.rr) },
                             ]}
                           />
                           <ReportInfoPanel
@@ -2077,6 +2080,7 @@ export function ReportsContent({
   const { language } = useLanguage();
   const copy = COPY[language];
   const ui = REPORT_UI[language];
+  const {format}=useClock();
   const summary = report.summary;
   const showAccountAiSummary = false;
   const [activeView, setActiveView] = useState<ReportView>("performance");
@@ -2169,12 +2173,12 @@ export function ReportsContent({
       <div className="grid gap-3 md:grid-cols-3">
         <StatCard label={copy.stats.totalTrades} value={formatNumber(summary.totalTrades, 0)} tone="blue" />
         <StatCard label={copy.stats.closedOpen} value={`${summary.closedTrades} / ${summary.openTrades}`} />
-        <StatCard label={copy.stats.averageRr} value={formatNumber(summary.averageRR, 2)} tone="amber" />
+        <StatCard label={copy.stats.averageRr} value={displayRR(summary.averageRR)} tone="amber" />
       </div>
 
       <Panel
         title={copy.executive.title}
-        subtitle={`${copy.executive.generated} ${formatDate(report.generatedAt, language)}${rawSymbol ? ` ${copy.executive.for} ${rawSymbol.toUpperCase()}` : ""}`}
+        subtitle={`${copy.executive.generated} ${format(report.generatedAt)}${rawSymbol ? ` ${copy.executive.for} ${rawSymbol.toUpperCase()}` : ""}`}
         icon={BarChart3}
         tourId="reports-executive"
       >

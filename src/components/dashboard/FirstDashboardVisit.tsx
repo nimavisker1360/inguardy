@@ -1,13 +1,16 @@
 "use client";
 
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Entry } from "@/components/dna/Entry";
 import { useRouter } from "next/navigation";
 import { claimAccountSetupPrompt } from "@/app/dashboard/account-setup";
 
-export function FirstDashboardVisit({ children, from }: {
+export function FirstDashboardVisit({ children, from, assessment }: {
+  assessment?: boolean;
   children: ReactNode;
   from: "dashboard" | "home";
 }) {
+  const [offer,setOffer]=useState(false);
   const router = useRouter();
   const request = useRef<Promise<boolean> | null>(null);
   const [showDashboard, setShowDashboard] = useState(false);
@@ -19,7 +22,7 @@ export function FirstDashboardVisit({ children, from }: {
     void request.current.then((showPrompt) => {
       if (!active) return;
 
-      if (showPrompt) {
+      if(showPrompt && assessment){setOffer(true)} else if (showPrompt) {
         router.replace(`/dashboard/accounts/new?from=${from}`);
       } else {
         setShowDashboard(true);
@@ -29,7 +32,8 @@ export function FirstDashboardVisit({ children, from }: {
     });
 
     return () => { active = false; };
-  }, [from, router]);
+  }, [from, router, assessment]);
 
+  if(offer)return <Entry onLater={()=>router.replace(`/dashboard/accounts/new?from=${from}`)} />;
   return showDashboard ? children : null;
 }

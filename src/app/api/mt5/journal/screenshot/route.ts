@@ -61,7 +61,7 @@ export async function POST(request: Request) {
       },
     });
 
-    const upload = await uploadJournalScreenshot(parsed.data);
+    const upload = await uploadJournalScreenshot(parsed.data, verified.userId);
     const type = toScreenshotType(parsed.data.type);
 
     if (!trade) {

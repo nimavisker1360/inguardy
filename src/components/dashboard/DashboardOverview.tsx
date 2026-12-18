@@ -1,7 +1,9 @@
 "use client";
+import {LocalTime} from "@/components/LocalTime";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { DisciplineCard } from "@/components/discipline/Card";
 import {
   Activity,
   AlertTriangle,
@@ -44,7 +46,6 @@ import { cn } from "@/lib/utils";
 import type { SubscriptionDashboardState } from "@/lib/subscription";
 
 const DASHBOARD_REFRESH_INTERVAL_MS = 2_000;
-const DASHBOARD_DATE_TIME_ZONE = "UTC";
 
 type EconomicEventDto = {
   id: string;
@@ -223,23 +224,17 @@ function formatOpenTradesDetail(count: number, language: "en" | "fa") {
   return `${count} open`;
 }
 
-function formatEventTime(eventTime: string, language: "en" | "fa") {
+function formatEventTime(eventTime: string) {
   const date = new Date(eventTime);
 
   if (Number.isNaN(date.getTime())) {
     return eventTime;
   }
 
-  return new Intl.DateTimeFormat(language === "fa" ? "fa-IR-u-ca-gregory" : "en-US", {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: DASHBOARD_DATE_TIME_ZONE,
-  }).format(date);
+  return <LocalTime value={date}/>;
 }
 
-function formatTradeDateTime(trade: TradeDto, language: "en" | "fa") {
+function formatTradeDateTime(trade: TradeDto) {
   const value = trade.openedAt || trade.closedAt || trade.createdAt;
 
   if (!value) {
@@ -252,14 +247,7 @@ function formatTradeDateTime(trade: TradeDto, language: "en" | "fa") {
     return value;
   }
 
-  return new Intl.DateTimeFormat(language === "fa" ? "fa-IR-u-ca-gregory" : "en-US", {
-    month: "short",
-    day: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: DASHBOARD_DATE_TIME_ZONE,
-  }).format(date);
+  return <LocalTime value={date}/>;
 }
 
 function isTradeReviewed(trade: TradeDto) {
@@ -1274,7 +1262,7 @@ function RecentTradeSummary({
                       {trade.symbol}
                     </div>
                     <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                      {formatTradeDateTime(trade, language)}
+                      {formatTradeDateTime(trade)}
                     </div>
                   </div>
                   <TradeDirectionBadge direction={trade.direction} />
@@ -1318,7 +1306,6 @@ function MarketRiskCard({
   events,
   loaded,
   labels,
-  language,
 }: {
   events: EconomicEventDto[];
   loaded: boolean;
@@ -1356,7 +1343,7 @@ function MarketRiskCard({
           <div className="flex flex-col gap-1">
             <strong>{labels.nextHighImpact}</strong>
             <span>
-              {formatEventTime(nextEvent.eventTime, language)} - {nextEvent.currency} - {nextEvent.name}
+              {formatEventTime(nextEvent.eventTime)} - {nextEvent.currency} - {nextEvent.name}
             </span>
           </div>
         ) : (
@@ -1699,6 +1686,7 @@ export function DashboardOverview({
         subscription={subscription}
       />
 
+      <DisciplineCard key={activeAccountId} accountId={activeAccountId} />
       <AccountConnectionWizard
         open={accountConnectionWizardOpen}
         canUseAutoSync={canUseAutoSync}

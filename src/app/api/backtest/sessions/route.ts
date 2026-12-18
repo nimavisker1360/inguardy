@@ -1,3 +1,4 @@
+import {planLimits} from "@/server/market/policy"
 import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -198,6 +199,8 @@ export async function POST(request: Request) {
     if (!parsed.success) return errorResponse("Invalid backtest session settings.", 400);
 
     const input = parsed.data;
+    const limits=await planLimits(user.id)
+    if(limits.replay===false||limits.symbols&&!limits.symbols.includes(input.symbol)||limits.frames&&!limits.frames.some(f=>f===input.timeframe))return errorResponse("Replay is unavailable for this plan or instrument.",403)
     if (!(await referencesBelongToUser(user.id, input.accountId, input.playbookId))) {
       return errorResponse("The selected account or playbook is not available.", 400);
     }
@@ -225,6 +228,7 @@ export async function POST(request: Request) {
           endDate: new Date(`${input.endDate}T23:59:59.000Z`),
           historySize: input.historySize,
           historyDays: input.historyDays,
+          referenceDataset: input.referenceDataset,
           speed: input.speed,
           replayStartTime: input.replayStartTime ? new Date(input.replayStartTime) : null,
           currentCandleTime: input.currentCandleTime ? new Date(input.currentCandleTime) : null,

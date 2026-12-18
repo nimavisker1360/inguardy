@@ -1,29 +1,59 @@
+import {billedRequest,invalidResult} from "@/server/ai/meter"
+import { personalSandbox } from "@/server/payments/whop-sandbox/personal";
+import { registry } from "@/server/payments/whop-sandbox/store";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import prisma from "@/lib/prisma";
 import { authErrorResponse, requireUser } from "@/lib/server-auth";
-import { requireFeatureAccess, subscriptionAccessResponse } from "@/lib/subscription";
+import {
+  requireFeatureAccess,
+  subscriptionAccessResponse,
+} from "@/lib/subscription";
 import { aiQuotaResponse } from "@/server/ai/daily-quota";
-import { GeminiClientError } from "@/server/ai/gemini-client";
-import { answerTradeChat, TradeChatNotFoundError } from "@/server/ai/trade-chat-service";
+import { OpenAiClientError } from "@/server/ai/openai-client";
+import {
+  answerTradeChat,
+  TradeChatNotFoundError,
+} from "@/server/ai/trade-chat-service";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 type RouteContext = { params: Promise<{ id: string }> };
-const requestSchema = z.object({
-  language: z.enum(["en", "fa"]).default("en"),
-  action: z.enum(["intro", "message", "restart"]),
-  content: z.string().trim().min(1).max(2000).optional(),
-}).refine((data) => data.action !== "message" || Boolean(data.content), {
-  message: "Message required",
-});
+const requestSchema = z
+  .object({
+    language: z.enum(["en", "fa"]).default("en"),
+    action: z.enum(["intro", "message", "restart"]),
+    content: z.string().trim().min(1).max(2000).optional(),
+  })
+  .refine((data) => data.action !== "message" || Boolean(data.content), {
+    message: "Message required",
+  });
 
 async function loadMessages(userId: string, tradeId: string) {
+  const owner = personalSandbox(userId);
+  if (owner)
+    return registry()!.mock(
+      owner,
+      "chat." + tradeId,
+      [] as Array<{
+        id: string;
+        role: string;
+        content: string;
+        isIntro: boolean;
+        createdAt: Date;
+      }>,
+    );
   return prisma.tradeAIChatMessage.findMany({
     where: { userId, tradeId },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    select: { id: true, role: true, content: true, isIntro: true, createdAt: true },
+    select: {
+      id: true,
+      role: true,
+      content: true,
+      isIntro: true,
+      createdAt: true,
+    },
   });
 }
 
@@ -40,38 +70,65 @@ function errorResponse(error: unknown) {
   const access = subscriptionAccessResponse(error);
   if (access) return access;
   if (error instanceof TradeChatNotFoundError) {
-    return NextResponse.json({ ok: false, error: "Trade not found" }, { status: 404 });
+    return NextResponse.json(
+      { ok: false, error: "Trade not found" },
+      { status: 404 },
+    );
   }
-  if (error instanceof GeminiClientError) {
-    return NextResponse.json({ ok: false, error: "AI is temporarily unavailable. Please try again." }, { status: 502 });
+  if (error instanceof OpenAiClientError) {
+    return NextResponse.json(
+      { ok: false, error: "AI is temporarily unavailable. Please try again." },
+      { status: 502 },
+    );
   }
-  return NextResponse.json({ ok: false, error: "Could not load the trade conversation." }, { status: 500 });
+  return NextResponse.json(
+    { ok: false, error: "Could not load the trade conversation." },
+    { status: 500 },
+  );
 }
 
 export async function GET(_request: Request, context: RouteContext) {
   try {
     const user = await requireUser();
     const { id } = await context.params;
-    const trade = await prisma.trade.findFirst({ where: { id, userId: user.id }, select: { id: true } });
+    const trade = await prisma.trade.findFirst({
+      where: { id, userId: user.id },
+      select: { id: true },
+    });
     if (!trade) throw new TradeChatNotFoundError();
-    return NextResponse.json({ ok: true, messages: activeSession(await loadMessages(user.id, id)) });
+    return NextResponse.json({
+      ok: true,
+      messages: activeSession(await loadMessages(user.id, id)),
+    });
   } catch (error) {
     return errorResponse(error);
   }
 }
 
-export async function POST(request: Request, context: RouteContext) {
+export async function POST(request: Request, context: RouteContext){
+ return billedRequest(request,()=>runPost(request,context))
+}
+async function runPost(request: Request, context: RouteContext) {
   try {
     const user = await requireUser();
     const { id } = await context.params;
-    const trade = await prisma.trade.findFirst({ where: { id, userId: user.id }, select: { id: true } });
+    const trade = await prisma.trade.findFirst({
+      where: { id, userId: user.id },
+      select: { id: true },
+    });
     if (!trade) throw new TradeChatNotFoundError();
 
-    const parsed = requestSchema.safeParse(await request.json().catch(() => null));
+    const parsed = requestSchema.safeParse(
+      await request.json().catch(() => null),
+    );
     if (!parsed.success) {
-      return NextResponse.json({ ok: false, error: "Invalid message." }, { status: 400 });
+      return NextResponse.json(
+        { ok: false, error: "Invalid message." },
+        { status: 400 },
+      );
     }
 
+    const owner = personalSandbox(user.id);
     const history = activeSession(await loadMessages(user.id, id));
     if (parsed.data.action === "intro" && history.length > 0) {
       return NextResponse.json({ ok: true, messages: history });
@@ -79,50 +136,125 @@ export async function POST(request: Request, context: RouteContext) {
     await requireFeatureAccess(user.id, "aiAnalysis");
 
     const recentConversation = history.slice(-9).map((message) => ({
-      role: message.role === "assistant" ? "assistant" as const : "user" as const,
+      role:
+        message.role === "assistant"
+          ? ("assistant" as const)
+          : ("user" as const),
       content: message.content,
     }));
-    while (recentConversation[0]?.role === "assistant") recentConversation.shift();
+    while (recentConversation[0]?.role === "assistant")
+      recentConversation.shift();
     const answer = await answerTradeChat({
       userId: user.id,
       tradeId: id,
       language: parsed.data.language,
       intro: parsed.data.action !== "message",
-      interviewTurn: parsed.data.action === "message" ? history.filter((message) => message.role === "user").length + 1 : 0,
-      previousQuestion: parsed.data.action === "message" ? history.filter((message) => message.role === "assistant").at(-1)?.content ?? null : null,
-      messages: parsed.data.action !== "message"
-        ? []
-        : [...recentConversation, { role: "user", content: parsed.data.content! }],
+      interviewTurn:
+        parsed.data.action === "message"
+          ? history.filter((message) => message.role === "user").length + 1
+          : 0,
+      previousQuestion:
+        parsed.data.action === "message"
+          ? (history.filter((message) => message.role === "assistant").at(-1)
+              ?.content ?? null)
+          : null,
+      messages:
+        parsed.data.action !== "message"
+          ? []
+          : [
+              ...recentConversation,
+              { role: "user", content: parsed.data.content! },
+            ],
     });
 
+    if (owner || personalSandbox(user.id)) {
+      if (!owner || personalSandbox(user.id) !== owner)
+        throw Error("Sandbox changed");
+      const createdAt = new Date(registry()!.clock(owner));
+      const messages = [
+        ...(parsed.data.action === "message"
+          ? [
+              ...history,
+              {
+                id: crypto.randomUUID(),
+                role: "user",
+                content: parsed.data.content!,
+                isIntro: false,
+                createdAt,
+              },
+            ]
+          : []),
+        {
+          id: crypto.randomUUID(),
+          role: "assistant",
+          content: answer,
+          isIntro: parsed.data.action !== "message",
+          createdAt,
+        },
+      ].slice(-60);
+      registry()!.saveMock(owner, "chat." + id, messages);
+      return NextResponse.json({ ok: true, messages });
+    }
     if (parsed.data.action === "restart") {
       await prisma.$transaction(async (tx) => {
-        await tx.tradeAIChatMessage.updateMany({ where: { tradeId: id, userId: user.id, isIntro: true }, data: { isIntro: false } });
-        await tx.tradeAIChatMessage.create({ data: { tradeId: id, userId: user.id, role: "assistant", content: answer, isIntro: true } });
+        await tx.tradeAIChatMessage.updateMany({
+          where: { tradeId: id, userId: user.id, isIntro: true },
+          data: { isIntro: false },
+        });
+        await tx.tradeAIChatMessage.create({
+          data: {
+            tradeId: id,
+            userId: user.id,
+            role: "assistant",
+            content: answer,
+            isIntro: true,
+          },
+        });
       });
     } else if (parsed.data.action === "intro") {
       try {
         await prisma.tradeAIChatMessage.create({
-          data: { tradeId: id, userId: user.id, role: "assistant", content: answer, isIntro: true },
+          data: {
+            tradeId: id,
+            userId: user.id,
+            role: "assistant",
+            content: answer,
+            isIntro: true,
+          },
         });
       } catch (error) {
-        // A second tab may have created the unique introduction while the model answered.
+        invalidResult()
+          // A second tab may have created the unique introduction while the model answered.
         const existing = activeSession(await loadMessages(user.id, id));
-        if (existing.length > 0) return NextResponse.json({ ok: true, messages: existing });
+        if (existing.length > 0)
+          return NextResponse.json({ ok: true, messages: existing });
         throw error;
       }
     } else {
       await prisma.$transaction([
-        prisma.tradeAIChatMessage.create({ data: {
-          tradeId: id, userId: user.id, role: "user", content: parsed.data.content!,
-        } }),
-        prisma.tradeAIChatMessage.create({ data: {
-          tradeId: id, userId: user.id, role: "assistant", content: answer,
-        } }),
+        prisma.tradeAIChatMessage.create({
+          data: {
+            tradeId: id,
+            userId: user.id,
+            role: "user",
+            content: parsed.data.content!,
+          },
+        }),
+        prisma.tradeAIChatMessage.create({
+          data: {
+            tradeId: id,
+            userId: user.id,
+            role: "assistant",
+            content: answer,
+          },
+        }),
       ]);
     }
 
-    return NextResponse.json({ ok: true, messages: activeSession(await loadMessages(user.id, id)) });
+    return NextResponse.json({
+      ok: true,
+      messages: activeSession(await loadMessages(user.id, id)),
+    });
   } catch (error) {
     return errorResponse(error);
   }

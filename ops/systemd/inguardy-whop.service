@@ -1,0 +1,14 @@
+[Unit]
+Description=Inguardy Whop receipts and renewal notices
+After=network-online.target postgresql.service
+
+[Service]
+Type=oneshot
+User=tradivix
+WorkingDirectory=/opt/tradivix/app
+Environment=NODE_ENV=production
+EnvironmentFile=/etc/inguardy/whop.env
+ExecStart=/usr/local/bin/node --env-file=.env --import tsx src/workers/whop.ts
+NoNewPrivileges=true
+PrivateTmp=true
+TimeoutStartSec=10min

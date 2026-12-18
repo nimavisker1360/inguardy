@@ -13,6 +13,8 @@ const mimeTypes: Record<string, string> = {
   ".png": "image/png",
   ".webp": "image/webp",
   ".vtt": "text/vtt; charset=utf-8",
+  ".ts": "video/mp2t",
+  ".key": "application/octet-stream",
 };
 
 export async function resolveMedia(key: string | null) {

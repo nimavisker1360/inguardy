@@ -710,7 +710,7 @@ export async function getDashboardOverviewData(
       where: { userId },
     }),
     prisma.checklistTemplate.count({
-      where: { isActive: true },
+      where: { isActive: true, OR: [{ userId }, { userId: null }] },
     }),
     prisma.propFirmChallenge.count({
       where: {

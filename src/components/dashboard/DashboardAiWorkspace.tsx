@@ -1,4 +1,5 @@
 "use client";
+import {AIUsageIndicator,useAiAccess,refreshCredits} from "@/components/AIUsageIndicator";
 
 import Image from "next/image";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
@@ -36,6 +37,7 @@ export function DashboardAiWorkspace({
   const isRtl = language === "fa";
   const [accountId, setAccountId] = useState(initialAccountId || "");
   const [input, setInput] = useState("");
+  const allowed=useAiAccess(false, "AI Assistant");
   const { messages, loading, meta, ask, newChat } = useJournalAiChat({ language, accountId });
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -45,9 +47,10 @@ export function DashboardAiWorkspace({
   }, [messages, loading]);
 
   async function send(question: string) {
+    if(!allowed)return;
     if (!question.trim() || loading) return;
     setInput("");
-    await ask(question);
+    try {await ask(question);} finally {refreshCredits()}
   }
 
   function submit(event: FormEvent) {
@@ -160,7 +163,7 @@ export function DashboardAiWorkspace({
                 <button
                   key={prompt}
                   type="button"
-                  disabled={loading}
+                  disabled={!allowed||loading}
                   onClick={() => void send(prompt)}
                   className="group flex min-h-12 items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 text-start text-xs font-semibold leading-5 text-slate-700 transition hover:border-sky-300 hover:text-sky-700 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300 dark:hover:border-sky-700 dark:hover:text-sky-300"
                 >
@@ -237,7 +240,7 @@ export function DashboardAiWorkspace({
                 {meta.accountName ? <><span aria-hidden="true">•</span><span>{meta.accountName}</span></> : null}
               </div>
             ) : null}
-            <form onSubmit={submit} className="mx-auto flex max-w-3xl items-end gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-[0_8px_24px_rgba(15,23,42,0.07)] transition focus-within:border-sky-400 focus-within:ring-2 focus-within:ring-sky-100 dark:border-slate-700 dark:bg-slate-900 dark:focus-within:ring-sky-950">
+            <AIUsageIndicator feature="AI Assistant"/><form onSubmit={submit} className="mx-auto flex max-w-3xl items-end gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-[0_8px_24px_rgba(15,23,42,0.07)] transition focus-within:border-sky-400 focus-within:ring-2 focus-within:ring-sky-100 dark:border-slate-700 dark:bg-slate-900 dark:focus-within:ring-sky-950">
               <textarea
                 ref={inputRef}
                 value={input}
@@ -251,7 +254,7 @@ export function DashboardAiWorkspace({
               />
               <button
                 type="submit"
-                disabled={!input.trim() || loading}
+                disabled={!allowed||!input.trim() || loading}
                 aria-label={isRtl ? "ارسال" : "Send"}
                 className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-blue-600 to-cyan-500 text-white shadow-sm transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-45"
               >

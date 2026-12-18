@@ -2,11 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { HTMLAttributes, ReactNode } from "react";
+import { useState, type HTMLAttributes, type ReactNode } from "react";
 import {
   BadgeDollarSign,
   CreditCard,
-  ExternalLink,
+  ChartNoAxesCombined,
+  GraduationCap,
+  Menu,
+  X,
   Gauge,
   LayoutDashboard,
   ListChecks,
@@ -27,21 +30,23 @@ const navItems = [
   { label: "Users", labelFa: "کاربران", href: "/admin/users", icon: Users },
   { label: "Payments", labelFa: "پرداخت‌ها", href: "/admin/payments", icon: CreditCard },
   { label: "Subscriptions", labelFa: "اشتراک‌ها", href: "/admin/subscriptions", icon: BadgeDollarSign },
+  { label:"AI Usage & Cost Center",labelFa:"مصرف و هزینه هوش مصنوعی",href:"/admin/ai-usage",icon:ChartNoAxesCombined },
   { label: "Plans", labelFa: "پلن‌ها", href: "/admin/plans", icon: ListChecks },
-  { label: "Learning Path", labelFa: "مسیر یادگیری", href: "/admin/academy", icon: ListChecks },
-  { label: "Settings", labelFa: "تنظیمات", href: "/admin/settings", icon: Settings },
+  { label: "Learning Management", labelFa: "مسیر یادگیری", href: "/admin/academy", icon: GraduationCap },
   { label: "Market Intelligence", labelFa: "هوش بازار", href: "/admin/market-intelligence", icon: Gauge },
-  { label: "Back to App", labelFa: "بازگشت به برنامه", href: "/dashboard", icon: ExternalLink },
+  { label: "Settings", labelFa: "تنظیمات", href: "/admin/settings", icon: Settings },
 ];
 
 const pageTitles: Record<string, { en: string; fa: string }> = {
   "/admin/dashboard": { en: "Admin Dashboard", fa: "داشبورد مدیریت" },
   "/admin/users": { en: "Users", fa: "کاربران" },
   "/admin/payments": { en: "Payments", fa: "پرداخت‌ها" },
+  "/admin/payments/whop-sandbox": { en: "Whop Sandbox", fa: "محیط آزمایشی Whop" },
   "/admin/subscriptions": { en: "Subscriptions", fa: "اشتراک‌ها" },
   "/admin/payments/treasury": { en: "TRON treasury", fa: "خزانهٔ ترون" },
+  "/admin/ai-usage":{en:"AI Usage & Cost Center",fa:"مصرف و هزینه هوش مصنوعی"},
   "/admin/plans": { en: "Plans", fa: "پلن‌ها" },
-  "/admin/academy": { en: "Learning Path", fa: "مسیر یادگیری" },
+  "/admin/academy": { en: "Learning Management", fa: "مسیر یادگیری" },
   "/admin/settings": { en: "Settings", fa: "تنظیمات" },
   "/admin/market-intelligence": { en: "Market Intelligence", fa: "هوش بازار" },
 };
@@ -56,6 +61,7 @@ export function AdminShell({
   initialTheme?: DashboardTheme;
 }) {
   const pathname = usePathname();
+  const [open, setOpen] = useState(false);
   const { theme, isDark, applyTheme } = useDashboardTheme(initialTheme);
   const { language } = useLanguage();
   const isFa = language === "fa";
@@ -76,17 +82,19 @@ export function AdminShell({
       data-dashboard-theme={theme}
       dir={language === "fa" ? "rtl" : "ltr"}
     >
-      <div className="flex min-h-screen flex-col lg:flex-row">
+      <div className="flex min-h-screen min-w-0 flex-col lg:flex-row" onKeyDown={e => { if(e.key === "Escape") setOpen(false); }}>
         <aside
+          id="admin-navigation"
           className={cn(
-            "border-b lg:sticky lg:top-0 lg:h-screen lg:w-72 lg:border-b-0 lg:border-r",
+            "fixed inset-x-0 top-16 z-30 max-h-[calc(100dvh-4rem)] overflow-y-auto border-b shadow-lg lg:sticky lg:top-0 lg:block lg:h-screen lg:max-h-screen lg:w-60 lg:shrink-0 lg:border-b-0 lg:border-e lg:shadow-none",
+            !open && "hidden",
             isDark ? "border-slate-800 bg-[#0F172A]" : "border-slate-200 bg-white"
           )}
         >
           <div className="flex h-full flex-col">
             <div
               className={cn(
-                "flex h-16 items-center gap-3 border-b px-6",
+                "hidden h-16 shrink-0 items-center gap-3 border-b px-5 lg:flex",
                 isDark ? "border-slate-800" : "border-slate-200"
               )}
             >
@@ -103,7 +111,7 @@ export function AdminShell({
                 <div className={cn("text-xs", isDark ? "text-slate-400" : "text-slate-500")}>Admin Panel</div>
               </div>
             </div>
-            <nav className="flex gap-2 overflow-x-auto px-4 py-4 lg:flex-1 lg:flex-col lg:overflow-visible">
+            <nav aria-label={isFa ? "مدیریت" : "Administration"} className="flex flex-1 flex-col gap-1 px-3 py-4">
               {navItems.map((item) => {
                 const Icon = item.icon;
                 const active = pathname === item.href || (item.href !== "/admin/dashboard" && pathname.startsWith(item.href));
@@ -111,19 +119,22 @@ export function AdminShell({
                 return (
                   <Link
                     key={item.href}
+                    onClick={() => setOpen(false)}
+                    aria-current={active ? "page" : undefined}
                     href={item.href}
                     className={cn(
-                      "inline-flex h-10 shrink-0 items-center gap-3 rounded-lg px-3 text-sm font-medium transition lg:w-full",
+                      "inline-flex min-h-10 shrink-0 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition lg:w-full",
+                      ["/admin/payments","/admin/academy","/admin/settings"].includes(item.href) && "mt-3",
                       active
                         ? isDark
-                          ? "bg-slate-800 text-white"
-                          : "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
+                          ? "bg-emerald-500/15 text-emerald-300 font-semibold"
+                          : "bg-emerald-50 text-emerald-800 font-semibold"
                         : isDark
                           ? "text-slate-300 hover:bg-slate-800 hover:text-white"
                           : "text-slate-700 hover:bg-slate-100 hover:text-slate-950"
                     )}
                   >
-                    <Icon className={cn("h-4 w-4", active && !isDark ? "text-emerald-700" : isDark ? "text-slate-400" : "text-slate-500")} />
+                    <Icon className={cn("h-[18px] w-[18px] shrink-0", !active && (isDark ? "text-slate-400" : "text-slate-500"))} />
                     {isFa ? item.labelFa : item.label}
                   </Link>
                 );
@@ -145,6 +156,7 @@ export function AdminShell({
             </div>
           </div>
         </aside>
+        {open && <button aria-label={isFa ? "بستن" : "Close menu"} onClick={() => setOpen(false)} className="fixed inset-0 top-16 z-[25] bg-black/30 lg:hidden" />}
         <div className="flex min-w-0 flex-1 flex-col">
           <header
             className={cn(
@@ -152,14 +164,17 @@ export function AdminShell({
               isDark ? "border-slate-800 bg-[#020617]/90" : "border-slate-200 bg-white/90"
             )}
           >
-            <div className="mx-auto flex h-16 w-full max-w-[1500px] items-center justify-between gap-4 px-6">
-              <div className="min-w-0">
-                <h1 className={cn("truncate text-sm font-semibold", isDark ? "text-white" : "text-slate-950")}>{pageTitle}</h1>
+            <div className="mx-auto flex h-16 w-full max-w-[1500px] items-center gap-2 px-3 sm:gap-4 sm:px-6">
+              <button type="button" className="rounded-lg p-2 lg:hidden" aria-label={isFa ? "منو" : "Menu"} aria-expanded={open} aria-controls="admin-navigation" onClick={() => setOpen(!open)}>
+                {open ? <X size={20}/> : <Menu size={20}/>}
+              </button>
+              <div className="min-w-0 flex-1">
+                <h1 className={cn("truncate text-base font-semibold", isDark ? "text-white" : "text-slate-950")}>{pageTitle}</h1>
                 <p className={cn("truncate text-xs", isDark ? "text-slate-400" : "text-slate-500")}>{adminEmail}</p>
               </div>
-              <div className="flex shrink-0 items-center gap-3">
+              <div className="flex shrink-0 items-center gap-2">
                 <LanguageSwitcher />
-                <DashboardThemeToggle isDark={isDark} onThemeChange={applyTheme} />
+                <DashboardThemeToggle className="max-sm:[&>button]:gap-0 max-sm:[&>button]:px-2 max-sm:[&>button]:text-[0px]" isDark={isDark} onThemeChange={applyTheme} />
                 <Button
                   asChild
                   variant="outline"
@@ -170,15 +185,15 @@ export function AdminShell({
                       : "border-slate-200 bg-white text-slate-700 shadow-sm hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700"
                   )}
                 >
-                  <Link href="/dashboard">
-                    <Gauge className="mr-2 h-4 w-4" />
-                    {isFa ? "برنامه" : "App"}
+                  <Link href="/dashboard" aria-label={isFa ? "برنامه" : "App"}>
+                    <Gauge className="h-4 w-4" />
+                    <span className="hidden sm:inline">{isFa ? "برنامه" : "App"}</span>
                   </Link>
                 </Button>
               </div>
             </div>
           </header>
-          <main className="mx-auto w-full max-w-[1500px] flex-1 px-4 py-6 sm:px-6">{children}</main>
+          <main className="mx-auto w-full min-w-0 max-w-[1500px] flex-1 px-3 py-4 sm:px-6 sm:py-6">{children}</main>
         </div>
       </div>
     </section>
@@ -186,14 +201,14 @@ export function AdminShell({
 }
 
 export function AdminCard({ children, className, ...props }: HTMLAttributes<HTMLDivElement> & { children: ReactNode }) {
-  return <div className={cn("rounded-lg border border-slate-800 bg-slate-900/70 p-4 shadow-sm", className)} {...props}>{children}</div>;
+  return <div className={cn("min-w-0 rounded-xl border border-slate-800 bg-slate-900/70 p-4 shadow-xs", className)} {...props}>{children}</div>;
 }
 
 export function StatCard({ label, value }: { label: string; value: ReactNode }) {
   return (
     <AdminCard>
-      <div className="text-xs font-medium uppercase tracking-[0.12em] text-slate-500">{label}</div>
-      <div className="mt-2 text-2xl font-semibold text-white">{value}</div>
+      <div className="text-sm font-medium text-slate-400">{label}</div>
+      <div className="mt-1 break-words text-2xl font-semibold tracking-tight text-white tabular-nums">{value}</div>
     </AdminCard>
   );
 }
@@ -241,11 +256,11 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry: () 
 }
 
 export function TableWrap({ children }: { children: ReactNode }) {
-  return <div className="overflow-x-auto rounded-lg border border-slate-800">{children}</div>;
+  return <div className="min-w-0 overflow-x-auto rounded-xl border border-slate-800 bg-slate-900/70 [&_thead]:bg-slate-800/50 [&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-emerald-500/5">{children}</div>;
 }
 
 export const tableClass = "min-w-full divide-y divide-slate-800 text-sm";
-export const thClass = "whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-[0.12em] text-slate-500";
+export const thClass = "whitespace-nowrap px-4 py-3 text-start text-xs font-semibold text-slate-400";
 export const tdClass = "whitespace-nowrap px-4 py-3 text-slate-300";
 export const inputClass = "h-9 rounded-md border border-slate-700 bg-slate-950 px-3 text-sm text-slate-100 outline-none transition focus:border-blue-400";
 export const selectClass = inputClass;

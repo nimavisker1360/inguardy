@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
-import { generateGeminiText, type GeminiTextMessage } from "@/server/ai/gemini-client";
+import { generateOpenAiText, type OpenAiTextMessage } from "@/server/ai/openai-client";
 import { loadTradeCoachContext, serializeCoachCommitment } from "@/server/ai/trade-coach-service";
 import { tradeAIReviewInclude } from "@/server/ai/trade-review-service";
 
@@ -224,14 +224,14 @@ ${JSON.stringify(context)}`;
           : input.language === "fa"
             ? "مصاحبهٔ اولیه تمام شده است. به سؤال یا توضیح جدید کاربر بر اساس سابقهٔ همین معامله و پاسخ‌هایش جواب بده؛ فقط اگر ضروری است سؤال تکمیلی بپرس."
             : "The initial interview is complete. Answer the trader's new question using this trade's record and their earlier answers. Ask a follow-up only if needed.";
-  const conversation: GeminiTextMessage[] = input.intro
+  const conversation: OpenAiTextMessage[] = input.intro
     ? [{ role: "user", text: stageInstruction }]
     : input.messages.map((message) => ({
-        role: message.role === "assistant" ? "model" : "user",
+        role: message.role,
         text: message.content,
       }));
 
-  return generateGeminiText(conversation, {
+  return generateOpenAiText(conversation, { feature:"Trade Chat",
     userId: input.userId,
     language: input.language,
     systemInstruction: `${systemInstruction}\nCURRENT REVIEW STAGE: ${stageInstruction}`,

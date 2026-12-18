@@ -99,7 +99,7 @@ function PositionOverlay({ surface, position, onChange, entryLocked }: {
 
 export function ReplayChart({ live = false, chartKey, sessionId, symbol, timeframe, candles, emptyMessage, loadingMessage, loading, language, onTimeframeChange, onPause, startPicker, position, onPositionChange, entryLocked = false, fullscreenContainerRef, className }: ReplayChartProps) {
   return <div className={cn("flex h-[600px] min-h-0 min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-[#131722] lg:h-full",className)}>
-    <TradeAnalysisChart key={chartKey ?? sessionId ?? "unloaded"} tradeId={`replay-${sessionId ?? "unloaded"}`} symbol={symbol} direction="BUY" status="REPLAY" entryPrice={null} exitPrice={null} stopLoss={null} takeProfit={null} openedAt={null} closedAt={null} language={language}
+    <TradeAnalysisChart key={sessionId ?? `${chartKey}:${symbol}`} tradeId={`replay-${sessionId ?? `${chartKey}:${symbol}`}`} symbol={symbol} direction="BUY" status="REPLAY" entryPrice={null} exitPrice={null} stopLoss={null} takeProfit={null} openedAt={null} closedAt={null} language={language}
       fullscreenContainerRef={fullscreenContainerRef}
       replay={{live,sessionId,candles,timeframe,loading,emptyMessage,loadingMessage,priceLevels:position&&!startPicker?.active&&!['WON','LOST'].includes(position.status)?[position.entry,position.stopLoss,position.takeProfit]:[],onTimeframeChange,onPause,startPicker,renderOverlay:surface=><PositionOverlay surface={surface} position={position} onChange={onPositionChange} entryLocked={entryLocked}/>}}/>
   </div>;

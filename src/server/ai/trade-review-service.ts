@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
-import { generateGeminiJson } from "@/server/ai/gemini-client";
+import { generateOpenAiJson } from "@/server/ai/openai-client";
 import { buildTradeReviewPrompt } from "@/server/ai/trade-review-prompt";
 import {
   parseTradeAIReviewJson,
@@ -168,7 +168,7 @@ export function serializeTradeAIReview(review: TradeAIReviewResponse & {
 
 export async function generateTradeAIReview(trade: TradeForReview, language: "en" | "fa") {
   const prompt = buildTradeReviewPrompt(buildStructuredTradeData(trade));
-  const responseText = await generateGeminiJson(prompt, { userId: trade.userId, language });
+  const responseText = await generateOpenAiJson(prompt, { feature:"Trade Review", userId: trade.userId, language });
 
   return parseTradeAIReviewJson(responseText);
 }

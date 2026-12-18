@@ -1,36 +1,23 @@
 import { Prisma } from "@prisma/client";
 
-export const PLAYBOOK_RULE_SECTIONS = [
-  "SETUP",
-  "ENTRY",
-  "EXIT",
-  "RISK",
-  "MANAGEMENT",
-  "PSYCHOLOGY",
-] as const;
+import {
+  csv,
+  markets,
+  sections,
+  numberFields,
+  validLimit,
+  missingBindings,
+  materialize,
+  ruleText,
+  styles,
+} from "./rules";
+export const PLAYBOOK_RULE_SECTIONS = sections;
 
-export const FOLLOWED_PLAN_STATUSES = [
-  "YES",
-  "PARTIAL",
-  "NO",
-  "NOT_REVIEWED",
-] as const;
+export const FOLLOWED_PLAN_STATUSES = ["YES", "PARTIAL", "NO", "NOT_REVIEWED"] as const;
 
-export const RULE_REVIEW_STATUSES = [
-  "FOLLOWED",
-  "VIOLATED",
-  "NOT_APPLICABLE",
-  "NOT_REVIEWED",
-] as const;
+export const RULE_REVIEW_STATUSES = ["FOLLOWED", "VIOLATED", "NOT_APPLICABLE", "NOT_REVIEWED"] as const;
 
-export const MARKET_TYPES = [
-  "Forex",
-  "Crypto",
-  "Indices",
-  "Stocks",
-  "Futures",
-  "Custom",
-] as const;
+export const MARKET_TYPES = markets;
 
 export const PLAYBOOK_DIRECTIONS = ["BUY_ONLY", "SELL_ONLY", "BOTH"] as const;
 
@@ -49,11 +36,11 @@ export const playbookStrategyInclude = {
     include: {
       checklistTemplate: {
         include: {
-          items: true,
+          items: { orderBy: { sortOrder: "asc" } },
         },
       },
     },
-    orderBy: { createdAt: "asc" },
+    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
   },
   _count: {
     select: {
@@ -90,6 +77,11 @@ export type PlaybookRulePayload = {
 };
 
 export type PlaybookPayload = {
+  tradingStyle?: unknown;
+  maxDailyRisk?: unknown;
+  maxTradesPerDay?: unknown;
+  maxOpenPositions?: unknown;
+  isDraft?: unknown;
   name?: unknown;
   description?: unknown;
   marketType?: unknown;
@@ -111,10 +103,10 @@ export type PlaybookPayload = {
   exampleLosingTrade?: unknown;
   tags?: unknown;
   isActive?: unknown;
-  userId?: unknown;
   rules?: unknown;
   checklistItems?: unknown;
   checklistTemplateIds?: unknown;
+  linkOptions?: unknown;
 };
 
 export function optionalString(value: unknown) {
@@ -172,79 +164,98 @@ function isAllowed(value: string | null | undefined, allowed: readonly string[])
   return Boolean(value && allowed.includes(value));
 }
 
-export function normalizePlaybookPayload(
-  body: PlaybookPayload,
-  options: { partial?: boolean } = {}
-) {
+export function normalizePlaybookPayload(body: PlaybookPayload, options: { partial?: boolean } = {}) {
   const errors: string[] = [];
   const name = optionalString(body.name);
   const marketType = optionalString(body.marketType);
+  const tradingStyle = optionalString(body.tradingStyle);
+  const isDraft = body.isDraft === true;
+  const settings = {
+    riskPerTrade: optionalFloat(body.riskPerTrade, "riskPerTrade", errors),
+    minRiskReward: optionalFloat(body.minRiskReward, "minRiskReward", errors),
+    maxDailyRisk: optionalFloat(body.maxDailyRisk, "maxDailyRisk", errors),
+    maxTradesPerDay: optionalFloat(body.maxTradesPerDay, "maxTradesPerDay", errors),
+    maxOpenPositions: optionalFloat(body.maxOpenPositions, "maxOpenPositions", errors),
+    sessionFilter: optionalString(body.sessionFilter),
+    newsFilter: optionalString(body.newsFilter),
+  };
+  for (const field of numberFields)
+    if (!validLimit(field, settings[field])) errors.push("Invalid limit: " + field);
+  if (tradingStyle && !styles.includes(tradingStyle)) errors.push("Invalid trading style");
   const direction = optionalString(body.direction)?.toUpperCase() || "BOTH";
   const rawRules = Array.isArray(body.rules) ? body.rules : [];
-  const rawChecklistItems = Array.isArray(body.checklistItems)
-    ? body.checklistItems
-    : [];
+  const rawChecklistItems = Array.isArray(body.checklistItems) ? body.checklistItems : [];
   const checklistTemplateIds = Array.isArray(body.checklistTemplateIds)
     ? Array.from(
         new Set(
-          body.checklistTemplateIds
-            .map((id) => optionalString(id))
-            .filter((id): id is string => Boolean(id))
-        )
+          body.checklistTemplateIds.map((id) => optionalString(id)).filter((id): id is string => Boolean(id)),
+        ),
       )
     : [];
 
+  const optionsById =
+    body.linkOptions && typeof body.linkOptions === "object"
+      ? (body.linkOptions as Record<string, { stage?: unknown; isDefault?: unknown }>)
+      : {};
+  const checklistLinks = checklistTemplateIds.map((checklistTemplateId, sortOrder) => {
+    const meta = Object.prototype.hasOwnProperty.call(optionsById, checklistTemplateId)
+      ? optionsById[checklistTemplateId]
+      : undefined;
+    const stage = String(meta?.stage ?? "BEFORE");
+    if (!["BEFORE", "DURING", "AFTER"].includes(stage)) errors.push("Unsupported checklist stage");
+    return { checklistTemplateId, sortOrder, stage, isDefault: meta?.isDefault === true };
+  });
+  if (checklistLinks.filter((l) => l.isDefault).length > 1) errors.push("Choose one default checklist");
+  if (checklistLinks.length && !checklistLinks.some((l) => l.isDefault)) checklistLinks[0].isDefault = true;
   if ((!options.partial || body.name !== undefined) && !name) {
     errors.push("Strategy name is required");
   }
 
-  if (marketType && !(MARKET_TYPES as readonly string[]).includes(marketType)) {
-    errors.push("marketType must be Forex, Crypto, Indices, Stocks, Futures, or Custom");
-  }
+  if (marketType && csv(marketType).some((m) => !MARKET_TYPES.includes(m))) errors.push("Invalid market");
 
   if (!(PLAYBOOK_DIRECTIONS as readonly string[]).includes(direction)) {
     errors.push("direction must be BUY_ONLY, SELL_ONLY, or BOTH");
   }
 
-  const rules = rawRules.flatMap((rawRule, index) => {
-    const rule =
-      rawRule && typeof rawRule === "object"
-        ? (rawRule as Record<string, unknown>)
-        : {};
-    const title = optionalString(rule.title);
-    const section = optionalString(rule.section)?.toUpperCase();
-    const id = optionalString(rule.id);
+  const rules = rawRules
+    .flatMap((rawRule, index) => {
+      const rule = rawRule && typeof rawRule === "object" ? (rawRule as Record<string, unknown>) : {};
+      const title = optionalString(rule.titleTemplate) || optionalString(rule.title);
+      const section = optionalString(rule.section)?.toUpperCase();
+      const id = optionalString(rule.id);
 
-    if (!title) {
-      return [];
-    }
+      if (!title) {
+        return [];
+      }
 
-    if (!isAllowed(section, PLAYBOOK_RULE_SECTIONS)) {
-      errors.push("Rule section must be SETUP, ENTRY, EXIT, RISK, MANAGEMENT, or PSYCHOLOGY");
-      return [];
-    }
+      if (!isAllowed(section, PLAYBOOK_RULE_SECTIONS)) {
+        errors.push("Invalid rule category");
+        return [];
+      }
 
-    return [
-      {
-        ...(id ? { id } : {}),
-        title,
-        description: optionalString(rule.description),
-        section: section as PlaybookRuleSection,
-        isRequired: optionalBoolean(rule.isRequired, false),
-        sortOrder: parseSortOrder(rule.sortOrder, index),
-      },
-    ];
-  });
+      return [
+        {
+          ...(id ? { id } : {}),
+          title,
+          description: optionalString(rule.descriptionTemplate) || optionalString(rule.description),
+          section: section as PlaybookRuleSection,
+          isRequired: optionalBoolean(rule.isRequired, false),
+          sortOrder: parseSortOrder(rule.sortOrder, index),
+        },
+      ];
+    })
+    .map((rule) => {
+      if (!isDraft && missingBindings(rule.title + " " + (rule.description ?? ""), settings).length)
+        errors.push("Provide a value for each linked rule");
+      return materialize(rule, settings);
+    });
 
-  if ((!options.partial || body.rules !== undefined) && rules.length === 0) {
+  if (!isDraft && (!options.partial || body.rules !== undefined) && rules.length === 0) {
     errors.push("A strategy should have at least one rule");
   }
 
   const checklistItems = rawChecklistItems.flatMap((rawItem, index) => {
-    const item =
-      rawItem && typeof rawItem === "object"
-        ? (rawItem as Record<string, unknown>)
-        : {};
+    const item = rawItem && typeof rawItem === "object" ? (rawItem as Record<string, unknown>) : {};
     const title = optionalString(item.title);
     const id = optionalString(item.id);
 
@@ -266,54 +277,49 @@ export function normalizePlaybookPayload(
   return {
     errors,
     data: {
-      userId: optionalString(body.userId) || "",
       name,
       description: optionalString(body.description),
       marketType,
       symbols: optionalString(body.symbols),
       timeframes: optionalString(body.timeframes),
       direction,
-      riskPerTrade: optionalFloat(body.riskPerTrade, "riskPerTrade", errors),
-      minRiskReward: optionalFloat(body.minRiskReward, "minRiskReward", errors),
-      entryRules: optionalString(body.entryRules),
-      exitRules: optionalString(body.exitRules),
-      riskRules: optionalString(body.riskRules),
-      setupRules: optionalString(body.setupRules),
-      managementRules: optionalString(body.managementRules),
-      psychologyRules: optionalString(body.psychologyRules),
-      sessionFilter: optionalString(body.sessionFilter),
-      newsFilter: optionalString(body.newsFilter),
+      ...settings,
+      tradingStyle,
+      isDraft,
+      entryRules: ruleText(rules, "ENTRY"),
+      setupRules: ruleText(rules, "SETUP"),
+      exitRules: ruleText(rules, "EXIT"),
+      managementRules: ruleText(rules, "MANAGEMENT"),
+      riskRules: ruleText(rules, "RISK"),
+      psychologyRules: ruleText(rules, "PSYCHOLOGY"),
       htfBias: optionalString(body.htfBias),
       exampleWinningTrade: optionalString(body.exampleWinningTrade),
       exampleLosingTrade: optionalString(body.exampleLosingTrade),
       tags: optionalString(body.tags),
-      isActive: optionalBoolean(body.isActive, true),
+      isActive: !isDraft && optionalBoolean(body.isActive, true),
       rules,
       checklistItems,
       checklistTemplateIds,
+      checklistLinks,
     },
   };
 }
 
 export function normalizeFollowedPlan(value: unknown) {
   const normalized = optionalString(value)?.toUpperCase() || "NOT_REVIEWED";
-  return isAllowed(normalized, FOLLOWED_PLAN_STATUSES)
-    ? (normalized as FollowedPlanStatus)
-    : null;
+  return isAllowed(normalized, FOLLOWED_PLAN_STATUSES) ? (normalized as FollowedPlanStatus) : null;
 }
 
 export function normalizeRuleReviewStatus(value: unknown) {
   const normalized = optionalString(value)?.toUpperCase() || "NOT_REVIEWED";
-  return isAllowed(normalized, RULE_REVIEW_STATUSES)
-    ? (normalized as RuleReviewStatus)
-    : null;
+  return isAllowed(normalized, RULE_REVIEW_STATUSES) ? (normalized as RuleReviewStatus) : null;
 }
 
 export function serializePlaybookStrategy(
   strategy: Prisma.PlaybookStrategyGetPayload<{
     include: typeof playbookStrategyInclude;
   }>,
-  analytics?: unknown
+  analytics?: ReturnType<typeof import("./calculateStrategyAnalytics").calculateStrategyAnalytics>,
 ) {
   const textBySection = (section: PlaybookRuleSection) =>
     strategy.rules
@@ -332,7 +338,7 @@ export function serializePlaybookStrategy(
     psychologyRules: strategy.psychologyRules || textBySection("PSYCHOLOGY") || null,
     linkedChecklistCount: strategy._count.checklistLinks,
     ruleCount: strategy._count.rules,
-    tradeCount: strategy._count.strategyReviews,
+    tradeCount: analytics?.totalTrades ?? strategy._count.strategyReviews,
     checklistItems: strategy.checklistItems.map((item) => ({
       id: item.id,
       title: item.title,
@@ -342,11 +348,16 @@ export function serializePlaybookStrategy(
     })),
     checklists: strategy.checklistLinks.map((link) => ({
       id: link.checklistTemplate.id,
-      title: link.checklistTemplate.title,
+      stage: link.stage,
+      isDefault: link.isDefault,
+      sortOrder: link.sortOrder,
+      version: link.checklistTemplate.version,
+      title: link.checklistTemplate.title, userId: link.checklistTemplate.userId, libraryKey:link.checklistTemplate.libraryKey,
       description: link.checklistTemplate.description,
       category: link.checklistTemplate.category,
       isActive: link.checklistTemplate.isActive,
       itemCount: link.checklistTemplate.items.length,
+      items: link.checklistTemplate.items,
     })),
     ...(analytics ? { analytics } : {}),
   };
@@ -355,7 +366,7 @@ export function serializePlaybookStrategy(
 export function serializeTradeStrategyReview(
   review: Prisma.TradeStrategyReviewGetPayload<{
     include: typeof tradeStrategyReviewInclude;
-  }>
+  }>,
 ) {
   return {
     ...review,

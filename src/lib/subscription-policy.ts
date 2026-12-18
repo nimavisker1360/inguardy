@@ -9,6 +9,7 @@ export function getAdminEmails() {
 
 export function activeSubscriptionWhere(now = new Date()): Prisma.SubscriptionWhereInput {
   return {
+    startedAt: { lte: now },
     expiresAt: { gt: now },
     OR: [
       { status: "TRIAL", plan: { isTrial: true } },

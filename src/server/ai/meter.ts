@@ -1,0 +1,242 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import { createHash, randomUUID } from "node:crypto";
+import type { Prisma } from "@prisma/client";
+import prisma from "@/lib/prisma";
+import { registry } from "@/server/payments/whop-sandbox/store";
+import { tariff, type Action, costConfig, type CostPolicy, type Tokens } from "@/lib/ai-cost";
+type Tx = Prisma.TransactionClient;
+export type Meter = {
+  key: string;
+  model: string;
+  hold: number | null;
+  temporary: boolean;
+  input?: number;
+  output?: number;
+  images?: number;
+};
+type ActionScope = {
+  key?: string;
+  route?: string;
+  original?: Request;
+  id?: string;
+  delivered?: boolean;
+  invalid?: boolean;
+  blocked?: string;
+};
+const globalStore = globalThis as typeof globalThis & {
+  inguardyAiScope?: AsyncLocalStorage<ActionScope>;
+};
+const storage = (globalStore.inguardyAiScope ??=
+  new AsyncLocalStorage<ActionScope>());
+export const action = () => storage.getStore();
+export function invalidResult() {
+  const a = action();
+  if (a) a.invalid = true;
+}
+export async function requestKey(feature: string) {
+  const a = action();
+  // Fingerprint the incoming action before volatile account or market data is added.
+  const hash = createHash("sha256");
+  const reader = a?.original?.body?.getReader();
+  if (reader) {
+    for (;;) {
+      const part = await reader.read();
+      if (part.done) break;
+      hash.update(part.value);
+    }
+  }
+  return {
+    key: createHash("sha256")
+      .update(
+        JSON.stringify([
+          a?.route,
+          feature,
+          !!a?.key,
+          a?.key || hash.digest("hex"),
+        ]),
+      )
+      .digest("hex"),
+    temporary: !a?.key,
+  };
+}
+export async function settings(tx: Tx = prisma) {
+  const [p] = await tx.$queryRaw<
+    CostPolicy[]
+  >`SELECT * FROM "AiCostPolicy" ORDER BY revision DESC LIMIT 1`;
+  return { ...p, config: costConfig.parse(p.config) };
+}
+export async function priceBook(
+  tx: Tx,
+  sku: string,
+  subscriptionId: string | undefined,
+  current: CostPolicy,
+) {
+  if (!subscriptionId || subscriptionId.startsWith("sandbox.")) return current;
+  // Bind paid weights to purchase, including orders fulfilled under a newer version.
+  const [p] = await tx.$queryRaw<
+    CostPolicy[]
+  >`SELECT p.* FROM "AiCostPolicy" p JOIN "Subscription" s ON s.id=${subscriptionId}
+ LEFT JOIN "CheckoutOrder" o ON o."subscriptionId"=s.id AND o."userId"=s."userId"
+ WHERE p.revision=1 OR p."createdAt" <= (coalesce(o."createdAt",s."createdAt") AT TIME ZONE 'UTC') ORDER BY p.revision DESC LIMIT 1`;
+  if (!p) throw Error("Missing price book " + sku);
+  return p;
+}
+export async function budgetLock(tx: Tx) {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(1904756232)`;
+}
+export async function totals(tx: Tx, w: { dayStart: Date; monthStart: Date }, userId?: string, feature?: string) {
+  const [row] = await tx.$queryRaw<
+    {
+      today: number;
+      month: number;
+      heldDay: number;
+      heldMonth: number;
+      unknown: number;
+      failed: number;
+      requests: number;
+    }[]
+  >`
+ WITH items AS (SELECT *,CASE WHEN "estimatedUsd" IS NULL THEN coalesce("holdUsd",0) ELSE 0 END held FROM "AiUsageEvent" WHERE "createdAt">=${w.monthStart}
+ AND (${userId ?? null}::text IS NULL OR "userId"=${userId ?? null}) AND (${feature ?? null}::text IS NULL OR feature=${feature ?? null}))
+ SELECT coalesce(sum("estimatedUsd") FILTER(WHERE "createdAt">=${w.dayStart}),0)::float8 today,
+ coalesce(sum("estimatedUsd"),0)::float8 "month",
+ coalesce(sum(held) FILTER(WHERE "createdAt">=${w.dayStart}),0)::float8 "heldDay",coalesce(sum(held),0)::float8 "heldMonth",
+ count(*) FILTER(WHERE "estimatedUsd" IS NULL AND status<>'PENDING')::int "unknown",
+ count(*) FILTER(WHERE status='FAILED')::int failed,count(*)::int requests FROM items`;
+  return row;
+}
+export class Blocked extends Error {}
+export async function admit(
+  tx: Tx,
+  w: { dayStart: Date; monthStart: Date },
+  cfg: CostPolicy["config"],
+  meter: Meter,
+  userId: string,
+  feature: string,
+) {
+  if (cfg.paused || process.env.AI_KILL_SWITCH === "1") throw new Blocked("paused");
+  if (!tariff(meter.model) || meter.hold == null || !Number.isFinite(meter.hold) || meter.hold <= 0)
+    throw new Blocked("unpriced");
+  for(const [value,limit] of [[meter.input,cfg.maxInput],[meter.output,cfg.maxOutput],[meter.images ?? 0,cfg.maxImages]] as const) {
+    if(limit != null && (value == null || !Number.isSafeInteger(value) || value < 0 || value > limit))
+      throw new Blocked("request-size");
+  }
+  if(cfg.concurrent != null || cfg.perUserConcurrent != null) {
+    const [active] = await tx.$queryRaw<{total:number;mine:number}[]>`SELECT count(*)::int total,
+      count(*) FILTER(WHERE "userId"=${userId})::int mine FROM "AiUsageEvent" WHERE status='PENDING'`;
+    if((cfg.concurrent!=null && active.total>=cfg.concurrent) ||
+       (cfg.perUserConcurrent!=null && active.mine>=cfg.perUserConcurrent)) throw new Blocked("concurrent");
+  }
+  const caps=cfg.featureBudgets?.[feature as Action];
+  if(caps && (caps.dayUsd!=null || caps.monthUsd!=null)){
+    const t=await totals(tx,w,undefined,feature);
+    if((caps.dayUsd!=null && t.today+t.heldDay+meter.hold>caps.dayUsd) ||
+       (caps.monthUsd!=null && t.month+t.heldMonth+meter.hold>caps.monthUsd)) throw new Blocked("feature-budget");
+  }
+  if (meter.temporary)
+    await tx.$executeRaw`UPDATE "AiUsageEvent" SET "operationKey"=NULL WHERE "userId"=${userId} AND feature=${feature} AND "operationKey"=${meter.key} AND status='SUCCESS' AND "finishedAt"<clock_timestamp()-interval '10 minutes'`;
+  const [duplicate] = await tx.$queryRaw<
+    { id: string }[]
+  >`SELECT id FROM "AiUsageEvent" WHERE "userId"=${userId} AND feature=${feature} AND "operationKey"=${meter.key} AND status IN ('PENDING','SUCCESS') LIMIT 1`;
+  if (duplicate) throw new Blocked("duplicate");
+  if (cfg.expensiveDaily !== null && cfg.expensive.some((f) => f === feature)) {
+    const [row] = await tx.$queryRaw<
+      { n: number }[]
+    >`SELECT count(*)::int n FROM "AiUsageEvent" WHERE "userId"=${userId} AND feature=ANY(${cfg.expensive}::text[]) AND "createdAt">=${w.dayStart} AND status IN ('PENDING','SUCCESS') AND "creditCost">0`;
+    if (row.n >= cfg.expensiveDaily) throw new Blocked("expensive");
+  }
+  if (cfg.userDayUsd != null || cfg.userMonthUsd != null) {
+    const u = await totals(tx, w, userId);
+    if (meter.hold === null ||
+      (cfg.userDayUsd != null && u.today + u.heldDay + meter.hold > cfg.userDayUsd) ||
+      (cfg.userMonthUsd != null && u.month + u.heldMonth + meter.hold > cfg.userMonthUsd))
+      throw new Blocked("user-budget");
+  }
+  if (cfg.dayUsd === null && cfg.monthUsd === null) return;
+  const t = await totals(tx, w);
+  if (
+    meter.hold === null ||
+    (cfg.dayUsd !== null && t.today + t.heldDay + meter.hold > cfg.dayUsd) ||
+    (cfg.monthUsd !== null && t.month + t.heldMonth + meter.hold > cfg.monthUsd)
+  )
+    throw new Blocked("budget");
+}
+export async function evidence(
+  id: string,
+  model: string,
+  status: string,
+  http: number | null,
+  u?: Tokens,
+  cost?: number | null,
+) {
+  await prisma.$executeRaw`UPDATE "AiUsageEvent" SET model=${model},"providerStatus"=${status},"httpStatus"=${http}::int,
+ input=${u?.input ?? null}::int,cached=${u?.cached ?? null}::int,output=${u?.output ?? null}::int,
+ "write30"=${u?.write30 ?? null}::int,"write12"=${u?.write12 ?? null}::int,"reasoningTokens"=${u?.reasoningTokens ?? null}::int,
+ "estimatedUsd"=${cost ?? null}::numeric,"ratedAt"=CASE WHEN ${cost != null} THEN now() ELSE NULL END WHERE id=${id} AND status='PENDING'`;
+}
+export async function settle(tx: Tx, id: string, ok: boolean) {
+  if (id.startsWith("sandbox.")) {
+    registry()?.finishMock(id.slice(8), ok);
+    return;
+  }
+  await tx.$executeRaw`UPDATE "AiUsageEvent" SET status=${ok ? "SUCCESS" : "FAILED"},"finishedAt"=clock_timestamp() WHERE id=${id} AND status='PENDING'`;
+}
+export async function finishScope(
+  a: ActionScope,
+  ok: boolean,
+  tx: Tx = prisma,
+) {
+  if (a.id) await settle(tx, a.id, !!(ok && a.delivered && !a.invalid));
+}
+export async function closeExpired(tx: Tx) {
+  await tx.$executeRaw`UPDATE "AiUsageEvent" SET status='FAILED',"finishedAt"=clock_timestamp(),"providerStatus"=coalesce("providerStatus",'interrupted') WHERE status='PENDING' AND "policyRevision" IS NOT NULL AND "createdAt"<clock_timestamp()-interval '10 minutes'`;
+}
+export async function billedRequest(
+  req: Request,
+  run: () => Promise<Response>,
+) {
+  const key = req.headers.get("Idempotency-Key")?.trim();
+  if (key && !/^[a-zA-Z0-9_.:-]{1,160}$/.test(key))
+    return Response.json(
+      { error: "Invalid operation identifier" },
+      { status: 400 },
+    );
+  const scope: ActionScope = {
+    key,
+    route: new URL(req.url).pathname,
+    original: key ? undefined : req.clone(),
+  };
+  return storage.run(scope, async () => {
+    let ok = false;
+    try {
+      const r = await run();
+      if (scope.blocked)
+        return Response.json(
+          {
+            error:
+              scope.blocked === "duplicate"
+                ? "Already submitted. Check your AI usage."
+                : scope.blocked === "paused" ? "Paid AI is paused." : scope.blocked === "unpriced" ? "No verified price for this request." : "AI budget or request limit reached.",
+            code: scope.blocked,
+          },
+          {
+            status: scope.blocked === "duplicate" ? 409 : 429,
+            headers: { "Cache-Control": "no-store" },
+          },
+        );
+      ok = r.ok && !req.signal.aborted;
+      return r;
+    } finally {
+      if (scope.original && !scope.original.bodyUsed)
+        void scope.original.body?.cancel().catch(() => {});
+      await finishScope(scope, ok);
+    }
+  });
+}
+export function billedJob<T>(id: string, run: (a: ActionScope) => Promise<T>) {
+  const a: ActionScope = { key: "job:" + id };
+  return storage.run(a, () => run(a));
+}
+export function newEventId() {
+  return randomUUID();
+}

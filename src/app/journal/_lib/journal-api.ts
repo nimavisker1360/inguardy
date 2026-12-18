@@ -69,6 +69,7 @@ export type PrismaTradingAccountDto = {
 };
 
 export type PrismaTradeScreenshotDto = {
+  notes?: string | null;
   id: string;
   tradeId: string;
   userId: string;
@@ -208,6 +209,7 @@ export type PrismaTradeDto = {
   reviewStatus?: "DRAFT" | "NEEDS_REVIEW" | "REVIEWED" | string;
   reviewedAt?: string | null;
   playbookId?: string | null;
+  checklistRun?:{id:string;playbookName:string|null;playbookId:string|null;completed:boolean;completion:number|null;compliance:number|null;criticalFailures:number;status:string}|null;
   checklistCompletedAt?: string | null;
   psychologyReviewCompletedAt?: string | null;
   strategyReviewCompletedAt?: string | null;
@@ -295,16 +297,10 @@ export type JournalSummaryResponse = {
   };
 };
 
-async function getBaseUrl() {
-  const headerList = await headers();
-  const host = headerList.get("x-forwarded-host") || headerList.get("host");
-  const proto = headerList.get("x-forwarded-proto") || "http";
-
-  if (host) {
-    return `${proto}://${host}`;
-  }
-
-  return process.env.JOURNAL_API_BASE_URL || "http://localhost:3000";
+function getBaseUrl() {
+  // Only send session cookies to the configured application origin.
+  const configured=process.env.JOURNAL_API_BASE_URL || process.env.BETTER_AUTH_URL;
+  return configured ? new URL(configured).origin : "http://127.0.0.1:"+(process.env.PORT||"3000");
 }
 
 export class JournalApiError extends Error {
@@ -318,10 +314,11 @@ export class JournalApiError extends Error {
 }
 
 export async function fetchJournalApi<T>(path: string): Promise<T> {
-  const baseUrl = await getBaseUrl();
+  const baseUrl = getBaseUrl();
   const headerList = await headers();
   const cookie = headerList.get("cookie");
   const response = await fetch(`${baseUrl}${path}`, {
+    redirect:"error",
     cache: "no-store",
     headers: cookie ? { cookie } : undefined,
   });

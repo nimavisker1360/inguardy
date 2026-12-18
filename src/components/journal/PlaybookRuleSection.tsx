@@ -4,6 +4,8 @@ import { useLanguage } from "@/lib/language-context";
 import type { PlaybookRuleDto, PlaybookRuleSection as RuleSection } from "@/types/playbooks";
 
 export const RULE_SECTION_LABELS: Record<RuleSection, string> = {
+  CONTEXT: "Market Context",
+  INVALIDATION: "Invalidation",
   SETUP: "Setup Rules",
   ENTRY: "Entry Rules",
   EXIT: "Exit Rules",
@@ -13,9 +15,11 @@ export const RULE_SECTION_LABELS: Record<RuleSection, string> = {
 };
 
 export const RULE_SECTION_ORDER: RuleSection[] = [
+  "CONTEXT",
   "SETUP",
   "ENTRY",
   "EXIT",
+  "INVALIDATION",
   "RISK",
   "MANAGEMENT",
   "PSYCHOLOGY",
@@ -24,6 +28,8 @@ export const RULE_SECTION_ORDER: RuleSection[] = [
 export function PlaybookRuleSection({ rules }: { rules: PlaybookRuleDto[] }) {
   const { t } = useLanguage();
   const sectionLabels: Record<RuleSection, string> = {
+    CONTEXT: t("journal.playbooks.context"),
+    INVALIDATION: t("journal.playbooks.invalidation"),
     SETUP: t("journal.playbooks.setupRules"),
     ENTRY: t("journal.playbooks.entryRules"),
     EXIT: t("journal.playbooks.exitRules"),

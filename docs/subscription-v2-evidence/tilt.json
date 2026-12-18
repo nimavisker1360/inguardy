@@ -1,0 +1,16 @@
+{
+  "MT5": {
+    "answer0": "No pressure signals selected",
+    "answer1": "Pause and reset",
+    "leaderboard": true,
+    "joinEligible": true,
+    "join": 200,
+    "joined": true
+  },
+  "FULL_PATH_90D": {
+    "answer0": "No pressure signals selected",
+    "answer1": "Pause and reset",
+    "leaderboard": true,
+    "joinEligible": false
+  }
+}

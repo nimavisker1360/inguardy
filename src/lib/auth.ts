@@ -1,3 +1,5 @@
+import { createAuthMiddleware } from "better-auth/api";
+import { checkLoginEmail, checkSessionUser } from "@/lib/login-policy";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { emailOTP } from "better-auth/plugins";
@@ -32,6 +34,21 @@ export const auth = betterAuth({
   database: prismaAdapter(prisma, {
     provider: "postgresql",
   }),
+  hooks: {
+    before: createAuthMiddleware(async (ctx) => {
+      await checkLoginEmail(ctx.body?.email);
+      await checkLoginEmail(ctx.body?.newEmail);
+    }),
+  },
+  databaseHooks: {
+    user: {
+      create: { before: async (user) => { await checkLoginEmail(user.email); } },
+      update: { before: async (user) => { await checkLoginEmail(user.email); } },
+    },
+    session: {
+      create: { before: async (session) => { await checkSessionUser(session.userId); } },
+    },
+  },
   account: {
     accountLinking: {
       enabled: true,

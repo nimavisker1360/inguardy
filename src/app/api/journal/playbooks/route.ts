@@ -1,3 +1,6 @@
+import { preserve } from "@/lib/playbooks/edition";
+import { validLinks } from "@/lib/checklists/api";
+import { analyticsFor, strategyData } from "@/lib/playbooks/repository";
 import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { calculateStrategyAnalytics } from "@/lib/playbooks/calculateStrategyAnalytics";
@@ -13,26 +16,7 @@ import { requireFeatureAccess, subscriptionAccessResponse } from "@/lib/subscrip
 export const dynamic = "force-dynamic";
 
 function validationResponse(errors: string[]) {
-  return NextResponse.json(
-    { success: false, message: "Validation failed", errors },
-    { status: 400 }
-  );
-}
-
-async function loadStrategyAnalytics(strategyId: string, userId: string) {
-  const reviews = await prisma.tradeStrategyReview.findMany({
-    where: { strategyId, trade: { userId } },
-    include: {
-      trade: true,
-    },
-  });
-
-  return calculateStrategyAnalytics(
-    reviews.map((review) => ({
-      ...review.trade,
-      strategyReview: review,
-    }))
-  );
+  return NextResponse.json({ success: false, message: "Validation failed", errors }, { status: 400 });
 }
 
 export async function GET(request: Request) {
@@ -67,22 +51,17 @@ export async function GET(request: Request) {
       include: playbookStrategyInclude,
       orderBy: [{ isActive: "desc" }, { updatedAt: "desc" }],
     });
-    const analytics = await Promise.all(
-      strategies.map((strategy) => loadStrategyAnalytics(strategy.id, userId))
+    const analytics = await analyticsFor(
+      userId,
+      strategies.map((s) => s.id),
     );
 
     return NextResponse.json({
       success: true,
-      playbooks: strategies.map((strategy, index) =>
-        serializePlaybookStrategy(strategy, analytics[index])
-      ),
+      playbooks: strategies.map((strategy) => serializePlaybookStrategy(strategy, analytics(strategy.id))),
     });
   } catch {
-
-    return NextResponse.json(
-      { success: false, message: "Failed to load playbooks" },
-      { status: 500 }
-    );
+    return NextResponse.json({ success: false, message: "Failed to load playbooks" }, { status: 500 });
   }
 }
 
@@ -104,54 +83,15 @@ export async function POST(request: Request) {
       return validationResponse(normalized.errors);
     }
 
-    const strategy = await prisma.playbookStrategy.create({
-      data: {
-        userId,
-        name,
-        description: normalized.data.description,
-        marketType: normalized.data.marketType,
-        symbols: normalized.data.symbols,
-        timeframes: normalized.data.timeframes,
-        direction: normalized.data.direction,
-        riskPerTrade: normalized.data.riskPerTrade,
-        minRiskReward: normalized.data.minRiskReward,
-        entryRules: normalized.data.entryRules,
-        exitRules: normalized.data.exitRules,
-        riskRules: normalized.data.riskRules,
-        setupRules: normalized.data.setupRules,
-        managementRules: normalized.data.managementRules,
-        psychologyRules: normalized.data.psychologyRules,
-        sessionFilter: normalized.data.sessionFilter,
-        newsFilter: normalized.data.newsFilter,
-        htfBias: normalized.data.htfBias,
-        exampleWinningTrade: normalized.data.exampleWinningTrade,
-        exampleLosingTrade: normalized.data.exampleLosingTrade,
-        tags: normalized.data.tags,
-        isActive: normalized.data.isActive,
-        rules: {
-          create: normalized.data.rules.map((rule, index) => ({
-            title: rule.title,
-            description: rule.description,
-            section: rule.section,
-            isRequired: rule.isRequired,
-            sortOrder: rule.sortOrder ?? index,
-          })),
-        },
-        checklistItems: {
-          create: normalized.data.checklistItems.map((item, index) => ({
-            title: item.title,
-            description: item.description,
-            isRequired: item.isRequired,
-            sortOrder: item.sortOrder ?? index,
-          })),
-        },
-        checklistLinks: {
-          create: normalized.data.checklistTemplateIds.map((checklistTemplateId) => ({
-            checklistTemplateId,
-          })),
-        },
-      },
-      include: playbookStrategyInclude,
+    if (!(await validLinks(userId, normalized.data.checklistTemplateIds)))
+      return validationResponse(["Checklist unavailable"]);
+    const strategy = await prisma.$transaction(async (tx) => {
+      const saved = await tx.playbookStrategy.create({
+        data: { userId, ...strategyData(normalized.data) },
+        include: playbookStrategyInclude,
+      });
+      await preserve(tx, saved);
+      return saved;
     });
 
     return NextResponse.json(
@@ -159,7 +99,7 @@ export async function POST(request: Request) {
         success: true,
         playbook: serializePlaybookStrategy(strategy, calculateStrategyAnalytics([])),
       },
-      { status: 201 }
+      { status: 201 },
     );
   } catch (error) {
     const accessResponse = subscriptionAccessResponse(error);
@@ -168,17 +108,10 @@ export async function POST(request: Request) {
       return accessResponse;
     }
 
-
-    if (
-      error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === "P2003"
-    ) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
       return validationResponse(["One or more checklist templates do not exist"]);
     }
 
-    return NextResponse.json(
-      { success: false, message: "Failed to create playbook" },
-      { status: 500 }
-    );
+    return NextResponse.json({ success: false, message: "Failed to create playbook" }, { status: 500 });
   }
 }

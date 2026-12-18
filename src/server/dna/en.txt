@@ -1,0 +1,45 @@
+P01|How long ago did you make your first demo or live trade?|I haven’t started|Less than 6 months|6–12 months|More than a year
+P02|How much demo or live trading experience do you have?|I haven’t traded yet|Under 6 months|6 months to a year|Over a year
+P03|When did you first trade on a practice or live account?|I haven’t made a trade|Less than half a year ago|Half a year to a year ago|Over a year ago
+P04|What do you want most from Inguardy?|Learn the basics|A complete chart analysis course|Improve execution and journaling|Just the report for now
+P05|What matters most to you over the next month?|Understand basic concepts|Learn technical analysis step by step|Manage risk and behavior|Identify weaknesses for now
+P06|Which outcome would be most useful to you?|Get familiar with trading principles|Complete technical training|Feedback on my trades|Just a free assessment
+P07|How many practice or live trades have you closed?|None|1–4|5–19|20 or more
+P08|How many closed trades do you have across demo and live accounts?|Zero|1–4|5–19|At least 20
+P09|Including demo trades, how many trades have you completed?|0|1–4|5–19|20+
+K01|On a 15-minute chart, what does each complete candle represent?|15 trades|15 minutes|15 pips|15 hours|The timeframe determines the time span of each candle.
+K02|Which price does the upper wick reach?|Opening price|Closing price|Highest price in the interval|Average price|The tip of the upper wick is the high.
+K03|Which prices define the edges of a candle body?|Open and close|High and low|Current bid and ask|First and highest|The body spans the open and close.
+K04|If the bid is 1.1020 and the ask is 1.1023, what is the spread?|0.0030|0.03|0.00003|0.0003|The difference is 0.0003.
+K05|With the same price move and all else equal, what does doubling position size do to gross profit or loss?|Halves it|Doubles it|Leaves it unchanged|Reduces it to zero|Size and value change are linearly related here.
+K06|Your balance is $1,000 with an open loss of $40. Without fees or credits, what is your equity?|1,040|1,000|960|40|Subtract the floating loss from the balance.
+T01|What structure do the marked highs and lows show?|Higher highs and higher lows|Lower highs and lower lows|Equal highs|A lower low and a higher high|Both second points are higher.
+T02|What pattern do the two marked highs and lows form?|Equal highs|Higher highs and higher lows|Lower highs and lower lows|Equal lows|106 is below 110 and 99 is below 102.
+T03|Within the outer range of 90 to 110, which marked high is internal?|110|104|112|115|104 lies between the two boundaries.
+T04|Within a tolerance of 0.1 units, which two highs are nearly equal?|A and B|A and C|None|B and C|105 and 105.05 differ by just 0.05.
+T05|Within a tolerance of 0.1, which two lows are nearly equal?|A and C|A and B|B and C|None|98 and 98.04 differ by less than the tolerance.
+T06|Yesterday’s high was 112 and its low was 94. Which line marks yesterday’s upper boundary?|A|B|C|None|The previous day’s high is the upper boundary.
+T07|This exercise requires a close above 100. Which candle shows the first confirmed break?|A|B|C|None|Only A’s wick crosses the level. B closes at 101.
+T08|Which candle dipped below 95 but closed above it?|A|B|C|None|A has a low of 94 and closes at 96.
+T09|After A closed above 105, which candle first returned to that exact level and closed above it?|A|B|None|C|C has a low of 105 and closes at 107.
+T10|In this three-candle exercise, which interval is the positive gap between A’s high and C’s low?|98 to 100|103 to 105|100 to 103|No gap|C’s low is three units above A’s high.
+T11|Here the last bearish candle before an upward move closing above 105 is a candidate order block. Which candle is it?|A|B|C|None|B is bearish and immediately precedes C. This alone does not establish the zone’s validity.
+T12|For this exercise a failed break means crossing above 110 and closing below it in the same candle. Which one qualifies?|A|B|C|None|A has a high of 112 and closes at 109.
+R01|In this exercise, how much is 1% of a $10,000 account?|10|100|500|1,000|10,000 times 0.01 is 100.
+R02|What is half a percent of $4,000?|200|40|20|2|4,000 times 0.005 is 20.
+R03|What percentage of $3,000 is a hypothetical loss limit of $60?|2%|5%|0.2%|20%|60 divided by 3,000 is 0.02.
+R04|The exercise sets a $100 daily loss limit. You have lost $75 with no open trades. How much remains before the limit?|75|100|175|25|100 minus 75 equals 25.
+R05|With a fixed risk budget and constant unit value, what happens to calculated size if the stop distance doubles?|Doubles|Halves|Stays the same|Quadruples|To keep the product constant, halve the size.
+R06|Planned loss per unit is $5 and the total limit is $30. Ignoring costs, how many units fit at most?|5|15|6|30|30 divided by 5 is 6.
+E01|After a loss, how often did you enter just to recover it immediately?
+E02|How often did frustration after a loss lead you to size above your plan?
+E03|How often did you take an unplanned trade to avoid ending the day down?
+E04|How often did fear of missing out make you enter before all your conditions were met?
+E05|How often did you jump into a fast price move without checking your criteria?
+E06|How often did you trade without your setup after seeing others profit?
+D01|How often did you check every item on your checklist before entering?
+D02|How often did you have a clear reason for entry consistent with your written rules?
+D03|How often did you check your plan’s conditions for skipping a trade before entering?
+D04|How often did you record your reason for exiting after closing a trade?
+D05|How often did you record how closely you followed your rules after a trade?
+D06|How often did you log the outcome and a takeaway to review in your journal?

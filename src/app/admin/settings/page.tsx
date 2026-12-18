@@ -78,16 +78,16 @@ export default function AdminSettingsPage() {
     <div className="grid gap-6 xl:grid-cols-2">
       <AdminCard>
         <h2 className="mb-3 text-sm font-semibold text-white">Readonly Configuration</h2>
-        <SettingRow label="USDT TRC20 wallet configured" value={<StatusBadge value={settings.configured.usdtWalletTRC20 ? "YES" : "NO"} />} />
-        <SettingRow label="USDT TRC20 wallet" value={settings.wallets.TRC20 || "Not configured"} />
-        <SettingRow label="USDT ERC20 wallet configured" value={<StatusBadge value={settings.configured.usdtWalletERC20 ? "YES" : "NO"} />} />
-        <SettingRow label="USDT ERC20 wallet" value={settings.wallets.ERC20 || "Not configured"} />
-        <SettingRow label="USDT BEP20 wallet configured" value={<StatusBadge value={settings.configured.usdtWalletBEP20 ? "YES" : "NO"} />} />
-        <SettingRow label="USDT BEP20 wallet" value={settings.wallets.BEP20 || "Not configured"} />
+
+
+
+
+
+
         <SettingRow label="ADMIN_EMAILS configured" value={<StatusBadge value={settings.configured.adminEmails ? "YES" : "NO"} />} />
-        <SettingRow label="Trial duration" value={`${settings.trialDurationDays} days`} />
+
         <SettingRow label="Free plan enabled" value={<StatusBadge value={settings.freePlanEnabled ? "YES" : "NO"} />} />
-        <SettingRow label="Manual payment verification" value={<StatusBadge value={settings.manualPaymentVerification ? "ENABLED" : "DISABLED"} />} />
+
       </AdminCard>
       <AdminCard>
         <h2 className="mb-3 text-sm font-semibold text-white">Warnings</h2>

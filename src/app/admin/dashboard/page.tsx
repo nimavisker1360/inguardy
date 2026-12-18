@@ -1,5 +1,6 @@
 "use client";
 
+
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -54,16 +55,26 @@ export default function AdminDashboardPage() {
   const cards = [
     ["Total Users", stats.totalUsers],
     ["New Users This Month", stats.newUsersThisMonth],
+    ["Active Paid Subscriptions", stats.activePaidSubscriptions],
+    ["Expiring in 7 days", stats.expiringSoonSubscriptions],
+  ];
+  const more = [
+    ["AI Playbooks · Token Usage", Number(stats.playbookUsage?.tokens ?? 0).toLocaleString("en-US")],
+    [
+      "AI Playbooks · Estimated API Cost",
+      stats.playbookUsage?.estimatedUsd == null
+        ? "Unavailable"
+        : "$" +
+          Number(stats.playbookUsage.estimatedUsd).toFixed(5) +
+          (stats.playbookUsage.missing ? " (partial)" : ""),
+    ],
     ["Trial Users", stats.trialUsers],
     ["Free Users", stats.freeUsers],
-    ["Active Paid Subscriptions", stats.activePaidSubscriptions],
     ["Expired Subscriptions", stats.expiredSubscriptions],
-    ["Payments Under Review", stats.paymentsUnderReview],
-    ["Confirmed Payments", stats.confirmedPayments],
-    ["Rejected Payments", stats.rejectedPayments],
-    ["Monthly Revenue USDT", stats.monthlyRevenueUSDT],
-    ["Total Revenue USDT", stats.totalRevenueUSDT],
-    ["Expiring Soon", stats.expiringSoonSubscriptions],
+    ["Legacy · Under review", stats.paymentsUnderReview],
+    ["Legacy · Confirmed", stats.confirmedPayments],
+    ["Legacy · Rejected", stats.rejectedPayments],
+    ["Historical revenue · USDT", stats.totalRevenueUSDT],
   ];
 
   return (
@@ -75,22 +86,71 @@ export default function AdminDashboardPage() {
       </div>
 
       <AdminCard>
-        <h2 className="mb-3 text-sm font-semibold text-white">Latest Payments Under Review</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold">Whop payments</h2>
+          <Link href="/admin/payments" className="text-sm font-semibold text-emerald-400 hover:underline">View payments →</Link>
+        </div>
+        <dl className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-6">
+          {[
+            ["After refunds", "$" + stats.whopRevenue],
+            ["Gross USD", "$" + stats.whopGross],
+            ["Confirmed", stats.whopConfirmed],
+            ["Pending", stats.whopPending],
+            ["Failed", stats.whopFailed],
+            ["Needs review", stats.whopReview],
+          ].map(([label, value]) => (
+            <div key={label}>
+              <dt className="text-sm text-slate-400">{label}</dt>
+              <dd className="mt-1 text-xl font-semibold tabular-nums">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </AdminCard>
+      <details>
+        <summary className="cursor-pointer text-sm font-medium">More account metrics, AI costs and legacy payments</summary>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {more.map(([label, value]) => <StatCard key={label} label={String(label)} value={String(value ?? "0")} />)}
+        </div>
+      </details>
+      <details>
+        <summary className="cursor-pointer text-sm font-medium">AI usage management</summary>
+        <Link className="mt-3 inline-flex rounded-xl border border-slate-300 px-4 py-3 font-semibold" href="/admin/ai-usage">AI Usage &amp; Cost Center →</Link>
+      </details>
+      {!!data.latestPaymentsUnderReview?.length && (
+      <AdminCard>
+        <h2 className="mb-3 text-sm font-semibold text-white">Legacy payments under review</h2>
         {!data.latestPaymentsUnderReview?.length ? (
           <EmptyState label="No payments under review." />
         ) : (
           <TableWrap>
             <table className={tableClass}>
-              <thead><tr><th className={thClass}>User Email</th><th className={thClass}>Plan</th><th className={thClass}>Amount</th><th className={thClass}>Network</th><th className={thClass}>Submitted</th><th className={thClass}>Action</th></tr></thead>
+              <thead>
+                <tr>
+                  <th className={thClass}>User Email</th>
+                  <th className={thClass}>Plan</th>
+                  <th className={thClass}>Amount</th>
+                  <th className={thClass}>Network</th>
+                  <th className={thClass}>Submitted</th>
+                  <th className={thClass}>Action</th>
+                </tr>
+              </thead>
               <tbody className="divide-y divide-slate-800">
                 {data.latestPaymentsUnderReview.map((payment: any) => (
                   <tr key={payment.id}>
                     <td className={tdClass}>{payment.user?.email}</td>
                     <td className={tdClass}>{payment.plan?.name}</td>
-                    <td className={tdClass}>{payment.amount} {payment.currency}</td>
-                    <td className={tdClass}><StatusBadge value={payment.network} /></td>
+                    <td className={tdClass}>
+                      {payment.amount} {payment.currency}
+                    </td>
+                    <td className={tdClass}>
+                      <StatusBadge value={payment.network} />
+                    </td>
                     <td className={tdClass}>{formatDate(payment.submittedAt)}</td>
-                    <td className={tdClass}><Button asChild size="sm"><Link href={`/admin/payments/${payment.id}`}>View</Link></Button></td>
+                    <td className={tdClass}>
+                      <Button asChild size="sm">
+                        <Link href={`/admin/payments/${payment.id}`}>View</Link>
+                      </Button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -98,6 +158,7 @@ export default function AdminDashboardPage() {
           </TableWrap>
         )}
       </AdminCard>
+      )}
 
       <div className="grid gap-6 xl:grid-cols-2">
         <AdminCard>
@@ -107,7 +168,15 @@ export default function AdminDashboardPage() {
           ) : (
             <TableWrap>
               <table className={tableClass}>
-                <thead><tr><th className={thClass}>Name</th><th className={thClass}>Email</th><th className={thClass}>Created</th><th className={thClass}>Plan</th><th className={thClass}>Action</th></tr></thead>
+                <thead>
+                  <tr>
+                    <th className={thClass}>Name</th>
+                    <th className={thClass}>Email</th>
+                    <th className={thClass}>Created</th>
+                    <th className={thClass}>Plan</th>
+                    <th className={thClass}>Action</th>
+                  </tr>
+                </thead>
                 <tbody className="divide-y divide-slate-800">
                   {data.latestUsers.map((user: any) => (
                     <tr key={user.id}>
@@ -115,7 +184,11 @@ export default function AdminDashboardPage() {
                       <td className={tdClass}>{user.email}</td>
                       <td className={tdClass}>{formatDate(user.createdAt)}</td>
                       <td className={tdClass}>{user.latestSubscription?.plan?.name || "None"}</td>
-                      <td className={tdClass}><Button asChild size="sm"><Link href={`/admin/users/${user.id}`}>View</Link></Button></td>
+                      <td className={tdClass}>
+                        <Button asChild size="sm">
+                          <Link href={`/admin/users/${user.id}`}>View</Link>
+                        </Button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -131,7 +204,15 @@ export default function AdminDashboardPage() {
           ) : (
             <TableWrap>
               <table className={tableClass}>
-                <thead><tr><th className={thClass}>User Email</th><th className={thClass}>Plan</th><th className={thClass}>Expires</th><th className={thClass}>Days</th><th className={thClass}>Action</th></tr></thead>
+                <thead>
+                  <tr>
+                    <th className={thClass}>User Email</th>
+                    <th className={thClass}>Plan</th>
+                    <th className={thClass}>Expires</th>
+                    <th className={thClass}>Days</th>
+                    <th className={thClass}>Action</th>
+                  </tr>
+                </thead>
                 <tbody className="divide-y divide-slate-800">
                   {data.expiringSoon.map((subscription: any) => (
                     <tr key={subscription.id}>
@@ -139,7 +220,11 @@ export default function AdminDashboardPage() {
                       <td className={tdClass}>{subscription.plan?.name}</td>
                       <td className={tdClass}>{formatDate(subscription.expiresAt)}</td>
                       <td className={tdClass}>{daysRemaining(subscription.expiresAt)}</td>
-                      <td className={tdClass}><Button asChild size="sm"><Link href={`/admin/users/${subscription.userId}`}>View User</Link></Button></td>
+                      <td className={tdClass}>
+                        <Button asChild size="sm">
+                          <Link href={`/admin/users/${subscription.userId}`}>View User</Link>
+                        </Button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>

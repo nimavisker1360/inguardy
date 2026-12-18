@@ -146,6 +146,8 @@ export async function PATCH(request: Request, context: RouteContext) {
       }
 
       const data = lockImportedBrokerUpdate(existing, built.data);
+      const decision=await tx.checklistRun.findFirst({where:{userId,tradeId:id},select:{symbol:true,direction:true,accountId:true}})
+      if(decision&&(data.symbol&&String(data.symbol).toUpperCase()!==decision.symbol.toUpperCase()||data.direction&&data.direction!==decision.direction||data.accountId&&decision.accountId&&decision.accountId!==data.accountId))throw new Error("Identity mismatch")
       const closingTrade = data.status === TradeStatus.CLOSED && existing.status !== TradeStatus.CLOSED;
       const clearingClosedPnl = (data.status ?? existing.status) === TradeStatus.CLOSED && data.profitLoss === null;
       if ((closingTrade && data.profitLoss == null) || clearingClosedPnl) {
@@ -186,6 +188,7 @@ export async function PATCH(request: Request, context: RouteContext) {
       trade: serializeJournalTrade(trade),
     });
   } catch (error) {
+    if(error instanceof Error&&error.message==="Identity mismatch")return validationResponse(["This trade already has a linked check. Keep its account, symbol and direction."])
 
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&

@@ -1,6 +1,22 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { chartAnalysisSchema, emptyChartAnalysis, logicalToTime, timeToLogical, emaValues, rsiValues, macdValues, replayDrawings, replaceReplayDrawings, type ChartDrawing } from "./chart-analysis";
+import { chartDrawingSchema, drawingPointCount, drawingToolSchema } from "./chart-analysis";
+
+test("each drawing tool round-trips in a replay and requires its anchors", () => {
+  const drawings = drawingToolSchema.options.map(type => {
+    const points = Array.from({length:drawingPointCount(type)}, (_,i)=>({time:10000+300*i,price:100+i}));
+    const drawing = chartDrawingSchema.parse({ id:type, type, points, color:"#2962ff", width:2, style:"solid", text:"★" });
+    assert.equal(chartDrawingSchema.safeParse({...drawing,points:points.slice(1)}).success,false,type);
+    return drawing;
+  });
+  const analysis = replaceReplayDrawings(emptyChartAnalysis(), drawings, "M15");
+  assert.deepEqual(replayDrawings(chartAnalysisSchema.parse(JSON.parse(JSON.stringify(analysis)))),drawings);
+  assert.equal(drawingPointCount("xabcd"),5);
+  assert.equal(drawingPointCount("headShoulders"),7);
+  assert.equal(drawingPointCount("short"),3);
+  assert.equal(drawingPointCount("symbol"),1);
+});
 
 test("time anchors round-trip across session gaps and beyond the loaded history", () => {
   const times = [10000, 10300, 10600, 20000, 20300];

@@ -1,3 +1,4 @@
+import {canAccessFeature} from "@/server/entitlements"
 import { Prisma, type RiskEvent, type RiskSettings } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getConfiguredSiteUrl } from "@/lib/deployment-url";
@@ -97,6 +98,7 @@ export async function evaluateStoredAccount(accountId: string) {
   const state = await readRisk(accountId);
   if (!state?.evaluation || state.stale || !state.settings.enabled || !state.lastUpdatedAt) return;
   const { account, evaluation, settings } = state;
+  if(!await canAccessFeature(account.userId,'risk'))return
   const at = state.lastUpdatedAt;
   await prisma.$transaction(async tx => {
     const existing = await tx.riskSettings.upsert({ where: { accountId }, create: { accountId, userId: account.userId }, update: {} });
@@ -142,6 +144,7 @@ export async function dispatchPendingRiskEmails() {
   }, orderBy: { createdAt: "asc" }, take: 20,
     include: { event: true, account: { select: { name: true, currency: true } }, user: { select: { email: true } } } });
   for (const candidate of candidates) {
+    if(!await canAccessFeature(candidate.userId,'risk'))continue
     const claimed = await prisma.riskNotification.updateMany({ where: { id: candidate.id, user: subscribedUserWhere(), attempts: { lt: 5 }, status: { in: ["PENDING", "SENDING"] }, OR: [{ leaseUntil: null }, { leaseUntil: { lt: now } }] },
       data: { status: "SENDING", attempts: { increment: 1 }, leaseUntil: new Date(Date.now() + 2 * 60_000) } });
     if (!claimed.count) continue;

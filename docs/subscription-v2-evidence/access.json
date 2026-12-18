@@ -1,0 +1,492 @@
+{
+  "/journal": {
+    "Free": {
+      "status": 307,
+      "redirect": "/premium"
+    },
+    "COACH_180D": {
+      "status": 200,
+      "redirect": null
+    },
+    "FULL_PATH_180D": {
+      "status": 200,
+      "redirect": null
+    }
+  },
+  "/dashboard/accounts": {
+    "Free": {
+      "status": 307,
+      "redirect": "/premium"
+    },
+    "COACH_180D": {
+      "status": 200,
+      "redirect": null
+    },
+    "FULL_PATH_180D": {
+      "status": 200,
+      "redirect": null
+    }
+  },
+  "/assessment": {
+    "Free": {
+      "status": 200,
+      "redirect": null
+    },
+    "COACH_180D": {
+      "status": 200,
+      "redirect": null
+    },
+    "FULL_PATH_180D": {
+      "status": 200,
+      "redirect": null
+    }
+  },
+  "/journal/playbooks": {
+    "Free": {
+      "status": 307,
+      "redirect": "/premium"
+    },
+    "COACH_180D": {
+      "status": 200,
+      "redirect": null
+    },
+    "FULL_PATH_180D": {
+      "status": 200,
+      "redirect": null
+    }
+  },
+  "/journal/playbooks/ai": {
+    "Free": {
+      "status": 307,
+      "redirect": "/premium"
+    },
+    "COACH_180D": {
+      "status": 200,
+      "redirect": null
+    },
+    "FULL_PATH_180D": {
+      "status": 200,
+      "redirect": null
+    }
+  },
+  "/dashboard/daily-journal": {
+    "Free": {
+      "status": 307,
+      "redirect": "/premium"
+    },
+    "COACH_180D": {
+      "status": 200,
+      "redirect": null
+    },
+    "FULL_PATH_180D": {
+      "status": 200,
+      "redirect": null
+    }
+  },
+  "/journal/checklists": {
+    "Free": {
+      "status": 307,
+      "redirect": "/premium"
+    },
+    "COACH_180D": {
+      "status": 200,
+      "redirect": null
+    },
+    "FULL_PATH_180D": {
+      "status": 200,
+      "redirect": null
+    }
+  },
+  "/dashboard/tilt-check": {
+    "Free": {
+      "status": 307,
+      "redirect": "/premium"
+    },
+    "COACH_180D": {
+      "status": 200,
+      "redirect": null
+    },
+    "FULL_PATH_180D": {
+      "status": 200,
+      "redirect": null
+    }
+  },
+  "/dashboard/ai-usage": {
+    "Free": {
+      "status": 307,
+      "redirect": "/premium"
+    },
+    "COACH_180D": {
+      "status": 200,
+      "redirect": null
+    },
+    "FULL_PATH_180D": {
+      "status": 200,
+      "redirect": null
+    }
+  },
+  "/dashboard/ai-reader": {
+    "Free": {
+      "status": 307,
+      "redirect": "/premium"
+    },
+    "COACH_180D": {
+      "status": 200,
+      "redirect": null
+    },
+    "FULL_PATH_180D": {
+      "status": 200,
+      "redirect": null
+    }
+  },
+  "/dashboard/market-radar": {
+    "Free": {
+      "status": 307,
+      "redirect": "/premium"
+    },
+    "COACH_180D": {
+      "status": 200,
+      "redirect": null
+    },
+    "FULL_PATH_180D": {
+      "status": 200,
+      "redirect": null
+    }
+  },
+  "/journal/analytics/discipline": {
+    "Free": {
+      "status": 307,
+      "redirect": "/premium"
+    },
+    "COACH_180D": {
+      "status": 200,
+      "redirect": null
+    },
+    "FULL_PATH_180D": {
+      "status": 200,
+      "redirect": null
+    }
+  },
+  "/journal/analytics": {
+    "Free": {
+      "status": 307,
+      "redirect": "/premium"
+    },
+    "COACH_180D": {
+      "status": 200,
+      "redirect": null
+    },
+    "FULL_PATH_180D": {
+      "status": 200,
+      "redirect": null
+    }
+  },
+  "/dashboard/backtest/ai": {
+    "Free": {
+      "status": 307,
+      "redirect": "/premium"
+    },
+    "COACH_180D": {
+      "status": 200,
+      "redirect": null
+    },
+    "FULL_PATH_180D": {
+      "status": 200,
+      "redirect": null
+    }
+  },
+  "/dashboard/risk-guardian": {
+    "Free": {
+      "status": 307,
+      "redirect": "/premium"
+    },
+    "COACH_180D": {
+      "status": 200,
+      "redirect": null
+    },
+    "FULL_PATH_180D": {
+      "status": 200,
+      "redirect": null
+    }
+  },
+  "/dashboard/position-sizing": {
+    "Free": {
+      "status": 307,
+      "redirect": "/premium"
+    },
+    "COACH_180D": {
+      "status": 200,
+      "redirect": null
+    },
+    "FULL_PATH_180D": {
+      "status": 200,
+      "redirect": null
+    }
+  },
+  "/dashboard/backtest": {
+    "Free": {
+      "status": 307,
+      "redirect": "/premium"
+    },
+    "COACH_180D": {
+      "status": 200,
+      "redirect": null
+    },
+    "FULL_PATH_180D": {
+      "status": 200,
+      "redirect": null
+    }
+  },
+  "/economic-calendar": {
+    "Free": {
+      "status": 307,
+      "redirect": "/premium"
+    },
+    "COACH_180D": {
+      "status": 200,
+      "redirect": null
+    },
+    "FULL_PATH_180D": {
+      "status": 200,
+      "redirect": null
+    }
+  },
+  "/dashboard/backtest/history": {
+    "Free": {
+      "status": 307,
+      "redirect": "/premium"
+    },
+    "COACH_180D": {
+      "status": 200,
+      "redirect": null
+    },
+    "FULL_PATH_180D": {
+      "status": 200,
+      "redirect": null
+    }
+  },
+  "/journal/calendar": {
+    "Free": {
+      "status": 307,
+      "redirect": "/premium"
+    },
+    "COACH_180D": {
+      "status": 200,
+      "redirect": null
+    },
+    "FULL_PATH_180D": {
+      "status": 200,
+      "redirect": null
+    }
+  },
+  "/dashboard/challenges": {
+    "Free": {
+      "status": 307,
+      "redirect": "/premium"
+    },
+    "COACH_180D": {
+      "status": 200,
+      "redirect": null
+    },
+    "FULL_PATH_180D": {
+      "status": 200,
+      "redirect": null
+    }
+  },
+  "/dashboard/market-intelligence/liquidity-radar": {
+    "Free": {
+      "status": 200,
+      "redirect": null
+    },
+    "COACH_180D": {
+      "status": 200,
+      "redirect": null
+    },
+    "FULL_PATH_180D": {
+      "status": 200,
+      "redirect": null
+    }
+  },
+  "/dashboard/academy/certificate": {
+    "Free": {
+      "status": 307,
+      "redirect": "/premium"
+    },
+    "COACH_180D": {
+      "status": 307,
+      "redirect": "/premium"
+    },
+    "FULL_PATH_180D": {
+      "status": 200,
+      "redirect": null
+    }
+  },
+  "/dashboard/prop-firms": {
+    "Free": {
+      "status": 307,
+      "redirect": "/premium"
+    },
+    "COACH_180D": {
+      "status": 200,
+      "redirect": null
+    },
+    "FULL_PATH_180D": {
+      "status": 200,
+      "redirect": null
+    }
+  },
+  "/dashboard/growth-plan": {
+    "Free": {
+      "status": 307,
+      "redirect": "/premium"
+    },
+    "COACH_180D": {
+      "status": 307,
+      "redirect": "/premium"
+    },
+    "FULL_PATH_180D": {
+      "status": 200,
+      "redirect": null
+    }
+  },
+  "/api/admin/subscriptions/features?scope=production": {
+    "Free": {
+      "status": 403,
+      "redirect": null
+    },
+    "COACH_180D": {
+      "status": 403,
+      "redirect": null
+    },
+    "FULL_PATH_180D": {
+      "status": 403,
+      "redirect": null
+    }
+  },
+  "/api/admin/ai-usage/costs": {
+    "Free": {
+      "status": 403,
+      "redirect": null
+    },
+    "COACH_180D": {
+      "status": 403,
+      "redirect": null
+    },
+    "FULL_PATH_180D": {
+      "status": 403,
+      "redirect": null
+    }
+  },
+  "/api/dashboard/challenges": {
+    "Free": {
+      "status": 403,
+      "redirect": null
+    },
+    "COACH_180D": {
+      "status": 405,
+      "redirect": null
+    },
+    "FULL_PATH_180D": {
+      "status": 405,
+      "redirect": null
+    }
+  },
+  "/dashboard/academy": {
+    "Free": {
+      "status": 200,
+      "redirect": null
+    },
+    "COACH_180D": {
+      "status": 200,
+      "redirect": null
+    },
+    "FULL_PATH_180D": {
+      "status": 200,
+      "redirect": null
+    }
+  },
+  "/api/billing?account=1": {
+    "Free": {
+      "status": 200,
+      "redirect": null
+    },
+    "COACH_180D": {
+      "status": 200,
+      "redirect": null
+    },
+    "FULL_PATH_180D": {
+      "status": 200,
+      "redirect": null
+    }
+  },
+  "/api/ai/usage?history=1": {
+    "Free": {
+      "status": 200,
+      "redirect": null
+    },
+    "COACH_180D": {
+      "status": 200,
+      "redirect": null
+    },
+    "FULL_PATH_180D": {
+      "status": 200,
+      "redirect": null
+    }
+  },
+  "/api/journal/playbooks": {
+    "Free": {
+      "status": 403,
+      "redirect": null
+    },
+    "COACH_180D": {
+      "status": 200,
+      "redirect": null
+    },
+    "FULL_PATH_180D": {
+      "status": 200,
+      "redirect": null
+    }
+  },
+  "/api/backtest/ai": {
+    "Free": {
+      "status": 403,
+      "redirect": null
+    },
+    "COACH_180D": {
+      "status": 200,
+      "redirect": null
+    },
+    "FULL_PATH_180D": {
+      "status": 200,
+      "redirect": null
+    }
+  },
+  "/api/journal/analytics/discipline": {
+    "Free": {
+      "status": 403,
+      "redirect": null
+    },
+    "COACH_180D": {
+      "status": 200,
+      "redirect": null
+    },
+    "FULL_PATH_180D": {
+      "status": 200,
+      "redirect": null
+    }
+  },
+  "/api/journal/checklists": {
+    "Free": {
+      "status": 403,
+      "redirect": null
+    },
+    "COACH_180D": {
+      "status": 200,
+      "redirect": null
+    },
+    "FULL_PATH_180D": {
+      "status": 200,
+      "redirect": null
+    }
+  }
+}

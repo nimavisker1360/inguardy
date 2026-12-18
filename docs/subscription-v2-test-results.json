@@ -1,0 +1,537 @@
+{
+  "release": {
+    "date": "2026-12-17",
+    "site": "https://inguardy.com",
+    "oldBuild": "x5YJmCxoSlcoaZZwxit2i",
+    "build": "UkKPEafDvv0LGMdc6x9jY",
+    "workspaceHead": "48d73ee962f7b59d04e3be567b1ba51ea1ce85fd",
+    "commitMatch": null,
+    "source": "Seven file manifest over active tree, no release commit in production",
+    "releaseFiles": {
+      "src/lib/plan-comparison.ts": "b996069b553ec252bf3a4957cc9635f4d0b0d87d4576db6f12df783667783103",
+      "src/components/subscription/Billing.tsx": "ed09db8ba759a7b0fd3391024328e19e60199223c44e60b7687aca8b4baf7c9b",
+      "src/components/subscription/Journey.tsx": "a015ab881afd37aac893b5a3624c6a6231d69341df198f5cd8bc8cfa420049bf",
+      "src/components/subscription/ComparePlans.tsx": "22367d26f769bec719062790ade71b25f2e7bbc5af1e8a54d1450752b662033a",
+      "src/components/subscription/PlanHighlights.tsx": "4eed68a8919e0e6ed11718be0bc86dac9a9afb2879457854d7fcd325d3484a62",
+      "src/components/subscription/PlanFaq.tsx": "89e529179efb3520ecdf5e7c96d2ee70c4b38b159fceb12eda57f90d1a30a46e",
+      "src/server/ai/daily-quota.ts": "7fb2dfafc9efa3d0819106ac382948f42ca6505e2ba33eed9636151176b3ac05"
+    },
+    "verifiedStaticFiles": 54,
+    "verifiedStaticBytes": 1957805,
+    "routeManifestCount": 242,
+    "servicesActive": 8,
+    "immediateBackupVerified": true,
+    "preflightRestore": true,
+    "postgresMigrations": 85,
+    "finance": {
+      "ordersUnchanged": true,
+      "paymentsUnchanged": true,
+      "subscriptionsUnchanged": true,
+      "plansUnchanged": true,
+      "tradeDiff": "same 1620 IDs. Three MT5_DIRECT rows changed profitLoss and updatedAt during deployment."
+    }
+  },
+  "featureStatus": {
+    "🟢 IMPLEMENTED & TESTED": 29,
+    "🟠 PARTIALLY IMPLEMENTED": 37,
+    "⚪ NOT TESTED": 9
+  },
+  "suites": {
+    "counts": {
+      "base": 77,
+      "academy": 34,
+      "dna": 57,
+      "nowpayments": 16,
+      "scripts": 149,
+      "aiBacktest": 21,
+      "playbook": 5,
+      "otherSource": 91,
+      "localTronMock": 3,
+      "localMentorOptimizer": 4
+    },
+    "passed": 457,
+    "failed": 0,
+    "skipped": 0,
+    "notes": "TAP counts by suite. Sandbox is a subset of scripts. Separate 58 local checks and NOWPayments rerun excluded to avoid double counting. Browser and integration results reported separately."
+  },
+  "quality": {
+    "typecheck": "pass local and build host",
+    "build": "pass 103 static pages",
+    "lint": {
+      "exitCode": 0,
+      "warnings": 152
+    },
+    "migration": "fresh database, repeat and status, no production schema change",
+    "playwright": "Chrome Windows",
+    "runs": {
+      "preview": 32,
+      "live": 32,
+      "accessReadProbes": 105,
+      "roles": 18,
+      "initialRoleFailures": 1,
+      "unresolvedRoleFailures": 0
+    },
+    "livePricing": [
+      {
+        "lang": "en",
+        "mode": "light",
+        "shift": 0.00012056215297664503,
+        "ready": 2131
+      },
+      {
+        "lang": "en",
+        "mode": "dark",
+        "shift": 0.00012056215297664503,
+        "ready": 2758
+      },
+      {
+        "lang": "fa",
+        "mode": "light",
+        "shift": 0.093024953847261,
+        "ready": 3564
+      },
+      {
+        "lang": "fa",
+        "mode": "dark",
+        "shift": 0.01852164160442122,
+        "ready": 2272
+      }
+    ],
+    "axe": {
+      "scope": "#pricing WCAG A/AA and 2.1 tags",
+      "live": 8,
+      "preview": 8,
+      "violations": 0
+    },
+    "account": {
+      "premium-1440": {
+        "overflow": 0,
+        "ok": true
+      },
+      "premium-390": {
+        "overflow": 0,
+        "ok": true
+      },
+      "billing-1440": {
+        "overflow": 0,
+        "ok": true
+      },
+      "billing-390": {
+        "overflow": 0,
+        "ok": true
+      },
+      "growth-1440": {
+        "overflow": 0,
+        "ok": true
+      },
+      "growth-390": {
+        "overflow": 0,
+        "ok": true
+      },
+      "relogin": true,
+      "ai-usage-1440": {
+        "overflow": 0,
+        "ok": true
+      },
+      "ai-usage-390": {
+        "overflow": 0,
+        "ok": true
+      },
+      "matrix-1440": {
+        "overflow": 0,
+        "ok": true
+      },
+      "matrix-390": {
+        "overflow": 0,
+        "ok": true
+      },
+      "costs-1440": {
+        "overflow": 0,
+        "ok": true
+      },
+      "costs-390": {
+        "overflow": 0,
+        "ok": true
+      }
+    },
+    "dev": {
+      "mentor-1440": {
+        "overflow": 0,
+        "ok": true
+      },
+      "mentor-390": {
+        "overflow": 0,
+        "ok": true
+      },
+      "optimizer-1440": {
+        "overflow": 0,
+        "ok": true
+      },
+      "optimizer-390": {
+        "overflow": 0,
+        "ok": true
+      },
+      "mentor-empty-1440": {
+        "overflow": 0,
+        "ok": true
+      },
+      "mentor-empty-390": {
+        "overflow": 0,
+        "ok": true
+      },
+      "coach-preview-1440": {
+        "overflow": 0,
+        "ok": true
+      },
+      "coach-preview-390": {
+        "overflow": 0,
+        "ok": true
+      }
+    }
+  },
+  "integration": {
+    "sandbox": {
+      "pass": 25,
+      "failed": 0,
+      "hostedCheckout": false,
+      "source": "sandbox.log"
+    },
+    "whop": "lab.log",
+    "catalog": "8/8 production mappings checked read only",
+    "lifecycle": {
+      "initialPass": 60,
+      "initialFail": 4,
+      "coachRetest": 4,
+      "boundary": 17,
+      "term": 9
+    },
+    "proposal": {
+      "fullPassRuns": 2,
+      "sku": 8,
+      "firstAttempt": "Full Path 365 accepted 23 of 29 parallel slots. Cause unresolved."
+    },
+    "growthProfiles": [
+      "learning",
+      "risk",
+      "psychology"
+    ],
+    "manual": {
+      "Free": {
+        "usage": 200,
+        "build": 403,
+        "check": 403,
+        "usageAfter": 200,
+        "unchanged": true
+      },
+      "COACH_90D": {
+        "usage": 200,
+        "build": 201,
+        "check": 201,
+        "save": 200,
+        "stale": 409,
+        "history": 200,
+        "historyMatch": true,
+        "analytics": 200,
+        "available": [
+          "\"winRate\"",
+          "\"totalTrades\"",
+          "\"profitFactor\"",
+          "\"averageRR\"",
+          "\"session\"",
+          "\"sessions\""
+        ],
+        "london": 200,
+        "scoped": true,
+        "bookStudio": 200,
+        "usageAfter": 200,
+        "unchanged": true
+      },
+      "FULL_PATH_90D": {
+        "usage": 200,
+        "build": 201,
+        "check": 201,
+        "save": 200,
+        "stale": 409,
+        "history": 200,
+        "historyMatch": true,
+        "analytics": 200,
+        "available": [
+          "\"winRate\"",
+          "\"totalTrades\"",
+          "\"profitFactor\"",
+          "\"averageRR\"",
+          "\"session\"",
+          "\"sessions\""
+        ],
+        "london": 200,
+        "scoped": true,
+        "bookStudio": 200,
+        "usageAfter": 200,
+        "unchanged": true
+      }
+    },
+    "journal": {
+      "Free": {
+        "usage": 200,
+        "create": 403,
+        "/api/journal/trades": 403,
+        "/api/trading-accounts": 403,
+        "/api/journal/playbooks/ai": 403,
+        "/api/journal/playbooks": 403,
+        "/api/journal/checklists/runs": 403,
+        "/api/risk-guardian/notifications": 403,
+        "/api/journal/analytics": 403,
+        "/api/backtest/sessions": 403,
+        "/api/economic-calendar": 403,
+        "/api/journal/analytics/weekly-report": 403,
+        "/api/journal/calendar": 403,
+        "/api/market-intelligence/mt5": 400,
+        "/api/backtest/history": 403,
+        "/api/prop-firms": 403,
+        "/api/dashboard/academy/managed": 403,
+        "usageAfter": 200,
+        "usageKeys": [
+          "used",
+          "timezone",
+          "period",
+          "planName",
+          "limit",
+          "dailyLimit",
+          "usedToday",
+          "usedThisMonth",
+          "isUnlimited",
+          "remaining",
+          "resetAt",
+          "serverTime",
+          "canUpgrade",
+          "features",
+          "weights"
+        ],
+        "unchanged": true
+      },
+      "COACH_90D": {
+        "usage": 200,
+        "create": 201,
+        "repeat": 200,
+        "idempotent": true,
+        "edit": 200,
+        "shot": 201,
+        "review": 422,
+        "read": 200,
+        "shotInRead": true,
+        "noteInRead": true,
+        "daily": 200,
+        "dailyRead": 200,
+        "dailySaved": true,
+        "page": 200,
+        "/api/journal/playbooks": 200,
+        "/api/journal/trades": 200,
+        "/api/trading-accounts": 200,
+        "/api/journal/checklists/runs": 200,
+        "/api/journal/playbooks/ai": 400,
+        "/api/risk-guardian/notifications": 200,
+        "/api/backtest/sessions": 200,
+        "/api/journal/calendar": 200,
+        "/api/journal/analytics": 200,
+        "/api/economic-calendar": 200,
+        "/api/journal/analytics/weekly-report": 200,
+        "/api/prop-firms": 200,
+        "/api/market-intelligence/mt5": 400,
+        "/api/dashboard/academy/managed": 404,
+        "/api/backtest/history": 200,
+        "usageAfter": 200,
+        "usageKeys": [
+          "used",
+          "timezone",
+          "period",
+          "planName",
+          "limit",
+          "dailyLimit",
+          "usedToday",
+          "usedThisMonth",
+          "isUnlimited",
+          "remaining",
+          "resetAt",
+          "serverTime",
+          "canUpgrade",
+          "features",
+          "weights"
+        ],
+        "unchanged": true
+      },
+      "FULL_PATH_90D": {
+        "usage": 200,
+        "create": 201,
+        "repeat": 200,
+        "idempotent": true,
+        "edit": 200,
+        "shot": 201,
+        "review": 422,
+        "read": 200,
+        "shotInRead": true,
+        "noteInRead": true,
+        "daily": 200,
+        "dailyRead": 200,
+        "dailySaved": true,
+        "page": 200,
+        "/api/journal/playbooks": 200,
+        "/api/journal/trades": 200,
+        "/api/trading-accounts": 200,
+        "/api/journal/playbooks/ai": 400,
+        "/api/risk-guardian/notifications": 200,
+        "/api/journal/checklists/runs": 200,
+        "/api/journal/calendar": 200,
+        "/api/backtest/sessions": 200,
+        "/api/journal/analytics": 200,
+        "/api/economic-calendar": 200,
+        "/api/prop-firms": 200,
+        "/api/journal/analytics/weekly-report": 200,
+        "/api/market-intelligence/mt5": 400,
+        "/api/dashboard/academy/managed": 404,
+        "/api/backtest/history": 200,
+        "usageAfter": 200,
+        "usageKeys": [
+          "used",
+          "timezone",
+          "period",
+          "planName",
+          "limit",
+          "dailyLimit",
+          "usedToday",
+          "usedThisMonth",
+          "isUnlimited",
+          "remaining",
+          "resetAt",
+          "serverTime",
+          "canUpgrade",
+          "features",
+          "weights"
+        ],
+        "unchanged": true
+      }
+    },
+    "dna": {
+      "freeLogin": true,
+      "resume": true,
+      "answers": 15,
+      "saved": true,
+      "recommendation": {
+        "version": "fit-1.r4",
+        "plan": "FULL_PATH",
+        "reasons": [
+          {
+            "en": "You’re getting started. A sequence of lessons and guided practice can help you build a foundation.",
+            "fa": "در شروع مسیر هستید. درس‌های مرحله‌ای و تمرین هدایت‌شده می‌توانند به ساختن پایه کمک کنند."
+          },
+          {
+            "en": "Your chart answers suggest that step-by-step technical lessons could help.",
+            "fa": "پاسخ‌های مربوط به نمودار نشان می‌دهند که آموزش گام‌به‌گام تکنیکال می‌تواند مفید باشد."
+          }
+        ],
+        "uncertain": false
+      },
+      "interceptedOnly": "COACH_90D",
+      "directLogin": true
+    },
+    "market": "coverage.json",
+    "backtest": "improved.log",
+    "cost": "ai-cost-integration-retest.log and usercost.log"
+  },
+  "exceptions": [
+    {
+      "scope": "Server Chrome discipline suite",
+      "status": "🔒 BLOCKED",
+      "detail": "Four API checks passed. Server Chrome binary missing."
+    },
+    {
+      "scope": "Isolated regression inputs",
+      "status": "🟢 IMPLEMENTED & TESTED",
+      "detail": "Retested missing seeds, trial state, placement revision, market fixtures, Coach lesson assumptions and old webhook cancellation expectation. Original failures included in narrative."
+    },
+    {
+      "scope": "Browser automation",
+      "status": "🟢 IMPLEMENTED & TESTED",
+      "detail": "Case-sensitive Most Popular, nested main selector and isolated sign-in 429 corrected by selector fixes and staggered reruns."
+    },
+    {
+      "scope": "Full functional coverage of 75 features",
+      "status": "🟠 PARTIALLY IMPLEMENTED",
+      "detail": "See feature matrix. HTTP responses are separate from workflow tests."
+    },
+    {
+      "scope": "Real orders, refunds, live model, connected broker, full certificate, all legacy browser tools, manual screen reader, load test at 5000 users",
+      "status": "⚪ NOT TESTED"
+    }
+  ],
+  "screens": [
+    "lab-ai-usage-1440.png",
+    "lab-ai-usage-390.png",
+    "lab-billing-1440.png",
+    "lab-billing-390.png",
+    "lab-coach-preview-1440.png",
+    "lab-coach-preview-390.png",
+    "lab-costs-1440.png",
+    "lab-costs-390.png",
+    "lab-growth-1440.png",
+    "lab-growth-390.png",
+    "lab-matrix-1440.png",
+    "lab-matrix-390.png",
+    "lab-mentor-1440.png",
+    "lab-mentor-390.png",
+    "lab-mentor-empty-1440.png",
+    "lab-mentor-empty-390.png",
+    "lab-optimizer-1440.png",
+    "lab-optimizer-390.png",
+    "lab-premium-1440.png",
+    "lab-premium-390.png",
+    "live-compare-en-dark-1440.png",
+    "live-compare-en-dark-390.png",
+    "live-compare-en-light-1440.png",
+    "live-compare-en-light-390.png",
+    "live-compare-fa-dark-1440.png",
+    "live-compare-fa-dark-390.png",
+    "live-compare-fa-light-1440.png",
+    "live-compare-fa-light-390.png",
+    "live-pricing-en-dark-1440.png",
+    "live-pricing-en-dark-390.png",
+    "live-pricing-en-light-1440.png",
+    "live-pricing-en-light-390.png",
+    "live-pricing-fa-dark-1440.png",
+    "live-pricing-fa-dark-390.png",
+    "live-pricing-fa-light-1440.png",
+    "live-pricing-fa-light-390.png",
+    "preview-compare-en-dark-1440.png",
+    "preview-compare-en-dark-390.png",
+    "preview-compare-en-light-1440.png",
+    "preview-compare-en-light-390.png",
+    "preview-compare-fa-dark-1440.png",
+    "preview-compare-fa-dark-390.png",
+    "preview-compare-fa-light-1440.png",
+    "preview-compare-fa-light-390.png",
+    "preview-pricing-en-dark-1440.png",
+    "preview-pricing-en-dark-390.png",
+    "preview-pricing-en-light-1440.png",
+    "preview-pricing-en-light-390.png",
+    "preview-pricing-fa-dark-1440.png",
+    "preview-pricing-fa-dark-390.png",
+    "preview-pricing-fa-light-1440.png",
+    "preview-pricing-fa-light-390.png",
+    "role-Assessment-1440.png",
+    "role-Assessment-390.png",
+    "role-COACH_180D-1440.png",
+    "role-COACH_180D-390.png",
+    "role-empty-dashboard.png",
+    "role-Expired-1440.png",
+    "role-Expired-390.png",
+    "role-FULL_PATH_365D-1440.png",
+    "role-FULL_PATH_365D-390.png",
+    "role-Guest-1440.png",
+    "role-Guest-390.png",
+    "role-Legacy-1440.png",
+    "role-Legacy-390.png",
+    "role-Progress-1440.png",
+    "role-Progress-390.png",
+    "role-Refunded-1440.png",
+    "role-Refunded-390.png"
+  ]
+}

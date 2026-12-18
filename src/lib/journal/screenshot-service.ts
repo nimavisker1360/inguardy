@@ -1,6 +1,5 @@
-import { mkdir, writeFile } from "fs/promises";
 import path from "path";
-import { put } from "@vercel/blob";
+import { normalizeChart, storeChart } from "@/server/private-chart";
 
 const DEFAULT_SCREENSHOT_TIMEFRAME = "M5";
 const DEFAULT_SCREENSHOT_BARS = 120;
@@ -26,7 +25,7 @@ export type JournalScreenshotUploadInput = {
 
 export type JournalScreenshotUploadResult = {
   imageUrl: string;
-  storage: "vercel_blob" | "local";
+  storage: "private";
 };
 
 function readEnv(name: string, fallback = "") {
@@ -75,34 +74,6 @@ export function buildJournalScreenshotPath(
   return path.join(config.directory, safeSymbol, safePositionId, safeFileName);
 }
 
-function sanitizePathPart(value: string, fallback = "unknown") {
-  return (
-    value
-      .trim()
-      .replace(/\s+/g, "_")
-      .replace(/[^A-Za-z0-9_.-]/g, "") || fallback
-  );
-}
-
-function formatTimestamp(date: Date) {
-  return date
-    .toISOString()
-    .replace(/[-:]/g, "")
-    .replace(/\.\d{3}Z$/, "Z");
-}
-
-function getBlobToken() {
-  return (
-    process.env.BLOB_READ_WRITE_TOKEN?.trim() ||
-    process.env.VERCEL_BLOB_READ_WRITE_TOKEN?.trim() ||
-    ""
-  );
-}
-
-function isVercelRuntime() {
-  return process.env.VERCEL === "1" || Boolean(process.env.VERCEL_ENV);
-}
-
 export function decodeBase64Png(imageBase64: string) {
   const normalized = imageBase64
     .replace(/^data:image\/png;base64,/i, "")
@@ -129,79 +100,7 @@ export function decodeBase64Png(imageBase64: string) {
   return buffer;
 }
 
-function getScreenshotPathParts(input: JournalScreenshotUploadInput) {
-  const accountNumber = sanitizePathPart(input.accountNumber);
-  const positionId = sanitizePathPart(input.positionId);
-  const type = sanitizePathPart(input.type);
-  const timestamp = formatTimestamp(input.capturedAt);
-  const fileName = `${type}-${timestamp}.png`;
-
-  return { accountNumber, positionId, fileName };
-}
-
-async function uploadScreenshotToBlob(
-  input: JournalScreenshotUploadInput,
-  imageBuffer: Buffer
-) {
-  const token = getBlobToken();
-
-  if (!token) {
-    return null;
-  }
-
-  const { accountNumber, positionId, fileName } = getScreenshotPathParts(input);
-  const pathname = `journal_screenshots/${accountNumber}/${positionId}/${fileName}`;
-  const blob = await put(pathname, imageBuffer, {
-    access: "public",
-    contentType: "image/png",
-    token,
-  });
-
-  return blob.url;
-}
-
-async function saveScreenshotLocally(
-  input: JournalScreenshotUploadInput,
-  imageBuffer: Buffer
-) {
-  const { accountNumber, positionId, fileName } = getScreenshotPathParts(input);
-  const relativePath = path.join(
-    "journal_screenshots",
-    accountNumber,
-    positionId,
-    fileName
-  );
-  const publicPath = path.join(process.cwd(), "public", relativePath);
-
-  await mkdir(path.dirname(publicPath), { recursive: true });
-  await writeFile(publicPath, imageBuffer);
-
-  return `/${relativePath.replace(/\\/g, "/")}`;
-}
-
-export async function uploadJournalScreenshot(
-  input: JournalScreenshotUploadInput
-): Promise<JournalScreenshotUploadResult> {
-  const imageBuffer = decodeBase64Png(input.imageBase64);
-  let imageUrl: string | null = null;
-  let storage: JournalScreenshotUploadResult["storage"] = "vercel_blob";
-
-  try {
-    imageUrl = await uploadScreenshotToBlob(input, imageBuffer);
-  } catch {
-    // Use the local fallback below when blob upload is unavailable.
-  }
-
-  if (!imageUrl) {
-    if (isVercelRuntime()) {
-      throw new Error(
-        "BLOB_READ_WRITE_TOKEN is required for screenshot uploads on Vercel"
-      );
-    }
-
-    storage = "local";
-    imageUrl = await saveScreenshotLocally(input, imageBuffer);
-  }
-
-  return { imageUrl, storage };
+export async function uploadJournalScreenshot(input: JournalScreenshotUploadInput, userId: string): Promise<JournalScreenshotUploadResult> {
+  const bytes = await normalizeChart(decodeBase64Png(input.imageBase64), "image/png");
+  return { imageUrl: await storeChart(userId, bytes), storage: "private" };
 }

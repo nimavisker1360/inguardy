@@ -1,4 +1,5 @@
 "use client";
+import {LocalTime} from "@/components/LocalTime";
 
 import { AlertCircle, CheckCircle2, Clock3, RefreshCw, Unplug } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -17,10 +18,7 @@ function maskedAccount(value: string) {
 
 function formatDate(value: string | null, isFa: boolean) {
   if (!value) return isFa ? "هنوز انجام نشده" : "Not synced yet";
-  return new Intl.DateTimeFormat(isFa ? "fa-IR" : "en-US", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(value));
+  return <LocalTime value={value}/>;
 }
 
 export function CtraderDirectConnectionPanel({

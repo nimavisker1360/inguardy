@@ -1,3 +1,4 @@
+import {canAccessFeature} from "@/server/entitlements"
 import prisma from "@/lib/prisma";
 import { isAdminUser } from "@/lib/server-auth";
 import { getActiveSubscription } from "@/lib/subscription";
@@ -19,7 +20,7 @@ async function getJournalSubscriptionStatus(userId: string) {
 
   if (!user) return null;
   if (isAdminUser(user)) return "Connected";
-  return (await getActiveSubscription(userId))?.status ?? null;
+  return await canAccessFeature(userId,'sync') ? (await getActiveSubscription(userId))?.status ?? null : null;
 }
 
 export async function assertUserCanUseJournal(userId: string) {

@@ -1,0 +1,21 @@
+CREATE TABLE "AcademyPublishing" (
+  "id" TEXT PRIMARY KEY,
+  "settings" JSONB NOT NULL,
+  "revision" INTEGER NOT NULL DEFAULT 1
+);
+ALTER TABLE "AcademyCourse"
+  ADD COLUMN "autoSelected" BOOLEAN NOT NULL DEFAULT false,
+  ADD COLUMN "publishing" JSONB,
+  ADD COLUMN "placementPolicy" TEXT NOT NULL DEFAULT 'REQUIRED',
+  ADD COLUMN "showFuture" BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE "AcademyVideoVersion"
+  ADD COLUMN "reviewState" TEXT NOT NULL DEFAULT 'NOT_REVIEWED',
+  ADD COLUMN "validationErrors" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
+  ADD COLUMN "checkedAt" TIMESTAMP(3),
+  ADD COLUMN "validatingAt" TIMESTAMP(3),
+  ADD COLUMN "publishPending" BOOLEAN NOT NULL DEFAULT false,
+  ADD COLUMN "automatic" BOOLEAN NOT NULL DEFAULT false,
+  ADD COLUMN "held" BOOLEAN NOT NULL DEFAULT false,
+  ADD COLUMN "startedAt" TIMESTAMP(3),
+  ADD COLUMN "finishedAt" TIMESTAMP(3),
+  ADD COLUMN "processingLog" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[];

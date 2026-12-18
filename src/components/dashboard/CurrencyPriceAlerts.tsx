@@ -1,4 +1,5 @@
 "use client";
+import {LocalTime} from "@/components/LocalTime";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { BellRing, CheckCircle2, Clock, Mail, Plus, X } from "lucide-react";
@@ -212,7 +213,7 @@ export function CurrencyPriceAlerts() {
                   <p dir="ltr" className="flex flex-wrap items-baseline gap-x-2 text-sm tabular-nums" style={{ justifyContent: fa ? "flex-end" : undefined }}>
                     <strong>{currencyPair(item.symbol)}</strong><span className="text-slate-600 dark:text-slate-300">{formatPriceAlertTarget(item.targetPrice, item.upperPrice)}</span>
                   </p>
-                  {item.triggeredAt && <time dateTime={item.triggeredAt} className="text-xs text-slate-500 dark:text-slate-400">{new Date(item.triggeredAt).toLocaleString(fa ? "fa-IR" : undefined)}</time>}
+                  {item.triggeredAt && <time dateTime={item.triggeredAt} className="text-xs text-slate-500 dark:text-slate-400">{<LocalTime value={item.triggeredAt}/>}</time>}
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   {item.emailEnabled && <span title={item.emailSentAt ? (fa ? "ایمیل ارسال شد" : "Email sent") : (fa ? "هشدار ایمیلی فعال است" : "Email enabled")} className="text-slate-500 dark:text-slate-400"><Mail size={16} /></span>}

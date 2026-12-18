@@ -1,8 +1,7 @@
 import { Prisma, TradeReviewStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 
-export const REVIEW_REQUIREMENT_MESSAGE =
-  "Complete the required steps before continuing.";
+export const REVIEW_REQUIREMENT_MESSAGE = "Complete the required steps before continuing.";
 
 export const DAILY_JOURNAL_BLOCKED_MESSAGE =
   "You have trades waiting for review. Complete their Playbook and Checklist before closing the day.";
@@ -57,6 +56,7 @@ export type DailyJournalRequirements = {
 };
 
 const tradeRequirementsInclude = {
+  checklistRun: { select: { completed: true, criticalFailures: true, playbookId: true } },
   screenshots: { select: { id: true } },
   journalMetadata: true,
   strategyReview: {
@@ -82,6 +82,7 @@ export type TradeRequirementInput = {
   reviewStatus: string;
   aiReviewStatus: string;
   playbookId?: string | null;
+  checklistRun?: { completed: boolean; criticalFailures: number; playbookId: string | null } | null;
   emotion?: string | null;
   mistake?: string | null;
   checklistCompletedAt?: Date | null;
@@ -100,11 +101,13 @@ export type TradeRequirementInput = {
     followedPlan: string;
   } | null;
   checklists: Array<{
+    fromDefault?: boolean;
     answers: Array<{
       isRequiredSnapshot: boolean;
       isCriticalSnapshot: boolean;
       checked: boolean;
       answeredAt?: Date | null;
+      note?: string | null;
     }>;
   }>;
 };
@@ -113,26 +116,30 @@ function hasText(value: string | null | undefined) {
   return Boolean(value && value.trim());
 }
 
-function isAnswered(answer: {
-  checked: boolean;
-  answeredAt?: Date | null;
-}) {
+function isAnswered(answer: { checked: boolean; answeredAt?: Date | null }) {
   return Boolean(answer.answeredAt || answer.checked);
 }
 
-function checklistState(trade: Pick<TradeRequirementInput, "checklists">) {
-  const answers = trade.checklists.flatMap((checklist) => checklist.answers);
+function checklistState(trade: Pick<TradeRequirementInput, "checklists" | "checklistRun">) {
+  const answers = trade.checklists
+    .filter(
+      (t) =>
+        !trade.checklistRun || !t.fromDefault || t.answers.some((a) => a.checked || a.note || a.answeredAt),
+    )
+    .flatMap((checklist) => checklist.answers);
   const required = answers.filter((answer) => answer.isRequiredSnapshot);
   const criticalFailed = answers.some(
-    (answer) => answer.isCriticalSnapshot && isAnswered(answer) && !answer.checked
+    (answer) => answer.isCriticalSnapshot && isAnswered(answer) && !answer.checked,
   );
   const requiredAnswered = required.filter(isAnswered).length;
 
   return {
-    attached: trade.checklists.length > 0,
+    attached: !!trade.checklistRun || trade.checklists.length > 0,
     requiredTotal: required.length,
     requiredAnswered,
-    requiredComplete: required.length === 0 || requiredAnswered >= required.length,
+    requiredComplete:
+      (!trade.checklistRun || trade.checklistRun.completed) &&
+      (required.length === 0 || requiredAnswered >= required.length),
     criticalFailed,
   };
 }
@@ -142,21 +149,22 @@ function psychologyComplete(trade: TradeRequirementInput) {
 
   return Boolean(
     hasText(metadata?.psychologyStatus) ||
-      hasText(metadata?.psychologyNote) ||
-      hasText(metadata?.lessonLearned) ||
-      hasText(trade.emotion) ||
-      hasText(trade.mistake)
+    hasText(metadata?.psychologyNote) ||
+    hasText(metadata?.lessonLearned) ||
+    hasText(trade.emotion) ||
+    hasText(trade.mistake),
   );
 }
 
 function strategyComplete(trade: TradeRequirementInput) {
   return Boolean(
-    trade.strategyReview && trade.strategyReview.followedPlan !== "NOT_REVIEWED"
+    (trade.checklistRun?.playbookId && trade.checklistRun.completed) ||
+    (trade.strategyReview && trade.strategyReview.followedPlan !== "NOT_REVIEWED"),
   );
 }
 
 function playbookSelected(trade: TradeRequirementInput) {
-  return Boolean(trade.playbookId || trade.strategyReview?.strategyId);
+  return Boolean(trade.checklistRun?.playbookId || trade.playbookId || trade.strategyReview?.strategyId);
 }
 
 function tradeInformationComplete(trade: TradeRequirementInput) {
@@ -186,9 +194,7 @@ function requirementSteps(input: {
       label: "Complete Checklist",
       complete: input.checklistComplete,
       locked: !input.playbookComplete,
-      reason: input.checklistComplete
-        ? null
-        : "Complete the Playbook and Pre-Trade Checklist to continue.",
+      reason: input.checklistComplete ? null : "Complete the Playbook and Pre-Trade Checklist to continue.",
       href: "#strategy-checklist",
     },
     {
@@ -226,9 +232,7 @@ function requirementSteps(input: {
   ] satisfies RequirementStep[];
 }
 
-export function calculateTradeRequirements(
-  trade: TradeRequirementInput
-): TradeRequirements {
+export function calculateTradeRequirements(trade: TradeRequirementInput): TradeRequirements {
   const checklist = checklistState(trade);
   const playbookComplete = playbookSelected(trade);
   const psychologyDone = psychologyComplete(trade);
@@ -258,10 +262,8 @@ export function calculateTradeRequirements(
   }
 
   const readyToTrade =
-    playbookComplete &&
-    checklist.attached &&
-    checklist.requiredComplete &&
-    !checklist.criticalFailed;
+    playbookComplete && checklist.attached && checklist.requiredComplete && !checklist.criticalFailed;
+  // A violation is part of the historical record and must not force a dishonest correction.
   const readyForReview = readyToTrade && psychologyDone && strategyDone;
   const steps = requirementSteps({
     trade,
@@ -274,7 +276,7 @@ export function calculateTradeRequirements(
   const completedRequired = steps.filter((step) => step.complete).length;
 
   return {
-    readyToTrade,
+    readyToTrade: readyToTrade && !trade.checklistRun?.criticalFailures,
     readyForAIReview: readyForReview,
     readyForCompleteReview: readyForReview,
     progressPercent:
@@ -287,11 +289,7 @@ export function calculateTradeRequirements(
   };
 }
 
-export async function loadTradeRequirements(
-  db: Db,
-  userId: string,
-  tradeId: string
-) {
+export async function loadTradeRequirements(db: Db, userId: string, tradeId: string) {
   const trade = await db.trade.findFirst({
     where: { id: tradeId, userId },
     include: tradeRequirementsInclude,
@@ -307,9 +305,7 @@ export async function loadTradeRequirements(
   };
 }
 
-export function requirementFailureResponse(
-  missingRequirements: ReviewRequirementCode[]
-) {
+export function requirementFailureResponse(missingRequirements: ReviewRequirementCode[]) {
   return {
     message: REVIEW_REQUIREMENT_MESSAGE,
     missingRequirements,
@@ -338,10 +334,8 @@ export async function completeTradeReview(db: Db, userId: string, tradeId: strin
       reviewStatus: TradeReviewStatus.REVIEWED,
       reviewedAt,
       checklistCompletedAt: loaded.trade.checklistCompletedAt || reviewedAt,
-      psychologyReviewCompletedAt:
-        loaded.trade.psychologyReviewCompletedAt || reviewedAt,
-      strategyReviewCompletedAt:
-        loaded.trade.strategyReviewCompletedAt || reviewedAt,
+      psychologyReviewCompletedAt: loaded.trade.psychologyReviewCompletedAt || reviewedAt,
+      strategyReviewCompletedAt: loaded.trade.strategyReviewCompletedAt || reviewedAt,
       playbookId: loaded.trade.playbookId || loaded.trade.strategyReview?.strategyId,
     },
     include: tradeRequirementsInclude,
@@ -364,7 +358,7 @@ function dayRange(date: Date) {
 
 export async function loadDailyJournalRequirements(
   db: Db,
-  input: { userId: string; date: Date; accountId?: string | null }
+  input: { userId: string; date: Date; accountId?: string | null },
 ): Promise<DailyJournalRequirements> {
   const { start, end } = dayRange(input.date);
   const [journal, preTradeCheck, trades] = await Promise.all([
@@ -395,15 +389,15 @@ export async function loadDailyJournalRequirements(
   const hasPlaybook = Boolean(journal?.mainPlaybookId || preTradeCheck?.selectedPlaybook);
   const preTradeChecklistComplete = Boolean(
     preTradeCheck &&
-      preTradeCheck.checklistTotal > 0 &&
-      preTradeCheck.checklistCompleted >= preTradeCheck.checklistTotal
+    preTradeCheck.checklistTotal > 0 &&
+    preTradeCheck.checklistCompleted >= preTradeCheck.checklistTotal,
   );
   const tradeRequirementResults = trades.map(calculateTradeRequirements);
   const tradesWaiting = tradeRequirementResults.some(
     (requirements, index) =>
       trades[index].reviewStatus === "NEEDS_REVIEW" ||
       trades[index].reviewStatus !== "REVIEWED" ||
-      !requirements.readyForCompleteReview
+      !requirements.readyForCompleteReview,
   );
 
   if (!hasPlaybook) {

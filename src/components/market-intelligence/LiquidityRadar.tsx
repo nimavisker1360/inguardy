@@ -1,21 +1,26 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowDown, ArrowRight, NotebookPen, Pause, Play, Radio, RotateCcw, SkipBack, SkipForward } from "lucide-react";
+import { ArrowDown, ArrowUpRight } from "lucide-react";
 import { bookMetrics } from "@/lib/market-intelligence/analytics";
-import { isLiquidityScenario, isSimulationInstrument, liquidityEvents, liquiditySourceLabel, liquiditySourceNames, observationNoteLimit, observedLiquidityEvents, orderBookObservation, venuePricePrecision, type JournalLiquidityObservation, type LiquidityEvent, type LiquidityMode, type LiquidityScenario } from "@/lib/market-intelligence/liquidity-observation";
-import { initialStep, scenarios, simulate, simulationInstruments, type SimulationInstrument } from "@/lib/market-intelligence/simulation";
-import { demoWarning, frameMinutes, frames, marketPath, type Book, type Candle, type DemoFeed, type Frame } from "@/lib/market-intelligence/types";
+import { isLiquidityScenario, isSimulationInstrument, liquidityEvents, observedLiquidityEvents, orderBookObservation, venuePricePrecision, type LiquidityEvent, type LiquidityMode, type LiquidityScenario } from "@/lib/market-intelligence/liquidity-observation";
+import { adjacentReplayEvents, advanceReplay, demoLiquidityStatus, liquidityTime, replayStart, spreadDisplay } from "@/lib/market-intelligence/liquidity-radar";
+import type { Mt5RadarSource } from "@/lib/market-intelligence/mt5-market";
+import { scenarios, simulate, simulationInstruments, type SimulationInstrument } from "@/lib/market-intelligence/simulation";
+import { demoWarning, frameMinutes, frames, marketPath, type Book, type Candle, type Frame } from "@/lib/market-intelligence/types";
+import { ObservationForm, scenarioLabels } from "./LiquidityObservationForm";
 import { MarketChart, type PriceBand } from "./MarketChart";
-import { Empty, Fullscreen, Metric, Panel, activeControl, control, muted, number, numeric, signed, useMarketLanguage } from "./shared";
+import { ReplayControls, ReplayGuide, type GuidePhase } from "./LiquidityRadarReplay";
+import { LiquiditySourceStatus, useDemoExplanation, useLiquidityDemo } from "./LiquidityRadarSource";
+import { Mt5LiquidityRadar } from "./Mt5LiquidityRadar";
+import { Fullscreen, Panel, activeControl, control, muted, number, numeric, signed, useMarketLanguage } from "./shared";
 
 const filters = ["All liquidity", "Bid only", "Ask only", "Large levels", "Historical liquidity"] as const;
-const demoFrames = frames.slice(0, 3);
 const colors = { bid: "#1bcfa0", ask: "#fa6278" };
-const emptyFeed: DemoFeed = { status: "Connecting", books: [], instruments: [] };
-const emptyBooks: Book[] = [];
-const stamp = (time: number) => new Date(time).toISOString().slice(0, 19).replace("T", " ") + " UTC";
+const quantityFormat = new Intl.NumberFormat("en", { maximumSignificantDigits: 12 });
+const formatQuantity = (value: number | null) => value === null ? number(null) : quantityFormat.format(value);
+
 const bookChartTime = (book: Book, seconds: number) => book.source.classification === "SYNTHETIC"
   ? book.source.timestamp / 1000 : Math.floor(book.source.timestamp / 1000 / seconds) * seconds;
 
@@ -67,9 +72,9 @@ function buildHeatmap(books: Book[], filter: typeof filters[number], frame: Fram
           from: history ? from : undefined, to: history ? to : undefined,
           low: level.price, high: level.price, color: colors[side], alpha: 0.08 + Math.min(level.quantity / max, 1) * 0.62,
           detail: [
-            `${side.toUpperCase()} · ${number(level.price, precision)} · ${number(level.quantity, 2)} ${book.unit}`,
+            `${side.toUpperCase()} · ${number(level.price, precision)} · ${formatQuantity(level.quantity)} ${book.unit}`,
             `Distance from midpoint ${mid === undefined ? "—" : number(Math.abs(level.price - mid), precision)}`,
-            `First observed ${stamp(visiblePrices.get(key)!)} · Last updated ${stamp(book.source.timestamp)}`,
+            `First observed ${liquidityTime(visiblePrices.get(key)!)} · Last updated ${liquidityTime(book.source.timestamp)}`,
             `${book.source.provider} · ${book.source.classification} · ${warning}`,
           ].join("\n"),
         });
@@ -80,388 +85,406 @@ function buildHeatmap(books: Book[], filter: typeof filters[number], frame: Fram
   return zones;
 }
 
-export function LiquidityRadar({ simulation, demo, preferenceKey, initialSymbol }: {
-  simulation: boolean; demo: boolean; preferenceKey: string; initialSymbol?: string;
+const labelClass = `grid min-w-0 gap-1 text-xs ${muted}`;
+const emptyBooks: Book[] = [];
+const demoFrames = frames.slice(0, 3);
+export function LiquidityRadar({ simulation, demo, preferenceKey, initialSymbol, mt5Sources }: {
+  simulation: boolean; demo: boolean; preferenceKey: string; initialSymbol?: string; mt5Sources: Mt5RadarSource[];
 }) {
-  const { language, tr } = useMarketLanguage();
-  const defaultMode = simulation ? "simulation" : "demo";
-  const defaultSymbol = isSimulationInstrument(initialSymbol) ? initialSymbol : "EUR/USD";
-  const [mode, setMode] = useState<LiquidityMode>(defaultMode);
-  const [instrument, setInstrument] = useState<SimulationInstrument>(defaultSymbol);
+  const { tr } = useMarketLanguage();
+  const [mode, setMode] = useState<LiquidityMode>(simulation ? "simulation" : "demo");
+  const synthetic = simulation && mode === "simulation";
+  const [realSource, setRealSource] = useState<"mt5" | "lmax">("mt5");
+  const mt5 = !synthetic && (realSource === "mt5" || !demo);
+  const [instrument, setInstrument] = useState<SimulationInstrument>(isSimulationInstrument(initialSymbol) ? initialSymbol : "EUR/USD");
   const [demoId, setDemoId] = useState("");
-  const [frame, setFrame] = useState<Frame>("1m");
-  const [scenarioId, setScenarioId] = useState<LiquidityScenario>("spread");
-  const [step, setStep] = useState(scenarioStart("spread"));
-  const [speed, setSpeed] = useState(1);
-  const [playing, setPlaying] = useState(false);
+  const [exampleFrame, setExampleFrame] = useState<Frame>("1m");
+  const [demoFrame, setDemoFrame] = useState<Frame>("1m");
+  const frame = synthetic ? exampleFrame : demoFrame;
+  const [scenario, setScenario] = useState<LiquidityScenario>("spread");
+  const [position, setPosition] = useState<number>();
   const [selectedId, setSelectedId] = useState<string>();
+  const [demoEventId, setDemoEventId] = useState<string>();
+  const [speed, setSpeed] = useState(1);
+  const [playback, setPlayback] = useState<"paused" | "replay" | "guide">("paused");
+  const [guide, setGuide] = useState<GuidePhase>("ready");
+  const [highlightRequest, setHighlightRequest] = useState(0);
   const [filter, setFilter] = useState<typeof filters[number]>("Historical liquidity");
   const [heatmap, setHeatmap] = useState(false);
-  const [feed, setFeed] = useState<DemoFeed>(emptyFeed);
-  const [archive, setArchive] = useState<Record<string, Book[]>>({});
   const [restored, setRestored] = useState(false);
   const workspace = useRef<HTMLDivElement>(null);
   const chart = useRef<HTMLElement>(null);
-  const priceChart = useRef<HTMLDivElement>(null);
   const preference = preferenceKey + ":liquidity-radar";
-  const synthetic = mode === "simulation";
-  const sourceLabel = liquiditySourceLabel(mode, language === "fa");
-  const warning = synthetic ? sourceLabel : demoWarning;
-  const scenario = scenarios.find(item => item.id === scenarioId)!;
+  const playing = synthetic && playback !== "paused";
 
   useEffect(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(preference) ?? "{}");
-      const restoredMode = saved.mode === "demo" && demo ? "demo" : defaultMode;
-      setMode(restoredMode);
-      if (saved.mode === restoredMode && (restoredMode === "simulation" ? frames : demoFrames).includes(saved.frame)) setFrame(saved.frame);
+      setMode(saved.mode === "demo" || !simulation ? "demo" : "simulation");
+      if (frames.includes(saved.exampleFrame ?? saved.frame)) setExampleFrame(saved.exampleFrame ?? saved.frame);
+      if (demoFrames.includes(saved.demoFrame ?? saved.frame)) setDemoFrame(saved.demoFrame ?? saved.frame);
       if (!initialSymbol && isSimulationInstrument(saved.instrument)) setInstrument(saved.instrument);
-      if (isLiquidityScenario(saved.scenario)) {
-        setScenarioId(saved.scenario);
-        setStep(scenarioStart(saved.scenario));
-      }
+      if (isLiquidityScenario(saved.scenario)) setScenario(saved.scenario);
       if (typeof saved.demoId === "string") setDemoId(saved.demoId);
+      setGuide(saved.guideSkipped ? "skipped" : "ready");
     } catch { /* Browser preferences are optional. */ }
     setRestored(true);
-  }, [defaultMode, demo, initialSymbol, preference]);
+  }, [initialSymbol, preference, simulation]);
 
+  const guideSkipped = guide === "skipped";
   useEffect(() => {
     if (!restored) return;
     try {
-      localStorage.setItem(preference, JSON.stringify({ mode, instrument, scenario: scenarioId, demoId, frame }));
+      localStorage.setItem(preference, JSON.stringify({ mode, instrument, scenario, demoId, exampleFrame, demoFrame, guideSkipped }));
     } catch { /* Browser preferences are optional. */ }
-  }, [demoId, frame, instrument, mode, preference, restored, scenarioId]);
+  }, [demoFrame, demoId, exampleFrame, guideSkipped, instrument, mode, preference, restored, scenario]);
 
-  const sequence = useMemo(() => simulate(instrument, scenarioId, frame), [instrument, scenarioId, frame]);
+  const sequence = useMemo(() => simulate(instrument, scenario, exampleFrame), [instrument, scenario, exampleFrame]);
+  const exampleBooks = useMemo(() => sequence.map(point => point.book), [sequence]);
+  const examplePrecision = Math.log10(simulationInstruments[instrument].scale);
+  const replayEvents = useMemo(() => observedLiquidityEvents(exampleBooks, exampleFrame, examplePrecision), [exampleBooks, exampleFrame, examplePrecision]);
+  const start = replayStart(replayEvents, scenario === "spread" ? "spread" : undefined);
+  const step = position ?? start;
+  const last = sequence.length - 1;
+  const { feed, archive, transport, retry } = useLiquidityDemo(restored && !synthetic && !mt5 && demo);
   const demoInstrument = feed.instruments.find(item => item.id === demoId) ?? feed.instruments.find(item => item.label === initialSymbol) ?? feed.instruments[0];
-  const selectedDemoId = demoInstrument?.id;
-  const liveBook = feed.books.find(book => book.source.instrument === selectedDemoId);
-  const demoHistory = selectedDemoId ? archive[selectedDemoId] ?? emptyBooks : emptyBooks;
-  const history = useMemo(() => synthetic ? sequence.slice(0, step + 1).map(item => item.book) : demoHistory, [synthetic, sequence, step, demoHistory]);
-  const candles = useMemo(() => synthetic ? sequence.slice(0, step + 1).map(item => item.candle) : demoCandles(demoHistory, frame), [synthetic, sequence, step, demoHistory, frame]);
-  const precision = synthetic ? Math.log10(simulationInstruments[instrument].scale) : venuePricePrecision(demoHistory, liveBook);
-  const availableEvents = useMemo(() => {
+  const liveBook = feed.books.find(book => book.source.instrument === demoInstrument?.id);
+  const demoHistory = demoInstrument ? archive[demoInstrument.id] ?? emptyBooks : emptyBooks;
+  const sourceStatus = demo ? demoLiquidityStatus(feed, transport, liveBook) : "unavailable";
+  const sourceExplanation = useDemoExplanation(sourceStatus, demo);
+  const history = useMemo(() => synthetic ? exampleBooks.slice(0, step + 1) : demoHistory, [synthetic, exampleBooks, step, demoHistory]);
+  const candles = useMemo(() => {
+    if (synthetic) return sequence.slice(0, step + 1).map(point => point.candle);
+    // An older two-sided snapshot can still show its historical price.
+    const books = liveBook && liveBook.source.timestamp > (demoHistory.at(-1)?.source.timestamp ?? 0) ? [...demoHistory, liveBook] : demoHistory;
+    return demoCandles(books, frame);
+  }, [synthetic, sequence, step, demoHistory, liveBook, frame]);
+  const precision = synthetic ? examplePrecision : venuePricePrecision(demoHistory, liveBook);
+  const venueEvents = useMemo(() => {
+    if (synthetic) return [];
     const times = new Set(candles.map(candle => candle.time));
-    return observedLiquidityEvents(history, frame, precision).filter(event => times.has(event.chartTime));
-  }, [candles, frame, history, precision]);
-  const activeEvent = availableEvents.find(event => event.id === selectedId);
-  const book = synthetic ? sequence[step].book : activeEvent ? history[activeEvent.index] : liveBook;
+    return observedLiquidityEvents(demoHistory, frame, precision).filter(event => times.has(event.chartTime));
+  }, [candles, demoHistory, frame, precision, synthetic]);
+  const events = synthetic ? replayEvents : venueEvents;
+  const chosen = events.find(event => event.id === (synthetic ? selectedId : demoEventId));
+  const historicalEvent = !synthetic && chosen;
+  const currentBook = synthetic ? sequence[step].book
+    : sourceStatus === "available" || sourceStatus === "partial" ? liveBook : undefined;
+  const book = historicalEvent ? history[historicalEvent.index] : currentBook;
   const timestamp = book?.source.timestamp;
   const bookValues = orderBookObservation(book);
-  const observedIndex = synthetic ? step : activeEvent?.index ?? history.findLastIndex(snapshot => snapshot.source.timestamp === timestamp);
-  const hasComparison = Boolean(orderBookObservation(history[observedIndex - 1]));
-  const currentEvents = availableEvents.filter(event => event.timestamp === timestamp);
-  const highlighted = activeEvent ?? currentEvents[0];
-  const recentEvents = availableEvents.slice(-8).reverse();
-  const listedEvents = activeEvent && !recentEvents.includes(activeEvent) ? [...recentEvents, activeEvent] : recentEvents;
-  const bands = useMemo(() => heatmap ? buildHeatmap(history, filter, frame, precision, warning) : [], [history, filter, frame, precision, warning, heatmap]);
+  const observedIndex = synthetic ? step : history.findLastIndex(snapshot => snapshot.source.timestamp === timestamp);
+  const canCompare = Boolean(orderBookObservation(history[observedIndex - 1]));
+  const highlighted = chosen ?? events.find(event => event.timestamp === timestamp);
+  const seenEvents = synthetic ? replayEvents.filter(event => event.index <= step) : venueEvents;
+  const recentEvents = seenEvents.slice(-8).reverse();
+  const listedEvents = highlighted && !recentEvents.includes(highlighted) ? [...recentEvents, highlighted] : recentEvents;
+  const { previous, next } = adjacentReplayEvents(replayEvents, step, synthetic ? highlighted : undefined);
+  const analysisHistory = historicalEvent ? history.slice(0, historicalEvent.index + 1) : history;
+  const warning = synthetic ? tr("Fictional data for learning.", "دادهٔ خیالی برای یادگیری.") : demoWarning;
+  const bands = useMemo(() => heatmap ? buildHeatmap(analysisHistory, filter, frame, precision, warning) : [], [analysisHistory, filter, frame, precision, warning, heatmap]);
   const scalePrices = useMemo(() => {
     if (!heatmap) return [];
-    const visible = filter === "Historical liquidity" ? history.slice(-45) : history.slice(-1);
+    const visible = filter === "Historical liquidity" ? analysisHistory.slice(-45) : analysisHistory.slice(-1);
     return visible.flatMap(item => [item.bids.at(-1)?.price, item.asks.at(-1)?.price]).filter((price): price is number => price !== undefined);
-  }, [history, filter, heatmap]);
+  }, [analysisHistory, filter, heatmap]);
 
   useEffect(() => {
-    if (!restored || synthetic || !demo) return;
-    const stream = new EventSource("/api/market-intelligence/demo");
-    stream.onmessage = ({ data }) => {
-      try {
-        const next = JSON.parse(data) as DemoFeed;
-        setFeed(next);
-        setArchive(previous => {
-          const result = { ...previous };
-          for (const snapshot of next.books) {
-            const id = snapshot.source.instrument;
-            const recent = result[id] ?? [];
-            if (snapshot.source.freshness === "current" && snapshot.source.timestamp > (recent.at(-1)?.source.timestamp ?? 0)) {
-              result[id] = [...recent.slice(-239), snapshot].filter(item => Date.now() - item.source.timestamp <= 60 * 60_000);
-            }
-          }
-          return result;
-        });
-      } catch {
-        setFeed(previous => ({ ...previous, books: [], status: "Invalid feed message" }));
-      }
-    };
-    stream.onerror = () => setFeed(previous => ({ ...previous, books: [], status: "Reconnecting" }));
-    return () => stream.close();
-  }, [demo, restored, synthetic]);
-
-  useEffect(() => {
-    if (!playing || !synthetic || step >= sequence.length - 1) return;
+    if (!playing || step >= last) return;
     const timer = window.setTimeout(() => {
-      setSelectedId(undefined);
-      setStep(step + 1);
-      if (step + 1 === sequence.length - 1) setPlaying(false);
+      const result = advanceReplay(step, last, replayEvents, playback === "guide", false);
+      setPosition(result.step);
+      setSelectedId(result.event?.id);
+      if (result.pause) {
+        setPlayback("paused");
+        if (playback === "guide") setGuide(result.event ? "event" : "complete");
+      }
     }, 900 / speed);
     return () => window.clearTimeout(timer);
-  }, [playing, synthetic, speed, step, sequence.length]);
+  }, [last, playback, playing, replayEvents, speed, step]);
 
-  function seek(next: number, eventId?: string) {
-    setPlaying(false);
-    setSelectedId(eventId);
-    setStep(next);
+  function pause() {
+    setPlayback("paused");
+    if (guide === "playing") setGuide("paused");
   }
 
-  function changeSource(next: LiquidityMode) {
-    setMode(next);
-    setFeed(emptyFeed);
-    setArchive({});
-    setFrame("1m");
-    seek(scenarioStart(scenarioId));
+  function seek(nextStep: number) {
+    setPlayback("paused");
+    if (guide !== "skipped") setGuide("paused");
+    setPosition(nextStep);
+    setSelectedId(undefined);
+  }
+
+  function resetReplay(phase: GuidePhase = guideSkipped ? "skipped" : "ready") {
+    setPlayback("paused");
+    setPosition(undefined);
+    setSelectedId(undefined);
+    setGuide(phase);
+  }
+
+  function playGuide() {
+    const from = step === last ? start : step;
+    if (!replayEvents.some(event => event.index > from)) {
+      setPlayback("paused");
+      setGuide("complete");
+      return;
+    }
+    setPosition(from);
+    setSelectedId(undefined);
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const result = advanceReplay(from, last, replayEvents, true, true);
+      setPosition(result.step);
+      setSelectedId(result.event?.id);
+      setPlayback("paused");
+      setGuide(result.event ? "event" : "complete");
+      return;
+    }
+    setPlayback("guide");
+    setGuide("playing");
   }
 
   function inspect(event: LiquidityEvent) {
-    if (synthetic) seek(event.index, event.id);
-    else setSelectedId(event.id);
+    pause();
+    if (synthetic) {
+      setPosition(event.index);
+      setSelectedId(event.id);
+      if (!guideSkipped) setGuide("event");
+    } else setDemoEventId(event.id);
+  }
+
+  function showOnChart() {
+    pause();
+    setHighlightRequest(value => value + 1);
+    chart.current?.focus({ preventScroll: true });
+    chart.current?.scrollIntoView({ block: "start", behavior: "instant" });
+  }
+
+  function changeMode(nextMode: LiquidityMode) {
+    pause();
+    setMode(nextMode);
   }
 
   const symbol = synthetic ? instrument : demoInstrument?.label;
+  const priceLink = marketPath + "/chart" + (symbol ? "?symbol=" + encodeURIComponent(symbol) : "");
   const eventName = (event: LiquidityEvent) => tr(liquidityEvents[event.kind].title, liquidityEvents[event.kind].fa);
-  const executionImpact = (event: LiquidityEvent) => tr(liquidityEvents[event.kind].impact, liquidityEvents[event.kind].impactFa);
-  const spreadUnit = tr("quote price units", "واحد قیمت مظنه");
+  const sampleTime = sequence[step].book.source.timestamp;
   const depthUnit = synthetic ? tr("simulated units", "واحد شبیه‌سازی") : book?.unit;
+  const pipSize = synthetic ? simulationInstruments[instrument].pipSize : null;
+  const asSpread = (value: number, withUnit = false) => {
+    const spread = spreadDisplay(value, precision, pipSize);
+    return number(spread.value, spread.digits) + (withUnit ? " " + (spread.unit === "pips" ? tr("pips", "پیپ") : tr("quote price units", "واحد قیمت مظنه")) : "");
+  };
+  const sideName = (side?: "bid" | "ask") => side === "bid" ? tr("Buy side", "سمت خرید") : tr("Sell side", "سمت فروش");
   function evidence(event: LiquidityEvent) {
-    const before = event.kind === "imbalance" ? signed(event.before) : number(event.before, event.kind === "spread" ? precision : 2);
-    const after = event.kind === "imbalance" ? signed(event.after) : number(event.after, event.kind === "spread" ? precision : 2);
-    const prefix = event.side === "bid" ? tr("Bid depth", "عمق خرید") + " · " : event.side === "ask" ? tr("Ask depth", "عمق فروش") + " · " : "";
-    const unit = event.kind === "spread" ? spreadUnit : event.kind === "depth" ? (synthetic ? tr("simulated units", "واحد شبیه‌سازی") : event.unit) : "";
-    return <>{prefix}<bdi dir="ltr" className={numeric}>{before} → {after}</bdi>{unit && " " + unit}</>;
+    const format = event.kind === "spread" ? asSpread : event.kind === "imbalance" ? signed : formatQuantity;
+    const before = format(event.before);
+    const after = event.kind === "spread" ? asSpread(event.after, true) : format(event.after);
+    return <>{event.side && <>{sideName(event.side)} · </>}<bdi dir="ltr" className={numeric}>{before} → {after}</bdi>{event.kind === "depth" && " " + depthUnit}</>;
   }
 
   const hasChart = candles.length > 0;
-  const unavailable = book?.source.marketStatus === "closed" ? tr("LMAX reports a closed order book.", "دفتر سفارش LMAX بسته است.")
-    : book?.source.freshness === "stale" ? tr("The latest LMAX snapshot is stale.", "آخرین نمای LMAX قدیمی است.")
-    : tr("Waiting for a usable LMAX order-book snapshot.", "در انتظار نمای معتبر دفتر سفارش LMAX.");
+  const showInstrumentControls = synthetic || (!mt5 && feed.instruments.length > 0);
+  const directSources = mt5Sources.filter(source => source.connection === "direct").length;
+  const missing = tr("Unavailable", "ناموجود");
   const oneSided = bookValues?.spread === null;
-  const snapshotTitle = highlighted ? eventName(highlighted) : oneSided ? tr("Only one side of the order book is quoted", "تنها یک سمت دفتر سفارش مظنه دارد")
-    : bookValues ? tr("No flagged change at this snapshot", "تغییر قابل‌توجهی در این نما ثبت نشده است") : unavailable;
-  const chartLabel = highlighted ? tr("Inspect event on chart", "بررسی رخداد روی نمودار") : tr("View chart", "مشاهدهٔ نمودار");
+  const summaryTitle = highlighted ? eventName(highlighted) : oneSided ? tr("Quotes on one side", "مظنه‌های یک سمت")
+    : bookValues ? tr("No flagged event at this point", "در این نقطه رخدادی ثبت نشده است")
+      : tr("Order-book analysis unavailable", "تحلیل دفتر سفارش در دسترس نیست");
+  const summaryText = highlighted ? tr(liquidityEvents[highlighted.kind].impact, liquidityEvents[highlighted.kind].impactFa)
+    : oneSided ? sourceExplanation
+    : bookValues ? canCompare
+      ? tr("No event threshold was reached between these snapshots. Explore other points on the chart or with the replay controls.", "بین این نماها هیچ تغییری به آستانهٔ رخداد نرسید. نقاط دیگر را روی نمودار یا با کنترل‌های بازپخش بررسی کنید.")
+      : tr("A change needs two comparable snapshots. Continue exploring as more snapshots become available.", "برای تشخیص تغییر دو نمای قابل مقایسه لازم است. با دریافت نماهای بیشتر، بررسی را ادامه دهید.")
+    : sourceExplanation;
+  const depthValue = (side: "bid" | "ask") => bookValues && book?.[side === "bid" ? "bids" : "asks"].length ? formatQuantity(bookValues[side]) : missing;
 
-  return <div ref={workspace} className="market-workspace min-w-0 space-y-3">
+  return <div ref={workspace} className="market-workspace market-radar min-w-0 space-y-3">
+    <header className="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-[var(--mi-border)] bg-[var(--mi-card)] px-4 py-3">
+      <div>
+        <h1 className="text-xl font-semibold tracking-tight sm:text-[27px]">{tr("Liquidity Radar", "رادار نقدینگی")}</h1>
+        <p className={"mt-1 max-w-2xl text-sm leading-5 " + muted}>{tr("Explore changes in spread and displayed order-book depth, and see what they mean on the chart.", "تغییرات اسپرد و عمق نمایش‌داده‌شدهٔ دفتر سفارش و معنای آن‌ها را روی نمودار بررسی کنید.")}</p>
+      </div>
+      <Link href={marketPath} className={control}>{tr("Market Overview", "نمای کلی بازار")}<ArrowUpRight size={14} aria-hidden="true" /></Link>
+    </header>
+
+    {!mt5 && <LiquiditySourceStatus simulation={synthetic} demo={demo} status={sourceStatus} symbol={symbol}
+      time={synthetic ? sampleTime : liveBook?.source.timestamp ?? demoHistory.at(-1)?.source.timestamp} />}
+
+    <Panel className={showInstrumentControls ? "xl:grid xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]" : ""}>
+      <div role="group" aria-label={tr("Choose a data mode", "انتخاب حالت داده")} className="grid gap-2 p-3 sm:grid-cols-2">
+        {simulation && <button type="button" aria-pressed={synthetic} className={modeClass(synthetic)} onClick={() => changeMode("simulation")}>
+          <span className="block text-sm font-semibold">{tr("Try an educational example", "یک نمونهٔ آموزشی را امتحان کنید")}</span>
+          <span className={"mt-0.5 block text-xs " + muted}>{tr("Explore a guided example. No connection required.", "یک نمونهٔ راهنمادار را بررسی کنید. اتصال لازم نیست.")}</span>
+        </button>}
+        <button type="button" aria-pressed={!synthetic} className={modeClass(!synthetic)} onClick={() => changeMode("demo")}>
+          <span className="block text-sm font-semibold">{tr("Use real market data", "استفاده از دادهٔ واقعی بازار")}</span>
+          <span className={"mt-0.5 block text-xs " + muted}>{directSources
+            ? tr(`${directSources} direct MT5 ${directSources === 1 ? "account" : "accounts"} to check.`, `${directSources} حساب مستقیم MT5 برای بررسی.`)
+            : demo ? tr("LMAX Demo available. No active direct MT5 connection.", "LMAX Demo در دسترس است. اتصال مستقیم فعال MT5 وجود ندارد.")
+              : tr("No active direct MT5 connection. Check your sources.", "اتصال مستقیم فعال MT5 وجود ندارد. منابع خود را بررسی کنید.")}</span>
+        </button>
+      </div>
+      {showInstrumentControls && <div className="flex flex-wrap items-end gap-x-3 gap-y-2 border-t border-[var(--mi-border)] px-3 py-2 xl:items-center xl:border-s xl:border-t-0">
+        {synthetic ? <>
+          <label className={labelClass}>{tr("Educational scenario", "سناریوی آموزشی")}
+            <select className={control} value={scenario} onChange={event => { setScenario(event.target.value as LiquidityScenario); resetReplay(); }}>
+              {scenarios.map(item => <option key={item.id} value={item.id}>{tr(item.name, scenarioLabels[item.id])}</option>)}
+            </select>
+          </label>
+          <label className={labelClass}>{tr("Example symbol", "نماد نمونه")}
+            <select className={control} value={instrument} onChange={event => { setInstrument(event.target.value as SimulationInstrument); resetReplay(); }}>
+              {Object.keys(simulationInstruments).map(item => <option key={item}>{item}</option>)}
+            </select>
+          </label>
+        </> : <label className={labelClass}>{tr("Venue instrument", "نماد بازار")}
+          <select className={control} value={demoInstrument?.id} onChange={event => { setDemoId(event.target.value); setDemoEventId(undefined); }}>
+            {feed.instruments.map(item => <option value={item.id} key={item.id}>{item.label}</option>)}
+          </select>
+        </label>}
+        <label className={labelClass}>{tr("Timeframe", "بازهٔ زمانی")}
+          <select className={control} value={frame} onChange={event => {
+            const value = event.target.value as Frame;
+            if (synthetic) { setExampleFrame(value); resetReplay(); }
+            else { setDemoFrame(value); setDemoEventId(undefined); }
+          }}>{(synthetic ? frames : demoFrames).map(value => <option key={value}>{value}</option>)}</select>
+        </label>
+      </div>}
+    </Panel>
+
+    <a className={control+" w-fit"} href="/dashboard/backtest/history">Historical OHLC · Structure replay</a>
+    {!synthetic && demo && <label className={labelClass + " w-fit"}>{tr("Real-data source", "منبع دادهٔ واقعی")}
+      <select className={control} value={realSource} onChange={event => setRealSource(event.target.value === "lmax" ? "lmax" : "mt5")}>
+        <option value="mt5">MetaTrader 5</option><option value="lmax">LMAX Demo</option>
+      </select>
+    </label>}
+    {mt5 ? <Mt5LiquidityRadar sources={mt5Sources} workspace={workspace} onExample={simulation ? () => changeMode("simulation") : undefined} /> : <>
+
     <Panel className="market-radar-summary">
-      <div className="grid gap-4 p-3 sm:p-5 lg:grid-cols-[minmax(0,1fr)_minmax(260px,0.8fr)] lg:gap-6">
-        <div className="min-w-0 space-y-2.5">
-          <p className="inline-flex max-w-full items-center gap-2 rounded-md bg-[var(--mi-soft)] px-2.5 py-1.5 text-xs font-semibold text-[var(--mi-warning)]">
-            <Radio size={14} className="shrink-0" aria-hidden="true" />{sourceLabel}
-          </p>
-          <div className="flex flex-wrap gap-x-3 gap-y-2">
-            {synthetic && <label className={labelClass}>{tr("Educational scenario", "سناریوی آموزشی")}
-              <select className={control} value={scenarioId} onChange={event => {
-                const next = event.target.value as LiquidityScenario;
-                setScenarioId(next);
-                seek(scenarioStart(next));
-              }}>{scenarios.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
-            </label>}
-            {synthetic ? <label className={labelClass}>{tr("Example symbol", "نماد نمونه")}
-              <select className={control} value={instrument} onChange={event => {
-                setInstrument(event.target.value as SimulationInstrument);
-                seek(scenarioStart(scenarioId));
-              }}>{Object.keys(simulationInstruments).map(item => <option key={item}>{item}</option>)}</select>
-            </label> : feed.instruments.length > 0 && <label className={labelClass}>{tr("Venue symbol", "نماد بازار")}
-              <select className={control} value={selectedDemoId} onChange={event => { setDemoId(event.target.value); setSelectedId(undefined); }}>
-                {feed.instruments.map(item => <option value={item.id} key={item.id}>{item.label}</option>)}
-              </select>
-            </label>}
+      <div className={"grid items-start gap-3 p-3 sm:p-4 " + (synthetic ? guideSkipped ? "lg:grid-cols-[minmax(0,1fr)_auto]" : "lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]" : "")}>
+        <div className="min-w-0 space-y-1.5">
+          <h2 className={"text-xs font-semibold " + muted}>{tr("What changed?", "چه چیزی تغییر کرد؟")}</h2>
+          <h3 className="text-lg font-semibold leading-tight">{summaryTitle}</h3>
+          <p className={"max-w-2xl text-sm leading-5 " + muted}>{summaryText}</p>
+          {highlighted && <p className="text-xs font-semibold">{evidence(highlighted)}</p>}
+          {historicalEvent && <p className={"text-xs " + muted}>{tr("Historical event", "رخداد تاریخی")} · <bdi>{liquidityTime(historicalEvent.timestamp)}</bdi></p>}
+          {!synthetic && demo && <p className={"text-xs " + muted}>{tr("LMAX Demo covers displayed orders on its demo venue. Verified order-book data is unavailable.", "LMAX Demo سفارش‌های نمایش‌داده‌شده در بازار آزمایشی را پوشش می‌دهد. دادهٔ تأییدشدهٔ دفتر سفارش در دسترس نیست.")}</p>}
+          <div className="flex flex-wrap gap-2 pt-1">
+            {hasChart && <button type="button" className={control + " " + activeControl} onClick={showOnChart}>
+              {highlighted ? tr("Show on chart", "نمایش روی نمودار") : tr("View chart", "مشاهدهٔ نمودار")}<ArrowDown size={14} aria-hidden="true" />
+            </button>}
+            {!synthetic && <>
+              {simulation && !bookValues && <button type="button" className={control + " " + activeControl} onClick={() => changeMode("simulation")}>{tr("Open educational example", "باز کردن نمونهٔ آموزشی")}</button>}
+              <Link href={priceLink} className={control}>{tr("Open market price chart", "باز کردن نمودار قیمت بازار")}<ArrowUpRight size={14} aria-hidden="true" /></Link>
+              {demo && (sourceStatus === "error" || sourceStatus === "unavailable" || sourceStatus === "disconnected") &&
+                <button type="button" className={control} onClick={retry}>{tr("Retry feed", "تلاش دوباره برای دریافت داده")}</button>}
+            </>}
           </div>
-          <p className={`flex flex-wrap gap-x-2 text-xs ${muted}`}>
-            {synthetic && <strong className="text-[var(--mi-text)]">{tr("Replay", "بازپخش")} <bdi>{step + 1}/{sequence.length}</bdi></strong>}
-            {timestamp !== undefined ? <time dateTime={new Date(timestamp).toISOString()} dir="ltr">{stamp(timestamp)}</time>
-              : <span>{feed.status}</span>}
-          </p>
         </div>
-        <div className="min-w-0 space-y-2 border-t border-[var(--mi-border)] pt-3 lg:border-s lg:border-t-0 lg:ps-5 lg:pt-0">
-          <h2 className={`text-xs font-semibold ${muted}`}>{tr("What is happening?", "چه اتفاقی می‌افتد؟")}</h2>
-          <h3 className="text-lg font-semibold leading-tight">{snapshotTitle}</h3>
-          {highlighted ? <div className={`space-y-1 text-sm leading-5 ${muted}`}>
-            <p>{evidence(highlighted)}</p><p>{executionImpact(highlighted)}</p>
-            {currentEvents.filter(event => event !== highlighted).map(event => <p key={event.id}>{eventName(event)} · {evidence(event)}. {executionImpact(event)}</p>)}
-          </div> : oneSided ? <p className={`text-sm leading-5 ${muted}`}>{tr("An immediate order needs a quote on the opposite side. This snapshot provides no spread estimate.", "سفارش فوری به مظنه در سمت مقابل نیاز دارد. این نما برآوردی از اسپرد ارائه نمی‌کند.")}</p>
-            : bookValues ? <p className={`text-sm leading-5 ${muted}`}>{!hasComparison
-            ? tr("A comparison needs a preceding usable snapshot. Check the spread for the price gap an immediate order would cross.", "مقایسه به یک نمای معتبر قبلی نیاز دارد. اسپرد فاصلهٔ قیمتی را نشان می‌دهد که سفارش فوری از آن عبور می‌کند.")
-            : tr("The latest comparison did not flag spread widening, depth loss, or a large bid/ask shift. Check the spread and the size available to fill an order.", "در مقایسهٔ اخیر، افزایش اسپرد، کاهش عمق یا تغییر چشمگیر تعادل ثبت نشد. اسپرد و حجم قابل‌اجرا را بررسی کنید.")}</p>
-            : <p className={`text-sm leading-5 ${muted}`}>{tr("Metrics need a usable order-book snapshot.", "برای محاسبهٔ معیارها، نمای معتبر دفتر سفارش لازم است.")}</p>}
-          {hasChart && <button type="button" className={control + " " + activeControl} onClick={() => {
-            if (highlighted) inspect(highlighted);
-            chart.current?.focus({ preventScroll: true });
-            chart.current?.scrollIntoView({ block: "start" });
-          }}>{chartLabel}<ArrowDown size={14} aria-hidden="true" /></button>}
-          {!hasChart && !synthetic && simulation && <button type="button" className={control + " " + activeControl} onClick={() => changeSource("simulation")}>
-            {tr("Open educational replay", "باز کردن بازپخش آموزشی")}<ArrowRight size={14} aria-hidden="true" />
-          </button>}
-          {!hasChart && !synthetic && !simulation && <Link href={marketPath + "/chart"} className={control + " " + activeControl}>
-            {tr("Open market chart", "باز کردن نمودار بازار")}<ArrowRight size={14} aria-hidden="true" />
-          </Link>}
-        </div>
+        {synthetic && <ReplayGuide phase={guide} event={highlighted} hasNext={Boolean(next)} play={playGuide} pause={pause}
+          skip={() => { pause(); setGuide("skipped"); }} restart={() => resetReplay("ready")} />}
       </div>
     </Panel>
 
-    <div className="grid gap-2 sm:grid-cols-3">
-      <Metric label={tr("Spread", "اسپرد")} value={bookValues?.spread != null ? number(bookValues.spread, precision) : tr("Unavailable", "ناموجود")}
-        detail={tr("Gap between the highest buy quote and lowest sell quote, in quote price units.", "فاصلهٔ بالاترین مظنهٔ خرید و پایین‌ترین مظنهٔ فروش، به واحد قیمت مظنه.")} />
-      <Metric label={tr("Displayed bid / ask depth", "عمق نمایش‌داده‌شدهٔ خرید / فروش")} value={bookValues ? <bdi dir="ltr">{number(bookValues.bid, 2)} / {number(bookValues.ask, 2)}</bdi> : tr("Unavailable", "ناموجود")}
-        detail={<>{tr("Total size shown on each side", "مجموع حجم نمایش‌داده‌شده در هر سمت")}{depthUnit && ` (${depthUnit})`}.</>} />
-      <Metric label={tr("Order-book imbalance", "عدم تعادل دفتر سفارش")} value={bookValues ? <bdi dir="ltr">{signed(bookValues.imbalance * 100)}</bdi> : tr("Unavailable", "ناموجود")}
-        detail={tr("Positive means more bid size. Negative means more ask size.", "عدد مثبت یعنی حجم خرید بیشتر و عدد منفی یعنی حجم فروش بیشتر.")} />
-    </div>
-
-    {hasChart && <section ref={chart} tabIndex={-1} aria-label={tr("Price chart and events", "نمودار قیمت و رخدادها")} className="scroll-mt-20 space-y-3">
-      {synthetic && <div role="group" aria-label={tr("Replay controls", "کنترل بازپخش")} className="market-replay-controls sticky top-[60px] z-20 space-y-1.5 rounded-xl border border-[var(--mi-border)] bg-[var(--mi-card)] px-2 py-2 shadow-sm sm:px-3">
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-          <p className="px-1 text-xs font-semibold text-[var(--mi-warning)]">{tr("Fictional replay", "بازپخش خیالی")}</p>
-          <button className={control} type="button" aria-label={tr("Restart replay", "شروع از ابتدا")} onClick={() => seek(0)}><RotateCcw size={15} /></button>
-          <button className={control} type="button" aria-label={tr("Step backward", "گام به عقب")} disabled={step === 0} onClick={() => seek(step - 1)}><SkipBack size={15} /></button>
-          <button className={control + " " + activeControl} type="button" aria-label={playing ? tr("Pause replay", "مکث بازپخش") : tr("Play replay", "پخش بازپخش")} onClick={() => {
-            if (step === sequence.length - 1) seek(0);
-            setPlaying(!playing);
-          }}>{playing ? <Pause size={15} /> : <Play size={15} />}</button>
-          <button className={control} type="button" aria-label={tr("Step forward", "گام به جلو")} disabled={step === sequence.length - 1} onClick={() => seek(step + 1)}><SkipForward size={15} /></button>
-          {[1, 2, 5].map(value => <button key={value} type="button" className={control + (speed === value ? " " + activeControl : "")} aria-pressed={speed === value} onClick={() => setSpeed(value)}>{value}×</button>)}
-          <output aria-live="off" className={`ms-auto whitespace-nowrap text-xs ${numeric} ${muted}`}>{step + 1} / {sequence.length}</output>
-        </div>
-        <input type="range" aria-label={tr("Replay position", "موقعیت بازپخش")} aria-valuetext={stamp(sequence[step].book.source.timestamp)} className="block w-full accent-[var(--mi-accent)]" min={0} max={sequence.length - 1} value={step} onChange={event => seek(Number(event.target.value))} />
-      </div>}
-      <div className="grid min-w-0 items-start gap-3 xl:grid-cols-[minmax(0,1fr)_305px]">
-        <div ref={priceChart} className="min-w-0 scroll-mt-36"><Panel title={tr("Price chart", "نمودار قیمت")} aside={<Fullscreen target={workspace} />}>
-          <MarketChart candles={candles} bands={bands} precision={precision} fitKey={mode + (synthetic ? instrument + scenarioId : selectedDemoId) + frame}
-            follow={playing} scalePrices={scalePrices} highlightedTime={highlighted?.chartTime} badge={synthetic ? tr("Fictional prices", "قیمت‌های خیالی") : "LMAX Demo"} height="h-[280px] sm:h-[420px]" />
-          <p className={`border-t border-[var(--mi-border)] px-4 py-2 text-xs ${muted}`}>
-            {highlighted ? <>{eventName(highlighted)} · <bdi>{stamp(highlighted.timestamp)}</bdi></>
-              : synthetic ? tr("Chart shows the fictional replay through the selected step.", "نمودار بازپخش خیالی را تا گام انتخاب‌شده نشان می‌دهد.")
-              : tr("Candles use observed demo quote midpoints.", "کندل‌ها از میانگین مظنه‌های مشاهده‌شدهٔ آزمایشی ساخته شده‌اند.")}</p>
-        </Panel></div>
-        <Panel title={tr("Liquidity events", "رخدادهای نقدینگی")} aside={!synthetic && activeEvent && <button type="button" className={control} onClick={() => setSelectedId(undefined)}>{tr("Latest snapshot", "آخرین نما")}</button>}>
-          {listedEvents.length ? <ul className="max-h-[370px] divide-y divide-[var(--mi-border)] overflow-y-auto">
-            {listedEvents.map(event => <li key={event.id}><button type="button" aria-pressed={event.id === highlighted?.id}
-              className={`block w-full space-y-1 border-s-2 p-3 text-start hover:bg-[var(--mi-soft)] focus-visible:outline-offset-[-2px] ${event.id === highlighted?.id ? "border-[var(--mi-accent)] bg-[var(--mi-cyan)]" : "border-transparent"}`}
-              onClick={() => {
-                inspect(event);
-                if (priceChart.current && priceChart.current.getBoundingClientRect().top < 80) {
-                  priceChart.current.scrollIntoView({ block: "start" });
-                }
-              }}>
-              <strong className="block text-sm">{eventName(event)}</strong>
-              <time className={`block text-xs ${muted}`} dir="ltr" dateTime={new Date(event.timestamp).toISOString()}>{stamp(event.timestamp)}</time>
-              <span className="block text-xs font-medium">{evidence(event)}</span>
-              <span className={`block text-xs leading-5 ${muted}`}>{executionImpact(event)}</span>
-            </button></li>)}
-          </ul> : <p className={`p-4 text-sm ${muted}`}>{synthetic ? tr("No flagged events through this step. Continue replay to compare more snapshots.", "تا این گام رخدادی ثبت نشده است. بازپخش را برای مقایسهٔ نماهای بیشتر ادامه دهید.")
-            : tr("Events appear as usable snapshots arrive and conditions change.", "با دریافت نماهای معتبر و تغییر شرایط، رخدادها اینجا ظاهر می‌شوند.")}</p>}
-        </Panel>
-      </div>
+    {hasChart && <section ref={chart} tabIndex={-1} aria-label={tr("Price chart", "نمودار قیمت")} className="market-radar-chart min-w-0">
+      <Panel title={tr("Price chart", "نمودار قیمت")} aside={<Fullscreen target={workspace} />}>
+        {synthetic && <ReplayControls step={step} total={sequence.length} time={sampleTime} playing={playing} speed={speed} changeSpeed={setSpeed}
+          seek={seek} previous={previous && (() => inspect(previous))} next={next && (() => inspect(next))}
+          toggle={() => {
+            if (playing) return pause();
+            if (step === last) setPosition(0);
+            setSelectedId(undefined);
+            if (!guideSkipped) setGuide("paused");
+            setPlayback("replay");
+          }} />}
+        <MarketChart candles={candles} bands={bands} precision={precision} fitKey={mode + symbol + scenario + frame}
+          follow={playing} scalePrices={scalePrices} highlightedTime={highlighted?.chartTime} highlightRequest={highlightRequest}
+          heatmapHelp={bands.length ? tr("Use Up or Down to read visible heatmap levels. You can also tap a level on the chart.", "برای خواندن سطوح نقشهٔ حرارتی از کلیدهای بالا یا پایین استفاده کنید یا یک سطح را لمس کنید.") : undefined}
+          badge={synthetic ? tr("Fictional prices", "قیمت‌های خیالی") : "LMAX Demo"} height="h-[270px] sm:h-[370px]" />
+        <p className={"border-t border-[var(--mi-border)] px-3 py-2 text-xs " + muted}>
+          {highlighted ? <>{eventName(highlighted)} · <bdi>{liquidityTime(highlighted.timestamp)}</bdi></>
+            : synthetic ? tr("Fictional prices through the selected replay step.", "قیمت‌های خیالی تا گام انتخاب‌شدهٔ بازپخش.")
+            : tr("Candles show historical midpoints between LMAX Demo buy and sell quotes observed in this session.", "کندل‌ها میانگین مظنه‌های خرید و فروش ثبت‌شدهٔ LMAX Demo را در این نشست نشان می‌دهند.")}</p>
+      </Panel>
     </section>}
 
-    <ObservationForm candidate={bookValues && symbol && timestamp !== undefined ? {
-      mode, symbol, scenario: synthetic ? scenario.id : null, timestamp, frame,
-      event: highlighted ? { kind: highlighted.kind, side: highlighted.side } : null,
-    } : null} onStart={() => setPlaying(false)} />
-    {(hasChart || (simulation && demo)) && <details className="rounded-xl border border-[var(--mi-border)] bg-[var(--mi-card)]">
+    {(hasChart || bookValues) && <div className="grid min-w-0 items-start gap-3 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <section aria-label={tr("Liquidity metrics", "معیارهای نقدینگی")} className="grid min-w-0 gap-2 sm:grid-cols-3">
+        <RadarMetric label={tr("Spread", "اسپرد")} value={bookValues?.spread != null ? asSpread(bookValues.spread, true) : missing}
+          detail={tr("The price gap between the best buy and sell quotes.", "فاصلهٔ قیمت بین بهترین مظنه‌های خرید و فروش.")}
+          help={tr("An immediate order can cross this gap. The spread uses pips when the instrument defines a pip size, or the original quote price units.", "سفارش فوری می‌تواند از این فاصله عبور کند. اگر نماد اندازهٔ پیپ مشخصی داشته باشد، اسپرد با پیپ و در غیر این صورت با واحد قیمت مظنه نمایش داده می‌شود.")} />
+        <RadarMetric label={tr("Displayed buy / sell depth", "عمق نمایش‌داده‌شدهٔ خرید / فروش")}
+          value={<><bdi>{depthValue("bid")}</bdi> / <bdi>{depthValue("ask")}</bdi>{bookValues && depthUnit && <span className="block text-xs">{depthUnit}</span>}</>}
+          detail={tr("Quantity shown on each side of this order book.", "حجم نمایش‌داده‌شده در هر سمت این دفتر سفارش.")}
+          help={tr("These totals cover the price levels available from this source. Orders outside those levels or on other venues are outside its view.", "این مجموع فقط سطوح قیمتی موجود در این منبع را پوشش می‌دهد. سفارش‌های خارج از این سطوح یا بازارهای دیگر در این نما دیده نمی‌شوند.")} />
+        <RadarMetric label={tr("Order-book balance", "تعادل دفتر سفارش")} value={bookValues?.spread != null ? signed(bookValues.imbalance * 100) : missing}
+          detail={tr("How displayed size is split between buyers and sellers.", "سهم خریداران و فروشندگان از حجم نمایش‌داده‌شده.")}
+          help={tr("Positive values show more buy depth and negative values show more sell depth. The percentage is the difference divided by total displayed depth. It describes this snapshot.", "عدد مثبت حجم خرید و عدد منفی حجم فروش بیشتری را نشان می‌دهد. درصد از تقسیم اختلاف حجم دو سمت بر مجموع حجم نمایش‌داده‌شده به دست می‌آید و همین نما را توصیف می‌کند.")} />
+      </section>
+
+      <Panel title={tr("Liquidity events", "رخدادهای نقدینگی")} aside={historicalEvent && <button type="button" className={control} onClick={() => setDemoEventId(undefined)}>{tr("Latest snapshot", "آخرین نما")}</button>}>
+        {listedEvents.length > 0 ? <ul className="max-h-52 divide-y divide-[var(--mi-border)] overflow-y-auto">
+          {listedEvents.map(event => <li key={event.id}><button type="button" aria-pressed={event.id === highlighted?.id}
+            className={"block w-full space-y-1 border-s-2 px-3 py-2 text-start hover:bg-[var(--mi-soft)] focus-visible:outline-offset-[-2px] " + (event.id === highlighted?.id ? "border-[var(--mi-accent)] bg-[var(--mi-cyan)]" : "border-transparent")}
+            onClick={() => inspect(event)}>
+            <strong className="block text-sm">{eventName(event)}{event.side && " · " + sideName(event.side)}</strong>
+            <time className={"block text-xs " + muted} dir="ltr" dateTime={new Date(event.timestamp).toISOString()}>{liquidityTime(event.timestamp)}</time>
+          </button></li>)}
+        </ul> : <p className={"p-3 text-sm " + muted}>{synthetic ? tr("No flagged events through this replay step. Play or seek forward to compare more snapshots.", "تا این گام رخدادی ثبت نشده است. برای مقایسهٔ نماهای بیشتر پخش کنید یا جلو بروید.")
+          : tr("No flagged events in the observed range. Events appear when comparable snapshots trigger a threshold.", "در بازهٔ مشاهده‌شده رخدادی ثبت نشده است. رخدادها پس از عبور نماهای قابل مقایسه از آستانه ظاهر می‌شوند.")}</p>}
+      </Panel>
+    </div>}
+
+    {(hasChart || bookValues) && <details className="rounded-xl border border-[var(--mi-border)] bg-[var(--mi-card)]">
       <summary className="cursor-pointer px-4 py-3 text-sm font-semibold">{tr("Advanced details", "جزئیات پیشرفته")}</summary>
       <div className="space-y-3 border-t border-[var(--mi-border)] p-3">
-        <div className="flex flex-wrap items-end gap-3">
-          {simulation && demo && <label className={labelClass}>{tr("Data source", "منبع داده")}
-            <select className={control} value={mode} onChange={event => changeSource(event.target.value as LiquidityMode)}>
-              <option value="simulation">Inguardy Simulation</option><option value="demo">LMAX Demo</option>
-            </select>
-          </label>}
-          {hasChart && <><label className={labelClass}>{tr("Timeframe", "بازهٔ زمانی")}
-            <select className={control} value={frame} onChange={event => {
-              setFrame(event.target.value as Frame);
-              seek(scenarioStart(scenarioId));
-            }}>{(synthetic ? frames : demoFrames).map(value => <option key={value}>{value}</option>)}</select>
-          </label><label className={`flex min-h-9 items-center gap-2 text-xs ${muted}`}>
+        <p className={"text-xs leading-5 " + muted}>
+          {synthetic ? tr("Inguardy Simulation generates these quotes and quantities from the chosen scenario.", "شبیه‌ساز Inguardy این مظنه‌ها و حجم‌ها را از سناریوی انتخاب‌شده تولید می‌کند.") : warning}{" "}
+          {tr("Spread uses the best displayed bid and ask. Depth totals use the available levels from this source.", "اسپرد از بهترین مظنهٔ نمایش‌داده‌شدهٔ خرید و فروش به دست می‌آید. مجموع عمق از سطوح موجود در همین منبع استفاده می‌کند.")}
+        </p>
+        {hasChart && bookValues && <div className="flex flex-wrap items-center gap-3">
+          <label className={"flex min-h-9 items-center gap-2 text-xs " + muted}>
             <input type="checkbox" checked={heatmap} onChange={event => setHeatmap(event.target.checked)} />{tr("Show order-book heatmap", "نمایش نقشهٔ حرارتی دفتر سفارش")}
-          </label>{heatmap && <select className={control} aria-label={tr("Liquidity filter", "فیلتر نقدینگی")} value={filter} onChange={event => setFilter(event.target.value as typeof filter)}>
+          </label>
+          {heatmap && <select className={control} aria-label={tr("Liquidity filter", "فیلتر نقدینگی")} value={filter} onChange={event => setFilter(event.target.value as typeof filter)}>
             {filters.map(value => <option key={value}>{value}</option>)}
-          </select>}</>}
-        </div>
-        {simulation && demo && <p className={`text-xs ${muted}`}>{tr("Switching sources resets the chart timeframe and replay position and clears LMAX session history. Your symbol and scenario choices are kept.", "تغییر منبع، بازهٔ زمانی و موقعیت بازپخش را بازنشانی و تاریخچهٔ نشست LMAX را پاک می‌کند. نماد و سناریوی انتخابی حفظ می‌شوند.")}</p>}
-        {book && <div className="grid gap-3 lg:grid-cols-2">
-          <Panel title={tr("Order book", "دفتر سفارش‌ها")}><OrderBook key={mode + book.source.instrument} book={book} precision={precision} /></Panel>
-          {bookValues && <div className="space-y-3">
-            <Panel title={tr("Cumulative market depth", "عمق تجمعی بازار")}><Depth book={book} /></Panel>
-            <Panel title={tr("Recent spread and imbalance", "اسپرد و عدم تعادل اخیر")}><Recent history={activeEvent && !synthetic ? history.slice(0, activeEvent.index + 1) : history} spread={bookValues.spread} imbalance={bookValues.imbalance} precision={precision} /></Panel>
-          </div>}
+          </select>}
         </div>}
+        {book && bookValues ? <div className="grid gap-3 lg:grid-cols-2">
+          <Panel title={tr("Order book", "دفتر سفارش‌ها")}><OrderBook key={mode + book.source.instrument} book={book} precision={precision} /></Panel>
+          <div className="min-w-0 space-y-3">
+            <Panel title={tr("Cumulative displayed depth", "عمق تجمعی نمایش‌داده‌شده")}><Depth book={book} /></Panel>
+            <Panel title={tr("Recent spread and balance", "اسپرد و تعادل اخیر")}><Recent history={analysisHistory} spread={bookValues.spread} imbalance={bookValues.spread === null ? null : bookValues.imbalance} precision={precision} /></Panel>
+          </div>
+        </div> : <p className={"text-sm " + muted}>{tr("Select an earlier event with depth or wait for a usable snapshot to inspect the order book.", "رخداد قبلی دارای عمق را انتخاب کنید یا برای بررسی دفتر سفارش منتظر نمای معتبر بمانید.")}</p>}
       </div>
     </details>}
+
+    <ObservationForm candidate={bookValues && symbol && timestamp !== undefined ? {
+      mode, symbol, scenario: synthetic ? scenario : null, timestamp, frame,
+      event: highlighted ? { kind: highlighted.kind, side: highlighted.side } : null,
+    } : null} onStart={pause} />
+    </>}
   </div>;
 }
 
-const labelClass = `grid gap-1 text-xs ${muted}`;
-const scenarioStart = (scenario: LiquidityScenario) => scenario === "spread" ? 48 : initialStep;
-
-type ObservationCandidate = Omit<JournalLiquidityObservation, "id" | "note">;
-
-function ObservationForm({ candidate, onStart }: { candidate: ObservationCandidate | null; onStart: () => void }) {
-  const { tr } = useMarketLanguage();
-  const [draft, setDraft] = useState<(Omit<JournalLiquidityObservation, "note"> & { journalDate: string }) | null>(null);
-  const [note, setNote] = useState("");
-  const [savedDate, setSavedDate] = useState<string>();
-  const [state, setState] = useState<"idle" | "saving" | "error">("idle");
-  const saving = useRef(false);
-
-  function start() {
-    if (!candidate) return;
-    onStart();
-    setSavedDate(undefined);
-    setState("idle");
-    setDraft({
-      ...candidate, id: crypto.randomUUID(),
-      journalDate: new Date().toISOString().slice(0, 10),
-    });
-  }
-
-  async function save() {
-    if (!draft || !note.trim() || saving.current) return;
-    saving.current = true;
-    setState("saving");
-    try {
-      const response = await fetch("/api/market-intelligence/observations", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...draft, note }),
-      });
-      const data = await response.json();
-      if (!response.ok || data.success !== true || data.journalDate !== draft.journalDate) throw new Error();
-      setSavedDate(data.journalDate);
-      setDraft(null);
-      setNote("");
-      setState("idle");
-    } catch {
-      setState("error");
-    } finally {
-      saving.current = false;
-    }
-  }
-
-  if (!candidate && !draft && !savedDate) return null;
-
-  return <Panel>
-    <div className="space-y-3 p-4">
-      {savedDate && <p role="status" className="text-sm font-medium text-[var(--mi-positive)]">{tr("Observation saved to your Daily Journal.", "مشاهده در دفتر روزانهٔ شما ذخیره شد.")}{" "}
-        <Link className="underline underline-offset-2" href={`/dashboard/daily-journal?date=${savedDate}#liquidity-observations`}>{tr("Open journal entry", "مشاهدهٔ یادداشت")}</Link>
-      </p>}
-      {!draft ? candidate && <button type="button" onClick={start} className={control + " " + activeControl}><NotebookPen size={15} aria-hidden="true" />{tr("Save observation to journal", "ذخیرهٔ مشاهده در دفتر روزانه")}</button>
-        : <form className="space-y-3" onSubmit={event => { event.preventDefault(); void save(); }}>
-          <div>
-            <h2 className="text-sm font-semibold">{tr("Save observation to journal", "ذخیرهٔ مشاهده در دفتر روزانه")}</h2>
-            <p className={`mt-1 text-xs leading-5 ${muted}`}>
-              {liquiditySourceNames[draft.mode]} · {draft.symbol}{draft.scenario && " · " + scenarios.find(item => item.id === draft.scenario)?.name} · <bdi>{stamp(draft.timestamp)}</bdi>
-              {draft.event && " · " + tr(liquidityEvents[draft.event.kind].title, liquidityEvents[draft.event.kind].fa)}
-            </p>
-          </div>
-          <label className={labelClass}>{tr("Your note", "یادداشت شما")}
-            <textarea className="w-full rounded-lg border border-[var(--mi-border)] bg-[var(--mi-soft)] p-2.5 text-sm text-[var(--mi-text)]" rows={3} required
-              readOnly={state !== "idle"} maxLength={observationNoteLimit} value={note} onChange={event => setNote(event.target.value)} />
-          </label>
-          {state === "error" && <p role="alert" className="text-sm text-[var(--mi-negative)]">{tr("The observation could not be confirmed. Retry to save it.", "ذخیرهٔ مشاهده تأیید نشد. دوباره تلاش کنید.")}</p>}
-          <div className="flex flex-wrap gap-2">
-            <button type="submit" disabled={state === "saving" || !note.trim()} className={control + " " + activeControl}>{state === "saving" ? tr("Saving…", "در حال ذخیره…") : tr("Save to Daily Journal", "ذخیره در دفتر روزانه")}</button>
-            <button type="button" disabled={state === "saving"} className={control} onClick={() => { setDraft(null); setNote(""); }}>{tr("Cancel", "لغو")}</button>
-          </div>
-        </form>}
-    </div>
-  </Panel>;
+function modeClass(selected: boolean) {
+  return "min-w-0 rounded-lg border px-3 py-2 text-start hover:border-[var(--mi-accent)] " +
+    (selected ? "border-[var(--mi-accent)] bg-[var(--mi-cyan)]" : "border-[var(--mi-border)] bg-[var(--mi-soft)]");
 }
+
+function RadarMetric({ label, value, detail, help }: { label: string; value: ReactNode; detail: string; help: string }) {
+  const { tr } = useMarketLanguage();
+  return <section className="min-w-0 rounded-xl border border-[var(--mi-border)] bg-[var(--mi-card)] p-3">
+    <h3 className={"text-xs font-semibold " + muted}>{label}</h3>
+    <p className="mt-1 break-words text-base font-semibold tabular-nums">{value}</p>
+    <p className={"mt-1 text-xs leading-5 " + muted}>{detail}</p>
+    <details className="mt-1 text-xs">
+      <summary className="cursor-pointer py-1 font-semibold text-[var(--mi-accent)]">{tr("What does this mean?", "این معیار چه معنایی دارد؟")}<span className="sr-only"> {label}</span></summary>
+      <p className={"mt-1 leading-5 " + muted}>{help}</p>
+    </details>
+  </section>;
+}
+
 
 function OrderBook({ book, precision }: { book: Book; precision: number }) {
   const { tr } = useMarketLanguage();
@@ -488,8 +511,8 @@ function OrderBook({ book, precision }: { book: Book; precision: number }) {
     return (kind === "ask" ? rows.reverse() : rows).map(level => <tr key={kind + level.price}>
       <td className="relative overflow-hidden px-3 py-1"><span className="absolute inset-y-0 start-0 opacity-15" style={{ width: level.quantity / maxQuantity * 100 + "%", backgroundColor: colors[kind] }} />
         <span className={"relative " + (kind === "bid" ? "text-[var(--mi-positive)]" : "text-[var(--mi-negative)]")}>{number(level.price, precision)}</span></td>
-      <td className="px-2 py-1 text-end">{number(level.quantity, 2)}{level.quantity === maxQuantity && <span aria-label={tr("Largest visible level", "بزرگ‌ترین سطح نمایش‌داده‌شده")}> •</span>}</td>
-      <td className={`px-3 py-1 text-end ${muted}`}>{number(level.cumulative, 2)}</td>
+      <td className="px-2 py-1 text-end">{formatQuantity(level.quantity)}{level.quantity === maxQuantity && <span aria-label={tr("Largest visible level", "بزرگ‌ترین سطح نمایش‌داده‌شده")}> •</span>}</td>
+      <td className={`px-3 py-1 text-end ${muted}`}>{formatQuantity(level.cumulative)}</td>
     </tr>);
   }
   const counts = tr("Showing " + (displayed.bids.length + displayed.asks.length) + " of " + (book.bids.length + book.asks.length) + " price levels",
@@ -508,15 +531,14 @@ function OrderBook({ book, precision }: { book: Book; precision: number }) {
           [tr("Ask", "فروش"), displayed.asks.length, book.asks.length, visible.ask, totals.ask],
         ] as const).map(([name, shown, count, shownQuantity, totalQuantity]) => <div key={name} className="min-w-0 rounded-md bg-[var(--mi-soft)] p-2">
           <dt className="font-semibold text-[var(--mi-text)]">{name} · {shown}/{count} {tr("levels", "سطح")}</dt>
-          <dd className="mt-1 break-words text-[11px]">{tr("Visible qty", "حجم قابل مشاهده")} <span className={numeric}>{number(shownQuantity, 2)}</span></dd>
-          <dd className="break-words text-[11px]">{tr("Snapshot qty", "حجم کل نما")} <span className={numeric}>{number(totalQuantity, 2)}</span></dd>
+          <dd className="mt-1 break-words text-[11px]">{tr("Visible qty", "حجم قابل مشاهده")} <span className={numeric}>{formatQuantity(shown ? shownQuantity : null)}</span></dd>
+          <dd className="break-words text-[11px]">{tr("Snapshot qty", "حجم کل نما")} <span className={numeric}>{formatQuantity(count ? totalQuantity : null)}</span></dd>
         </div>)}
       </dl>
       <p className={`text-[11px] leading-4 ${muted}`}>{tr("Visible quantity sums the listed rows. Snapshot quantity and imbalance use every available level.", "حجم قابل مشاهده جمع ردیف‌های جدول است. حجم کل نما و عدم تعادل همهٔ سطوح موجود را در بر می‌گیرند.")}</p>
     </div>
     <div ref={scroll} id={tableId} className={`relative ${fullDepth ? "max-h-[min(28rem,60dvh)] overflow-auto" : "overflow-x-auto"}`}
       tabIndex={fullDepth ? 0 : undefined} role={fullDepth ? "region" : undefined} aria-label={fullDepth ? tr("Full depth rows", "ردیف‌های عمق کامل") : undefined}>
-      {book.bids.length + book.asks.length === 0 ? <Empty title={book.source.marketStatus === "closed" ? tr("Order book closed", "دفتر سفارش بسته است") : tr("No price levels in this snapshot", "سطح قیمتی در این نما وجود ندارد")} /> :
         <table dir="ltr" aria-label={tr("Order book price levels", "سطوح قیمت دفتر سفارش")} className={`market-order-book w-full text-xs ${numeric}`}>
           <thead className="sticky top-0 z-10 bg-[var(--mi-card)]"><tr className={`border-b border-[var(--mi-border)] ${muted}`}>
             <th scope="col" className="px-3 py-2 text-start">{tr("Price", "قیمت")}</th>
@@ -530,32 +552,54 @@ function OrderBook({ book, precision }: { book: Book; precision: number }) {
             <tr><th colSpan={3} className="px-3 py-1 text-start text-[10px] text-[var(--mi-positive)]">{tr("BID ORDERS", "سفارش‌های خرید")}</th></tr>
             {side(displayed.bids, "bid")}
           </tbody>
-        </table>}
+        </table>
     </div>
   </>;
 }
 
 function Depth({ book }: { book: Book }) {
+  const { tr } = useMarketLanguage();
   const { bid, ask } = bookMetrics(book);
   const scale = Math.max(1, bid, ask);
   const chart = (levels: Book["bids"], side: "bid" | "ask") => {
     let cumulative = 0;
-    const bars = levels.slice(0, 24).map(level => ({ ...level, total: cumulative += level.quantity }));
-    return (side === "bid" ? bars.reverse() : bars).map(level => <div key={level.price} title={number(level.price) + " · " + number(level.total, 2)} className="min-w-0 flex-1 hover:opacity-100" style={{ height: level.total / scale * 100 + "%", backgroundColor: colors[side], opacity: 0.6 }} />);
+    const bars = levels.map(level => ({ ...level, total: cumulative += level.quantity }));
+    return (side === "bid" ? bars.reverse() : bars).map(level => <div key={level.price} className="min-w-0 flex-1" style={{ height: level.total / scale * 100 + "%", backgroundColor: colors[side], opacity: 0.6 }} />);
   };
   return <div dir="ltr" className="p-4">
-    <div className="market-grid flex h-24 items-end gap-px rounded" role="img" aria-label="Cumulative quantity increases away from the best bid and ask">{chart(book.bids, "bid")}<div className="h-full w-px bg-[var(--mi-muted)]" />{chart(book.asks, "ask")}</div>
-    <div className={`mt-2 flex justify-between text-xs ${muted}`}><span>Bid · {number(bid, 2)}</span><span>Ask · {number(ask, 2)}</span></div>
-  </div>;
-}
-function Recent({ history, spread, imbalance, precision }: { history: Book[]; spread: number | null; imbalance: number; precision: number }) {
-  const recent = history.slice(-48).map(bookMetrics);
-  const max = Math.max(0.00000001, ...recent.map(item => item.spread ?? 0));
-  return <div dir="ltr" className="space-y-2 p-4">
-    <div className={`flex justify-between text-xs ${muted}`}><span>Spread · {number(spread, precision)}</span><span>Bid / Ask · {signed(imbalance * 100)}</span></div>
-    <div className="market-grid flex h-12 items-end gap-px" aria-label="Recent spread observations" role="img">
-      {recent.map((item, index) => <div className="flex-1 rounded-t-sm bg-[var(--mi-accent)] opacity-65" title={number(item.spread, precision)} key={index} style={{ height: (item.spread ?? 0) / max * 100 + "%" }} />)}
+    <div className="market-grid flex h-24 items-end gap-px rounded" role="img" aria-label={tr("Cumulative depth increases away from the best buy and sell quotes", "عمق تجمعی با فاصله از بهترین مظنه‌های خرید و فروش افزایش می‌یابد")}>{chart(book.bids, "bid")}<div className="h-full w-px bg-[var(--mi-muted)]" />{chart(book.asks, "ask")}</div>
+    <div className={`mt-2 flex flex-wrap justify-between gap-1 text-xs ${muted}`}>
+      <span>{tr("Buy", "خرید")} · {formatQuantity(book.bids.length ? bid : null)}</span><span>{tr("Sell", "فروش")} · {formatQuantity(book.asks.length ? ask : null)}</span>
     </div>
-    <div className="flex h-2 overflow-hidden rounded-full bg-[var(--mi-soft)]" role="img" aria-label={`Order book imbalance ${signed(imbalance * 100)}`}><span style={{ width: 50 + imbalance * 50 + "%", backgroundColor: colors.bid }} /><span className="flex-1" style={{ backgroundColor: colors.ask }} /></div>
   </div>;
 }
+function Recent({ history, spread, imbalance, precision }: { history: Book[]; spread: number | null; imbalance: number | null; precision: number }) {
+  const { tr } = useMarketLanguage();
+  const recent = history.slice(-48).map(book => ({ timestamp: book.source.timestamp, metrics: orderBookObservation(book) }));
+  const max = Math.max(0.00000001, ...recent.map(item => item.metrics?.spread ?? 0));
+  const historyLabel = tr("Recent snapshots", "نماهای اخیر");
+  return <div className="space-y-2 p-3">
+    <div className={`flex flex-wrap gap-x-3 text-xs ${muted}`}>
+      <span>{tr("Spread", "اسپرد")} · {number(spread, precision)} {tr("quote price units", "واحد قیمت مظنه")}</span>
+      <span>{tr("Balance", "تعادل")} · {signed(imbalance == null ? null : imbalance * 100)}</span>
+    </div>
+    <div dir="ltr" className="market-grid flex h-10 items-end gap-px" aria-hidden="true">
+      {recent.map(({ timestamp, metrics }) => <div className="flex-1 rounded-t-sm bg-[var(--mi-accent)] opacity-65" key={timestamp} style={{ height: (metrics?.spread ?? 0) / max * 100 + "%" }} />)}
+    </div>
+    <div tabIndex={0} role="region" aria-label={historyLabel} className="max-h-44 overflow-auto">
+      <table aria-label={historyLabel} className="w-full text-xs tabular-nums">
+        <thead className="sticky top-0 bg-[var(--mi-card)]"><tr className="border-b border-[var(--mi-border)]">
+          <th scope="col" className="p-2 text-start">{tr("Snapshot time", "زمان نما")}</th>
+          <th scope="col" className="p-2 text-end">{tr("Spread", "اسپرد")}</th>
+          <th scope="col" className="p-2 text-end">{tr("Balance", "تعادل")}</th>
+        </tr></thead>
+        <tbody>{recent.toReversed().map(({ timestamp, metrics }) => <tr key={timestamp} className="border-b border-[var(--mi-border)]">
+          <td className="p-2"><time dir="ltr" dateTime={new Date(timestamp).toISOString()}>{liquidityTime(timestamp)}</time></td>
+          <td className="p-2 text-end">{number(metrics?.spread, precision)}</td>
+          <td className="p-2 text-end">{signed(metrics?.spread != null ? metrics.imbalance * 100 : null)}</td>
+        </tr>)}</tbody>
+      </table>
+    </div>
+  </div>;
+}
+

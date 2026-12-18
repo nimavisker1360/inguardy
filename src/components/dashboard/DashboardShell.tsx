@@ -152,6 +152,7 @@ export function DashboardShell({
   topContent,
   showAdmin = false,
   showMarket = false,
+  showGrowth = false,
   showRadar = false,
   initialTheme = "light",
   userName = "Trader",
@@ -162,6 +163,7 @@ export function DashboardShell({
   topContent?: ReactNode;
   showAdmin?: boolean;
   showMarket?: boolean;
+  showGrowth?: boolean;
   showRadar?: boolean;
   initialTheme?: DashboardTheme;
   userId?: string;
@@ -294,7 +296,7 @@ export function DashboardShell({
             desktopSidebarOpen ? "w-[244px]" : "w-[72px]"
           )}
         >
-          <DashboardSidebarNavigation isDark showAdmin={showAdmin} showMarket={showMarket} showRadar={showRadar} collapsed={!desktopSidebarOpen} />
+          <DashboardSidebarNavigation isDark showAdmin={showAdmin} showMarket={showMarket} showGrowth={showGrowth} showRadar={showRadar} collapsed={!desktopSidebarOpen} />
         </aside>
 
         <button
@@ -312,7 +314,7 @@ export function DashboardShell({
             mobileSidebarOpen ? "visible translate-x-0" : "invisible -translate-x-full"
           )}
         >
-          <DashboardSidebarNavigation isDark showAdmin={showAdmin} showMarket={showMarket} showRadar={showRadar} mobileDrawer />
+          <DashboardSidebarNavigation isDark showAdmin={showAdmin} showMarket={showMarket} showGrowth={showGrowth} showRadar={showRadar} mobileDrawer />
         </aside>
 
         <div

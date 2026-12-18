@@ -4,10 +4,10 @@ import { requireActiveSubscription, SubscriptionAccessError } from "@/lib/subscr
 import { privateHeaders } from "./media";
 import { AcademyError } from "./service";
 
-export async function requireLearner() {
+export async function requireLearner(managed = false) {
   const user = await requireUser();
   if (isAdminPanelOnlyUser(user)) throw new AcademyError(403, "forbidden");
-  await requireActiveSubscription();
+  if (!managed) await requireActiveSubscription();
   return user;
 }
 
@@ -30,7 +30,10 @@ export function academyError(error: unknown) {
 }
 
 export async function readAcademyJson(request: Request, limit: number): Promise<unknown> {
-  if (request.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase() !== "application/json" || !request.body) {
+  if (
+    request.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase() !== "application/json" ||
+    !request.body
+  ) {
     throw new AcademyError(400, "invalidInput");
   }
   const reader = request.body.getReader();

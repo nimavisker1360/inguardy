@@ -1,0 +1,23 @@
+{
+  "freeLogin": true,
+  "resume": true,
+  "answers": 15,
+  "saved": true,
+  "recommendation": {
+    "version": "fit-1.r4",
+    "plan": "FULL_PATH",
+    "reasons": [
+      {
+        "en": "You’re getting started. A sequence of lessons and guided practice can help you build a foundation.",
+        "fa": "در شروع مسیر هستید. درس‌های مرحله‌ای و تمرین هدایت‌شده می‌توانند به ساختن پایه کمک کنند."
+      },
+      {
+        "en": "Your chart answers suggest that step-by-step technical lessons could help.",
+        "fa": "پاسخ‌های مربوط به نمودار نشان می‌دهند که آموزش گام‌به‌گام تکنیکال می‌تواند مفید باشد."
+      }
+    ],
+    "uncertain": false
+  },
+  "interceptedOnly": "COACH_90D",
+  "directLogin": true
+}

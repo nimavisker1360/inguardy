@@ -1,4 +1,5 @@
 "use client";
+import {LocalTime} from "@/components/LocalTime";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -182,7 +183,7 @@ export function RiskNotificationBell() {
           {item.kind === "price"
             ? <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300"><BellRing size={16} aria-hidden /></span>
             : <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300"><TriangleAlert size={16} aria-hidden /></span>}
-          <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{notificationTitle(item, fa)}</span><span dir={item.kind === "price" ? "ltr" : undefined} className="mt-0.5 block truncate text-xs text-slate-600 dark:text-slate-300" style={{ textAlign: fa ? "right" : "left" }}>{notificationDescription(item)}</span><span className="mt-1 block text-[11px] text-slate-500 dark:text-slate-400">{new Date(item.createdAt).toLocaleString(fa ? "fa-IR" : undefined)}</span></span>
+          <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{notificationTitle(item, fa)}</span><span dir={item.kind === "price" ? "ltr" : undefined} className="mt-0.5 block truncate text-xs text-slate-600 dark:text-slate-300" style={{ textAlign: fa ? "right" : "left" }}>{notificationDescription(item)}</span><span className="mt-1 block text-[11px] text-slate-500 dark:text-slate-400">{<LocalTime value={item.createdAt}/>}</span></span>
           {!item.readAt && <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-rose-500" aria-hidden />}
         </button>)}
       </div>

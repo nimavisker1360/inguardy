@@ -1,3 +1,4 @@
+import {canAccessFeature} from "../server/entitlements"
 import { loadEnvConfig } from "@next/env";
 import { Mt5DirectConnectionStatus } from "@prisma/client";
 import { prisma } from "../lib/prisma";
@@ -68,11 +69,12 @@ async function poll(platform: "MT4" | "MT5") {
     },
     orderBy: [{ lastAttemptAt: "asc" }, { createdAt: "asc" }],
     take: MAX_CONNECTIONS_PER_POLL,
-    select: { id: true, lastAttemptAt: true, status: true },
+    select: { userId:true,id: true, lastAttemptAt: true, status: true },
   });
 
   const now = Date.now();
   for (const connection of connections) {
+    if(!await canAccessFeature(connection.userId,"sync"))continue
     if (stopping) break;
     const age = connection.lastAttemptAt ? now - connection.lastAttemptAt.getTime() : Infinity;
     if (

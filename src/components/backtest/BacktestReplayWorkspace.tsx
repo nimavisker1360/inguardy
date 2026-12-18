@@ -20,9 +20,10 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { ReplayChart, type ReplayCandle } from "@/components/backtest/ReplayChart";
-import { buildReplayWithChartHistory, replayCandleEnd, replayFetchLimit, visibleReplayChartCandles } from "@/lib/backtest-replay";
+import { buildReplayWithChartHistory, REPLAY_SIZES, replayCandleEnd, replayFetchLimit, visibleReplayChartCandles } from "@/lib/backtest-replay";
 import { aggregateHistoricalCandles, historicalFrameMs, readHistoricalCsv } from "@/lib/historical-csv";
 import { getBacktestImport, saveBacktestImport, type BacktestImport } from "@/lib/backtest-import-storage";
+import { replayReference } from "@/lib/replay-reference";
 import { CHART_TIMEFRAMES, type ChartTimeframe } from "@/lib/chart-analysis";
 import {
   currentPositionR,
@@ -78,7 +79,8 @@ type ReplayResponse = {
   replayStartIndex?: number;
   replayCandleCount?: number;
   refreshAfter?: number | null;
-  source?: "broker" | "provider";
+  source?: "broker" | "provider" | "reference";
+  referenceDataset?: string;
 };
 
 type ReplaySettings = {
@@ -90,7 +92,8 @@ type ReplaySettings = {
   startTime?: string;
   imported: boolean;
   accountId: string;
-  source: "broker" | "provider" | "file";
+  source: "broker" | "provider" | "file" | "reference";
+  referenceDataset?: string;
 };
 
 type ChartWindow = {
@@ -99,7 +102,7 @@ type ChartWindow = {
   refreshAfter: number | null;
 };
 
-type LiveSnapshot = { key: string; candles: ReplayCandle[]; error?: string };
+type LiveSnapshot = { key: string; candles: ReplayCandle[]; error?: string; referenceDataset?: string; endDate?: string };
 
 type BacktestSummary = {
   totalTrades: number;
@@ -119,6 +122,7 @@ type StoredBacktestSession = {
   endDate: string;
   historySize: number;
   historyDays?: 0 | 7;
+  referenceDataset?: string | null;
   speed: number;
   replayStartTime?: string | null;
   currentCandleTime: string | null;
@@ -196,7 +200,7 @@ const copy = {
     protected: "Future candles stay hidden",
     setup: "Replay setup",
     account: "Trading account",
-    noAccount: "No dashboard account",
+    noAccount: "Choose a trading account",
     accountType: "Account type",
     balance: "Balance",
     equity: "Equity",
@@ -211,16 +215,24 @@ const copy = {
     playbook: "Playbook",
     noPlaybook: "No playbook selected",
     history: "Replay candles",
-    pastHistory: "Scroll left or select All to fit the loaded candles.",
+    pastHistory: "Choose an earlier end date or select All to see the loaded history. The number of candles depends on available data.",
     load: "Load replay",
     loading: "Loading historical candles...",
     loadError: "Historical data could not be loaded.",
     chartLoading: "Preparing replay chart...",
     empty: "Choose the replay settings and load historical candles to begin.",
     awaitingCandles: "Backtest saved. Load historical candles to begin.",
-    csvEmpty: "Select a connected MT5 account or import a historical file to load candles.",
+    csvEmpty: "Choose a trading account and import its historical candles to start a replay.",
     csvRestoreUnavailable: "The candles for this saved replay are unavailable. You can view its report or load another replay.",
     brokerHistory: "MT5 broker history",
+    savedBrokerHistory: "Saved broker history is available for previously loaded dates. Import a candle file for a new range.",
+    historicalPreview: "Historical preview",
+    referenceHistory: "Reference market history",
+    referenceDerived: "Aggregated from hourly candles",
+    useReferenceDate: "Use the latest reference date",
+    loadingHistoricalPreview: "Loading saved broker candles…",
+    offlineReplay: "Replay is using saved candles.",
+    offlineTimeframe: "Use the playback timeframe while the broker is offline.",
     fileHistory: "Import historical file",
     csvDateUnavailable: "Choose a date that includes at least 40 complete candles from the file.",
     csvStorageError: "The replay is open. Browser storage could not keep the file for refresh.",
@@ -268,7 +280,7 @@ const copy = {
   },
   fa: {
     account: "حساب معاملاتی",
-    noAccount: "حسابی در داشبورد وجود ندارد",
+    noAccount: "یک حساب معاملاتی انتخاب کنید",
     accountType: "نوع حساب",
     balance: "بالانس",
     equity: "اکویتی",
@@ -288,16 +300,24 @@ const copy = {
     playbook: "پلی‌بوک",
     noPlaybook: "بدون پلی‌بوک",
     history: "تعداد کندل بازپخش",
-    pastHistory: "برای دیدن کندل‌های بارگذاری‌شده به چپ بروید یا همه را انتخاب کنید.",
+    pastHistory: "برای دیدن ماه‌های قبل، تاریخ پایان را عقب ببرید یا All را بزنید. تعداد کندل‌ها به داده‌های موجود بستگی دارد.",
     load: "بارگذاری بازپخش",
     loading: "در حال دریافت کندل‌های تاریخی...",
     loadError: "داده تاریخی بازار دریافت نشد.",
     chartLoading: "در حال آماده‌سازی چارت بازپخش...",
     empty: "تنظیمات را انتخاب و داده تاریخی را بارگذاری کنید.",
     awaitingCandles: "بک‌تست ذخیره شد. کندل‌های تاریخی را برای شروع بارگیری کنید.",
-    csvEmpty: "برای دریافت کندل‌ها، یک حساب متصل MT5 انتخاب کنید یا فایل تاریخی وارد کنید.",
+    csvEmpty: "برای شروع بازپخش، حساب معاملاتی را انتخاب و فایل کندل‌های تاریخی آن را وارد کنید.",
     csvRestoreUnavailable: "کندل‌های این بازپخش در دسترس نیست. می‌توانید گزارشش را ببینید یا بازپخش دیگری را بارگیری کنید.",
     brokerHistory: "تاریخچهٔ بروکر MT5",
+    savedBrokerHistory: "کندل‌های بروکر برای تاریخ‌های قبلاً دریافت‌شده آماده‌اند. برای بازهٔ جدید، فایل کندل را وارد کنید.",
+    historicalPreview: "پیش‌نمایش تاریخچه",
+    referenceHistory: "تاریخچهٔ مرجع بازار",
+    referenceDerived: "تجمیع‌شده از کندل‌های یک‌ساعته",
+    useReferenceDate: "استفاده از آخرین تاریخ مرجع",
+    loadingHistoricalPreview: "در حال دریافت کندل‌های ذخیره‌شدهٔ بروکر…",
+    offlineReplay: "بازپخش با کندل‌های ذخیره‌شده ادامه دارد.",
+    offlineTimeframe: "در حالت آفلاین از تایم‌فریم بازپخش استفاده کنید.",
     fileHistory: "ورود فایل تاریخی",
     csvDateUnavailable: "تاریخی انتخاب کنید که دست‌کم ۴۰ کندل کامل از فایل را در بر بگیرد.",
     csvStorageError: "بازپخش باز است. ذخیرهٔ فایل در مرورگر برای بارگذاری دوباره انجام نشد.",
@@ -437,12 +457,15 @@ export function BacktestReplayWorkspace({
   const [symbol, setSymbol] = useState("XAUUSD");
   const [timeframe, setTimeframe] = useState<ChartTimeframe>("M15");
   const [endDate, setEndDate] = useState(yesterdayUtc);
+  const [endDateEdited, setEndDateEdited] = useState(false);
   const [playbookId, setPlaybookId] = useState("");
   const [accountId, setAccountId] = useState("");
-  const [activeAccountIds, setActiveAccountIds] = useState<string[]>([]);
+  const [availableAccounts, setAvailableAccounts] = useState<{ live: string[]; history: string[]; archive: string[] }>({ live: [], history: [], archive: [] });
   const [mode, setMode] = useState<"live" | "replay">("live");
   const [liveSnapshot, setLiveSnapshot] = useState<LiveSnapshot | null>(null);
+  const [historicalSnapshot, setHistoricalSnapshot] = useState<LiveSnapshot | null>(null);
   const [savedReplay, setSavedReplay] = useState<StoredBacktestSession | null>(null);
+  const [savedFileSessionId, setSavedFileSessionId] = useState<string | null>(null);
   const [returnReplay, setReturnReplay] = useState<ReplayView | null>(null);
   const [historySize, setHistorySize] = useState("500");
   const [candles, setCandles] = useState<ReplayCandle[]>([]);
@@ -480,21 +503,30 @@ export function BacktestReplayWorkspace({
     () => accounts.find((account) => account.id === accountId) ?? null,
     [accountId, accounts]
   );
-  const canLoadHistory = activeAccountIds.includes(accountId);
-  const replayReady = mode === "replay" && canLoadHistory && activeReplay?.accountId === accountId;
-  const returningToReplay = !replayReady && canLoadHistory && returnReplay?.accountId === accountId;
-  const liveKey = `${accountId}:${symbol}:${timeframe}`;
-  const live = mode === "live" && canLoadHistory && liveSnapshot?.key === liveKey ? liveSnapshot : null;
-  const savedForAccount = savedReplay?.accountId === accountId ? savedReplay : null;
+  const canLoadBroker = availableAccounts.live.includes(accountId);
+  const canLoadArchive = availableAccounts.archive.includes(accountId);
+  const canLoadHistory = canLoadBroker || availableAccounts.history.includes(accountId);
+  const canLoadReference = symbol === replayReference.symbol;
+  const canStartNewReplay = Boolean(selectedAccount && (canLoadHistory || canLoadReference));
   const hasLoadedReplay = activeReplay?.accountId === accountId && Boolean(sessionId && candles.length);
-  const canResumeReplay = !replayReady && (hasLoadedReplay || Boolean(savedForAccount));
+  const replayReady = mode === "replay" && hasLoadedReplay;
+  const savedForAccount = savedReplay?.accountId === accountId ? savedReplay : null;
+  const returningToReplay = !replayReady && returnReplay?.accountId === accountId &&
+    (canLoadHistory || returnReplay.sessionId === savedFileSessionId ||
+      (savedForAccount?.id === returnReplay.sessionId && Boolean(savedForAccount.referenceDataset)));
+  const liveKey = `${accountId}:${symbol}:${timeframe}`;
+  const live = mode === "live" && canLoadBroker && liveSnapshot?.key === liveKey ? liveSnapshot : null;
+  const showHistoricalPreview = mode === "live" && !canLoadBroker && Boolean(selectedAccount) &&
+    (canLoadHistory || canLoadReference) && !csvFile && !returningToReplay && Boolean(endDate);
+  const historicalKey = `${liveKey}:${endDate}:${historySize}:${endDateEdited}`;
+  const historical = showHistoricalPreview && historicalSnapshot?.key === historicalKey ? historicalSnapshot : null;
+  const canResumeReplay = !replayReady && (hasLoadedReplay ||
+    Boolean(savedForAccount && (canLoadHistory || savedForAccount.id === savedFileSessionId || savedForAccount.referenceDataset)));
+  const canSubmitReplay = csvFile ? Boolean(selectedAccount && authorizedImport) : canStartNewReplay || canResumeReplay;
   const pickingReplayStart = replayReady && pickingStart;
   const reportsHref = replayReady && sessionId
     ? `/dashboard/backtest-reports?${new URLSearchParams({ replay: sessionId, account: accountId })}`
     : "/dashboard/backtest-reports";
-  const waitingForMt5 = language === "fa"
-    ? "متاتریدر ۵ را دستی باز کنید و وارد یکی از حساب‌های متصل به Inguardy شوید."
-    : "Open MetaTrader 5 manually and sign in to an account connected to Inguardy.";
   const replayAccount = activeReplay
     ? accounts.find(account => account.id === activeReplay.accountId) ?? null
     : selectedAccount;
@@ -518,6 +550,7 @@ export function BacktestReplayWorkspace({
     : visibleWithHistory,
   [activeReplay?.imported, timeframe, displayedWindow, chartClock, visibleWithHistory, activeTimeframe]);
   const replayFinished = Boolean(candles.length && visibleCount >= candles.length);
+  const shownHistory = replayReady ? (pickingReplayStart ? allReplayCandles : chartCandles) : historical?.candles;
   const replayCandleCount = Math.max(candles.length - replayStartIndex, 0);
   const revealedReplayCount = Math.max(Math.min(visibleCount - replayStartIndex, replayCandleCount), 0);
   const hiddenCount = Math.max(replayCandleCount - revealedReplayCount, 0);
@@ -643,6 +676,7 @@ export function BacktestReplayWorkspace({
     nextPlaybookId = playbookId,
     currentTime,
     startTime,
+    referenceDataset,
     imported,
     draftId,
     signal,
@@ -657,6 +691,7 @@ export function BacktestReplayWorkspace({
     nextPlaybookId?: string;
     currentTime: string | null;
     startTime?: string;
+    referenceDataset?: string;
     imported?: BacktestImport | null;
     draftId?: string;
     signal?: AbortSignal;
@@ -678,6 +713,7 @@ export function BacktestReplayWorkspace({
         ...(draftId ? { startReplay: true } : { historyDays: nextHistoryDays }),
         speed: nextSpeed,
         replayStartTime: startTime,
+        referenceDataset,
         currentCandleTime: currentTime,
       }),
     });
@@ -731,7 +767,7 @@ export function BacktestReplayWorkspace({
     continueDraft?: string | null;
     signal?: AbortSignal;
   } = {}) {
-    if (!activeAccountIds.includes(nextAccountId) || signal?.aborted) return false;
+    if (!nextAccountId || signal?.aborted) return false;
     const requestId = ++loadRequestIdRef.current;
     const isCurrent = () => requestId === loadRequestIdRef.current && !signal?.aborted;
     const restoring = Boolean(restoredSession && !continueDraft);
@@ -767,13 +803,17 @@ export function BacktestReplayWorkspace({
         imported = { frame: imported.frame, candles: allowed };
         data = { ok: true, symbol: nextSymbol, timeframe: nextTimeframe, ...buildReplayWithChartHistory(allowed, nextTimeframe, limit, nextHistoryDays, true) };
       } else {
-        const params = new URLSearchParams({ symbol: nextSymbol, timeframe: nextTimeframe, endDate: nextEndDate, limit: nextHistorySize, historyDays: String(nextHistoryDays), accountId: nextAccountId, source: "broker" });
+        const source = restoredSession?.referenceDataset ? "reference" : restoring || canLoadBroker ? "broker" : "auto";
+        const params = new URLSearchParams({ symbol: nextSymbol, timeframe: nextTimeframe, endDate: nextEndDate, limit: nextHistorySize, historyDays: String(nextHistoryDays), accountId: nextAccountId, source });
+        if (restoredSession?.referenceDataset) params.set("referenceDataset", restoredSession.referenceDataset);
+        if (!restoredSession && !endDateEdited && source === "auto") params.set("allowLatestReference", "1");
         const response = await fetch(`/api/backtest/candles?${params}`, { credentials: "include", cache: "no-store", signal });
         data = (await response.json().catch(() => null)) as ReplayResponse | null;
         if (!response.ok) throw new Error(data?.message || t.loadError);
       }
       if (!data?.ok || !data.candles?.length) throw new Error(data?.message || t.loadError);
       if (!isCurrent()) return false;
+      nextEndDate = data.endDate ?? nextEndDate;
 
       const defaultStartIndex = Number.isInteger(data.replayStartIndex)
         ? Math.max(1, Math.min(data.replayStartIndex as number, data.candles.length))
@@ -793,7 +833,7 @@ export function BacktestReplayWorkspace({
         try {
           const saved = localStorage.getItem(chartTimeframeKey(restoredSession.id));
           initialChartTimeframe = TIMEFRAMES.find(candidate => candidate === saved &&
-            (!imported || historicalFrameMs[candidate] >= historicalFrameMs[replayTimeframe])) ?? replayTimeframe;
+            (imported ? historicalFrameMs[candidate] >= historicalFrameMs[replayTimeframe] : canLoadBroker || canLoadArchive || Boolean(data.referenceDataset))) ?? replayTimeframe;
         } catch { /* The chart can use the replay timeframe without browser storage. */ }
       } else {
         if (sessionId && activeReplay) await queueSessionSave(sessionId);
@@ -808,6 +848,7 @@ export function BacktestReplayWorkspace({
           nextAccountId,
           nextPlaybookId,
           currentTime: playbackCandles[nextVisibleCount - 1].time,
+          referenceDataset: data.referenceDataset,
           imported,
           draftId: continueDraft ?? undefined,
           signal,
@@ -834,6 +875,7 @@ export function BacktestReplayWorkspace({
         startTime,
         imported: Boolean(imported),
         source: imported ? "file" : data.source ?? "provider",
+        referenceDataset: data.referenceDataset,
         accountId: nextAccountId,
       });
       setChartWindow(null);
@@ -868,6 +910,11 @@ export function BacktestReplayWorkspace({
   useEffect(() => {
     const anchor = chartClockRef.current;
     if (loading || !activeReplay || !replayReady || !needsChartWindow || anchor === null) return;
+    if (activeReplay.source === "broker" && !canLoadBroker && !canLoadArchive) {
+      setChartWindow(null);
+      setTimeframe(activeReplay.timeframe);
+      return;
+    }
 
     const controller = new AbortController();
     const fallbackTimeframe = displayedTimeframe;
@@ -879,9 +926,10 @@ export function BacktestReplayWorkspace({
       historyDays: String(activeReplay.historyDays),
       anchorTime: new Date(anchor).toISOString(),
     });
-    if (activeReplay.source === "broker") {
-      params.set("source", "broker");
+    if (activeReplay.source === "broker" || activeReplay.source === "reference") {
+      params.set("source", activeReplay.source);
       params.set("accountId", activeReplay.accountId);
+      if (activeReplay.referenceDataset) params.set("referenceDataset", activeReplay.referenceDataset);
     } else {
       params.set("source", "provider");
     }
@@ -907,7 +955,7 @@ export function BacktestReplayWorkspace({
       }
     })();
     return () => { controller.abort(); setChartLoading(false); };
-  }, [activeReplay, timeframe, displayedTimeframe, needsChartWindow, chartRevision, loading, replayReady, t.loadError]);
+  }, [activeReplay, canLoadBroker, canLoadArchive, timeframe, displayedTimeframe, needsChartWindow, chartRevision, loading, replayReady, t.loadError]);
 
   useEffect(() => {
     if (!sessionId || !activeReplay || timeframe !== displayedTimeframe) return;
@@ -920,38 +968,37 @@ export function BacktestReplayWorkspace({
 
   useEffect(() => {
     const controller = new AbortController();
-    const remembered = readReplayLink() ?? readReplayView();
+    const remembered = [readReplayLink(), readReplayView()].find(view =>
+      view && accounts.some(account => account.id === view.accountId)) ?? null;
     setReturnReplay(remembered);
+    if (remembered) setAccountId(remembered.accountId);
     let timer: number;
-    let previousPrimary = "";
     let previousIds = "";
     async function poll() {
-      let ids: string[] = [];
+      let live: string[] = [];
+      let history: string[] = [];
+      let archive: string[] = [];
       try {
         const response = await fetch("/api/backtest/candles?view=active-accounts", {
           cache: "no-store", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(9500)]),
         });
         const data = response.ok ? await response.json() : null;
-        if (Array.isArray(data?.accountIds)) ids = data.accountIds.filter((id: unknown) => typeof id === "string");
-      } catch { /* An unavailable connection leaves Replay paused. */ }
+        if (Array.isArray(data?.accountIds)) live = data.accountIds.filter((id: unknown) => typeof id === "string");
+        if (Array.isArray(data?.historicalAccountIds)) history = data.historicalAccountIds.filter((id: unknown) => typeof id === "string");
+        if (Array.isArray(data?.archivedAccountIds)) archive = data.archivedAccountIds.filter((id: unknown) => typeof id === "string");
+      } catch { /* A failed poll only affects availability of new candles. */ }
       if (controller.signal.aborted) return;
-      const primary = ids[0] ?? "";
-      const key = ids.join(":");
+      const key = JSON.stringify([live, history, archive]);
       if (previousIds !== key) {
-        const changedPrimary = primary !== previousPrimary;
-        if (changedPrimary) latestSessionSaveRef.current();
-        setActiveAccountIds(ids);
-        const preferred = !previousPrimary && remembered && ids.includes(remembered.accountId) ? remembered.accountId : primary;
-        setAccountId(current => changedPrimary || !ids.includes(current) ? preferred : current);
-        if (primary) setError("");
+        setAvailableAccounts({ live, history, archive });
+        setAccountId(current => current || live[0] || history[0] || accounts[0]?.id || "");
         previousIds = key;
-        previousPrimary = primary;
       }
       timer = window.setTimeout(poll, 2000);
     }
     void poll();
     return () => { controller.abort(); window.clearTimeout(timer); };
-  }, []);
+  }, [accounts]);
 
   useEffect(() => {
     setMode("live");
@@ -959,10 +1006,10 @@ export function BacktestReplayWorkspace({
     setPickingStart(false);
     setLiveSnapshot(null);
     return () => replayRequestRef.current?.abort();
-  }, [accountId, canLoadHistory]);
+  }, [accountId]);
 
   useEffect(() => {
-    if (!canLoadHistory || mode !== "live" || returningToReplay) return;
+    if (!canLoadBroker || mode !== "live" || returningToReplay) return;
     const controller = new AbortController();
     let timer: number;
     const params = new URLSearchParams({ view: "live", accountId, symbol, timeframe });
@@ -981,13 +1028,40 @@ export function BacktestReplayWorkspace({
     }
     void pollLive();
     return () => { controller.abort(); window.clearTimeout(timer); };
-  }, [accountId, canLoadHistory, liveKey, mode, returningToReplay, symbol, t.loadError, timeframe]);
+  }, [accountId, canLoadBroker, liveKey, mode, returningToReplay, symbol, t.loadError, timeframe]);
 
   useEffect(() => {
-    if (!canLoadHistory || mode !== "live") return;
+    if (!showHistoricalPreview) return;
+    const controller = new AbortController();
+    const params = new URLSearchParams({ accountId, symbol, timeframe, endDate, limit: historySize, source: "auto" });
+    if (!endDateEdited) params.set("allowLatestReference", "1");
+    void (async () => {
+      try {
+        const response = await fetch(`/api/backtest/candles?${params}`, { cache: "no-store", signal: controller.signal });
+        const data = (await response.json().catch(() => null)) as ReplayResponse | null;
+        if (!response.ok || !data?.candles?.length || !Number.isInteger(data.replayStartIndex)) {
+          throw new Error(data?.message || t.loadError);
+        }
+        const start = Math.max(1, Math.min(data.replayStartIndex!, data.candles.length));
+        if (!controller.signal.aborted) setHistoricalSnapshot({
+          key: historicalKey, candles: [...(data.chartHistory ?? []), ...data.candles.slice(0, start)],
+          referenceDataset: data.referenceDataset, endDate: data.endDate,
+        });
+      } catch (previewError) {
+        if (!controller.signal.aborted) setHistoricalSnapshot({
+          key: historicalKey, candles: [], error: previewError instanceof Error ? previewError.message : t.loadError,
+        });
+      }
+    })();
+    return () => controller.abort();
+  }, [accountId, endDate, endDateEdited, historicalKey, historySize, showHistoricalPreview, symbol, t.loadError, timeframe]);
+
+  useEffect(() => {
+    if (!selectedAccount || mode !== "live") return;
     const controller = new AbortController();
     const params = new URLSearchParams({ accountId });
     const target = returnReplay?.accountId === accountId ? returnReplay : null;
+    let waitingForBroker = false;
     async function loadSavedReplay() {
       try {
         if (target) await pendingReplaySaves.get(target.sessionId)?.request;
@@ -999,13 +1073,18 @@ export function BacktestReplayWorkspace({
           return;
         }
         const data = (await response.json()) as BacktestSessionResponse;
+        const session = data.session?.accountId === accountId ? data.session : null;
+        const file = session ? await getBacktestImport(session.id).catch(() => undefined) : undefined;
         if (controller.signal.aborted) return;
-        setSavedReplay(data.session ?? null);
-        if (target && data.session?.id === target.sessionId && data.session.accountId === accountId) await enterReplayRef.current(data.session);
-        else if (target) rememberReplayView(null);
+        setSavedReplay(session);
+        setSavedFileSessionId(file && session ? session.id : null);
+        if (target && session?.id === target.sessionId) {
+          waitingForBroker = !canLoadHistory && !file && !session.referenceDataset;
+          if (!waitingForBroker) await enterReplayRef.current(session);
+        } else if (target) rememberReplayView(null);
       } catch { /* The live chart remains available if the saved session cannot be read. */ }
       finally {
-        if (target && !controller.signal.aborted) {
+        if (target && !waitingForBroker && !controller.signal.aborted) {
           clearReplayLink();
           setReturnReplay(null);
         }
@@ -1013,7 +1092,7 @@ export function BacktestReplayWorkspace({
     }
     void loadSavedReplay();
     return () => controller.abort();
-  }, [accountId, canLoadHistory, mode, returnReplay]);
+  }, [accountId, canLoadHistory, mode, returnReplay, selectedAccount]);
 
   useEffect(() => {
     if (!replayReady || !sessionId || !candles.length || sessionState === "restoring" || playing) return;
@@ -1053,7 +1132,7 @@ export function BacktestReplayWorkspace({
 
   function loadReplay(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (loading || returningToReplay || sessionState === "restoring" || !canLoadHistory || (csvFile && !authorizedImport)) return;
+    if (loading || returningToReplay || sessionState === "restoring" || !canSubmitReplay) return;
     if (!csvFile && canResumeReplay) resumeReplay();
     else void enterReplay();
   }
@@ -1103,6 +1182,10 @@ export function BacktestReplayWorkspace({
 
   function changeTimeframe(nextTimeframe: ChartTimeframe) {
     if (pickingReplayStart) return;
+    if (replayReady && activeReplay?.source === "broker" && !canLoadBroker && !canLoadArchive && nextTimeframe !== activeTimeframe) {
+      setError(t.offlineTimeframe);
+      return;
+    }
     if (replayReady && activeReplay?.imported && historicalFrameMs[nextTimeframe] < historicalFrameMs[activeTimeframe]) {
       setError("Import a file at the finer timeframe to replay those candles.");
       return;
@@ -1147,6 +1230,7 @@ export function BacktestReplayWorkspace({
         nextAccountId: activeReplay.accountId,
         currentTime: nextCandles[startIndex - 1].time,
         startTime,
+        referenceDataset: activeReplay.referenceDataset,
         imported: activeImport.current,
         signal: controller.signal,
       });
@@ -1290,18 +1374,24 @@ export function BacktestReplayWorkspace({
             <h2 className="font-semibold text-slate-900 dark:text-white">{t.setup}</h2>
           </div>
 
-          <button type="submit" disabled={loading || returningToReplay || sessionState === "restoring" || !canLoadHistory || (Boolean(csvFile) && !authorizedImport)} className="mt-3 inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-violet-600 to-blue-600 px-4 text-sm font-semibold text-white shadow-md shadow-violet-600/20 transition hover:from-violet-500 hover:to-blue-500 disabled:cursor-not-allowed disabled:opacity-60">
+          <a className="mt-3 block text-sm font-medium text-violet-600 dark:text-violet-300" href="/dashboard/backtest/history">Inguardy Market Data · Replay without MT5 →</a>
+          <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">{language==="fa"?"بازپخش بدون کسر اجرا یا اعتبار هوش مصنوعی است. بازه واقعی آرشیو را در لینک بالا ببینید.":"Replay uses 0 runs and 0 AI credits. See available archive dates and frames above."}</p>
+          <button type="submit" disabled={loading || returningToReplay || sessionState === "restoring" || !canSubmitReplay} className="mt-3 inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-violet-600 to-blue-600 px-4 text-sm font-semibold text-white shadow-md shadow-violet-600/20 transition hover:from-violet-500 hover:to-blue-500 disabled:cursor-not-allowed disabled:opacity-60">
             {loading || returningToReplay ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
             {returningToReplay ? (language === "fa" ? "بازیابی بازپخش…" : "Restoring replay…") : loading ? t.loading : csvFile ? (language === "fa" ? "شروع بازپخش فایل" : "Start file replay") : canResumeReplay ? (language === "fa" ? "ادامه از آخرین کندل" : "Resume replay") : replayReady ? (language === "fa" ? "شروع بک‌تست جدید" : "Start new replay") : t.load}
           </button>
-          {!csvFile && canResumeReplay && <button type="button" disabled={loading || returningToReplay || !canLoadHistory}
+          {!csvFile && canResumeReplay && canStartNewReplay && <button type="button" disabled={loading || returningToReplay}
             onClick={() => void enterReplay()} className="mt-2 block text-xs font-semibold text-slate-600 hover:text-blue-600 disabled:opacity-40 dark:text-slate-300">
             {language === "fa" ? "شروع بک‌تست جدید" : "Start new replay"}
           </button>}
           <Link className="mt-2 inline-block text-xs font-semibold text-blue-600 underline dark:text-blue-300" href={reportsHref} onClick={() => latestSessionSaveRef.current()}>
             {language === "fa" ? "گزارش‌های ذخیره‌شده" : "Saved backtest reports"}
           </Link>
-          <details open={!canLoadHistory || Boolean(csvFile)} className="mt-3 space-y-2 rounded-lg border border-slate-200 p-2 text-xs dark:border-slate-800">
+          <Link href="/dashboard/backtest/ai" onClick={() => latestSessionSaveRef.current()}
+            className="mt-3 flex h-9 items-center justify-center rounded-lg border border-violet-200 bg-violet-50 px-3 text-sm font-semibold text-violet-800 hover:bg-violet-100 dark:border-violet-500/30 dark:bg-violet-500/10 dark:text-violet-200">
+            {language === "fa" ? "بکتست هوشمند" : "AI Backtest"}
+          </Link>
+          <details open={!canStartNewReplay || Boolean(csvFile)} className="mt-3 space-y-2 rounded-lg border border-slate-200 p-2 text-xs dark:border-slate-800">
             <summary className="cursor-pointer font-semibold">{t.fileHistory}</summary>
             <label className="block font-semibold">
               {language === "fa" ? "فایل CSV یا خروجی متاتریدر ۵" : "Historical CSV or MetaTrader 5 export"}
@@ -1334,24 +1424,32 @@ export function BacktestReplayWorkspace({
               {t.account}
               <select
                 value={accountId}
+                disabled={loading || returningToReplay}
                 onChange={(event) => {
                   latestSessionSaveRef.current();
                   rememberReplayView(null);
                   clearReplayLink();
                   setReturnReplay(null);
                   setAccountId(event.target.value);
+                  if (!endDateEdited) setEndDate(yesterdayUtc());
+                  setEndDateEdited(false);
                   setError("");
                 }}
                 className={inputClass}
               >
                 <option value="" disabled>{t.noAccount}</option>
                 {accounts.map((account) => (
-                  <option key={account.id} value={account.id} disabled={!activeAccountIds.includes(account.id)}>
+                  <option key={account.id} value={account.id}>
                     {[account.broker || account.name, account.accountSuffix && `••${account.accountSuffix}`, account.accountType || account.platform].filter(Boolean).join(" · ")}
                   </option>
                 ))}
               </select>
             </label>
+            {selectedAccount && !canLoadBroker && !replayReady && !historical?.referenceDataset && (
+              <p className="col-span-2 text-xs leading-5 text-slate-500 dark:text-slate-400">
+                {canLoadHistory ? t.savedBrokerHistory : canLoadReference ? t.referenceHistory : t.csvEmpty}
+              </p>
+            )}
 
             {selectedAccount ? (
               <div className="col-span-2 rounded-xl border border-slate-200 bg-slate-50 p-2 dark:border-slate-700 dark:bg-slate-900/80">
@@ -1364,9 +1462,9 @@ export function BacktestReplayWorkspace({
                 <div className="mt-2 grid grid-cols-3 gap-1.5 text-[10px]">
                   {([
                     [t.balance, selectedAccount.balance, selectedAccount.currency],
-                    [t.equity, replayEquity, selectedAccount.currency],
+                    [t.equity, replayReady ? replayEquity : selectedAccount.equity, selectedAccount.currency],
                     [t.margin, selectedAccount.margin, selectedAccount.currency],
-                    [t.freeMargin, replayFreeMargin, selectedAccount.currency],
+                    [t.freeMargin, replayReady ? replayFreeMargin : selectedAccount.freeMargin, selectedAccount.currency],
                     [t.marginLevel, selectedAccount.marginLevel, "%"],
                   ] as const).map(([label, value, suffix]) => (
                     <div key={label} className="min-w-0 rounded-lg bg-white px-2 py-1.5 dark:bg-slate-800">
@@ -1398,8 +1496,16 @@ export function BacktestReplayWorkspace({
               {t.endDate}
               <div className="relative">
                 <CalendarDays className="pointer-events-none absolute start-3 top-1/2 mt-1 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                <input type="date" max={todayUtc()} value={endDate} onChange={(event) => setEndDate(event.target.value)} className={cn(inputClass, "ps-10")} required={!csvFile} />
+                <input type="date" max={todayUtc()} value={endDate} onChange={(event) => {
+                  setEndDateEdited(true);
+                  setEndDate(event.target.value);
+                }} className={cn(inputClass, "ps-10")} required={!csvFile} />
               </div>
+              {!csvFile && !canLoadBroker && canLoadReference && endDateEdited && endDate > replayReference.lastDate && historical?.error && (
+                <button type="button" className="mt-1 text-xs text-blue-600 underline" onClick={() => setEndDate(replayReference.lastDate)}>
+                  {t.useReferenceDate} ({replayReference.lastDate})
+                </button>
+              )}
               {csvFile && <span className="mt-1 block text-[11px] font-normal text-slate-500 dark:text-slate-400">
                 {language === "fa" ? "خالی بگذارید تا تاریخ آخرین کندل کامل فایل استفاده شود." : "Leave blank to use the date of the file’s last complete candle."}
               </span>}
@@ -1416,13 +1522,15 @@ export function BacktestReplayWorkspace({
             <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
               {t.history}
               <select value={historySize} onChange={(event) => setHistorySize(event.target.value)} className={inputClass} dir="ltr">
-                <option value="300">300</option>
-                <option value="500">500</option>
-                <option value="1000">1000</option>
+                {REPLAY_SIZES.map(size => <option key={size} value={size}>{size}</option>)}
               </select>
             </label>
           </div>
 
+          {shownHistory?.length ? <p className="mt-2 text-xs font-medium text-slate-600 dark:text-slate-300">
+            {language === "fa" ? "بازهٔ نمودار" : "Chart dates"}{" "}
+            <span dir="ltr" className="inline-block tabular-nums">{shownHistory[0].time.slice(0, 10)} – {shownHistory.at(-1)!.time.slice(0, 10)}</span>
+          </p> : null}
           <p className="mt-2 text-[11px] leading-5 text-slate-500 dark:text-slate-400">{t.pastHistory}</p>
           {replayReady && <p className="mt-1 text-xs font-medium text-slate-600 dark:text-slate-300">
             {language === "fa" ? `کندل‌های قبل از شروع: ${chartHistory.length + replayStartIndex}` : `${chartHistory.length + replayStartIndex} candles before replay`}
@@ -1447,6 +1555,12 @@ export function BacktestReplayWorkspace({
                 {replayReady && (activeReplay?.imported || activeReplay?.source === "broker") && <p className="mt-1 text-xs font-semibold text-slate-600 dark:text-slate-300">
                   {activeReplay.source === "broker" ? t.brokerHistory : language === "fa" ? "دادهٔ تاریخی واردشده" : "User-imported historical data"}
                 </p>}
+                {activeReplay?.source === "broker" && !canLoadBroker && <p role="status" className="mt-1 text-xs text-slate-500 dark:text-slate-400">{t.offlineReplay}</p>}
+                {activeReplay?.referenceDataset && <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  {t.referenceHistory} · <a className="underline" href={replayReference.url} target="_blank" rel="noreferrer">{replayReference.name}</a>
+                  {" · "}<a className="underline" href={replayReference.licenseUrl} target="_blank" rel="noreferrer">{replayReference.license}</a>
+                  {(displayedTimeframe === "H4" || displayedTimeframe === "D1") && <> · {t.referenceDerived}</>}
+                </p>}
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -1463,15 +1577,23 @@ export function BacktestReplayWorkspace({
                 {t.clearPosition}
               </button>
               <button type="button" onClick={returnToLive} disabled={loading} className="inline-flex h-9 items-center gap-2 rounded-lg border border-emerald-200 px-3 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 disabled:opacity-40 dark:border-emerald-500/40 dark:text-emerald-300 dark:hover:bg-emerald-500/10">
-                <Activity className="h-4 w-4" />{language === "fa" ? "بازگشت به چارت زنده" : "Back to live chart"}
+                <Activity className="h-4 w-4" />{canLoadBroker
+                  ? language === "fa" ? "بازگشت به چارت زنده" : "Back to live chart"
+                  : language === "fa" ? "خروج از بازپخش" : "Exit replay"}
               </button>
             </div>
             </> : <>
               <div className="flex min-h-9 items-center gap-2 px-2.5 text-sm font-semibold text-slate-700 dark:text-slate-200">
                 <Activity className={cn("h-4 w-4", live?.candles.length ? "text-emerald-600 dark:text-emerald-400" : "text-slate-400")} />
                 <span>{selectedAccount?.broker || "MetaTrader 5"}</span>
+                {showHistoricalPreview && <span className="text-xs font-normal text-slate-500 dark:text-slate-400">{t.historicalPreview}</span>}
+                {historical?.referenceDataset && <span className="text-xs font-normal text-slate-500 dark:text-slate-400">
+                  {historical.endDate} · {t.referenceHistory} · <a className="underline" href={replayReference.url} target="_blank" rel="noreferrer">{replayReference.name}</a>
+                  {" · "}<a className="underline" href={replayReference.licenseUrl} target="_blank" rel="noreferrer">{replayReference.license}</a>
+                  {(timeframe === "H4" || timeframe === "D1") && <> · {t.referenceDerived}</>}
+                </span>}
               </div>
-              {!returningToReplay && canResumeReplay && <button type="button" disabled={loading || !canLoadHistory}
+              {!returningToReplay && canResumeReplay && <button type="button" disabled={loading}
                 onClick={resumeReplay}
                 className="hidden h-9 items-center gap-2 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 group-[:fullscreen]/replay:inline-flex dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
                 <Play className="h-4 w-4" />{language === "fa" ? "ادامهٔ بازپخش" : "Resume replay"}
@@ -1480,15 +1602,15 @@ export function BacktestReplayWorkspace({
           </div>
 
           <ReplayChart
-            live={!replayReady && !returningToReplay}
+            live={!replayReady && !returningToReplay && !showHistoricalPreview}
             chartKey={!replayReady ? `live:${accountId}` : undefined}
             sessionId={replayReady ? sessionId : null}
             symbol={replayReady ? activeSymbol : symbol}
             timeframe={pickingReplayStart ? activeTimeframe : replayReady ? displayedTimeframe : timeframe}
-            candles={pickingReplayStart ? loading ? [] : allReplayCandles : replayReady ? chartCandles : live?.candles ?? []}
-            emptyMessage={canLoadHistory ? live?.error || t.empty : waitingForMt5}
-            loadingMessage={loading || returningToReplay || replayReady ? t.chartLoading : language === "fa" ? "دریافت کندل‌های زنده از MT5…" : "Loading live MT5 candles…"}
-            loading={loading || returningToReplay || (replayReady ? chartLoading && timeframe !== displayedTimeframe : canLoadHistory && !live)}
+            candles={pickingReplayStart ? loading ? [] : allReplayCandles : replayReady ? chartCandles : historical?.candles ?? live?.candles ?? []}
+            emptyMessage={showHistoricalPreview ? historical?.error || t.empty : canLoadBroker ? live?.error || t.empty : t.csvEmpty}
+            loadingMessage={showHistoricalPreview && !loading ? t.loadingHistoricalPreview : loading || returningToReplay || replayReady ? t.chartLoading : language === "fa" ? "دریافت کندل‌های زنده از MT5…" : "Loading live MT5 candles…"}
+            loading={loading || returningToReplay || (replayReady ? chartLoading && timeframe !== displayedTimeframe : (canLoadBroker && !live) || (showHistoricalPreview && !historical))}
             language={language}
             onTimeframeChange={changeTimeframe}
             onPause={() => setPlaying(false)}
@@ -1641,3 +1763,4 @@ export function BacktestReplayWorkspace({
     </div>
   );
 }
+

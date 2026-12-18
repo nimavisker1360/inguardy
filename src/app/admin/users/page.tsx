@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { LoginControls, BlockedEmails } from "@/components/admin/LoginControls";
 import { Button } from "@/components/ui/button";
 import {
   AdminCard,
@@ -61,8 +62,8 @@ export default function AdminUsersPage() {
   return (
     <div className="space-y-4">
       <AdminCard>
-        <div className="grid gap-3 md:grid-cols-[1fr_220px_220px_auto]">
-          <input className={inputClass} placeholder="Search by name or email" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[1fr_220px_220px_auto]">
+          <input className={inputClass} aria-label="Search users" placeholder="Name, account or Whop email" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
           <select className={selectClass} value={filter} onChange={(event) => { setFilter(event.target.value); setPage(1); }}>
             <option value="">All Users</option>
             <option value="admins">Admins</option>
@@ -78,7 +79,7 @@ export default function AdminUsersPage() {
             <option value="oldest">Oldest first</option>
             <option value="expiresSoon">Subscription expires soon</option>
             <option value="mostTrades">Most trades</option>
-            <option value="mostPayments">Most payments</option>
+            <option value="mostPayments">Most legacy payments</option>
           </select>
           <Button type="button" variant="outline" className="border-slate-700 text-slate-100 hover:bg-slate-800" onClick={() => load()}>
             Refresh
@@ -86,34 +87,52 @@ export default function AdminUsersPage() {
         </div>
       </AdminCard>
 
+      <BlockedEmails entries={data?.blockedEmails || []} reload={load} />
       <AdminCard>
         {!data?.users?.length ? (
           <EmptyState label="No users match the selected filters." />
         ) : (
           <TableWrap>
             <table className={tableClass}>
-              <thead><tr><th className={thClass}>Name</th><th className={thClass}>Email</th><th className={thClass}>Role</th><th className={thClass}>Provider</th><th className={thClass}>Created</th><th className={thClass}>Last Login</th><th className={thClass}>Plan</th><th className={thClass}>Status</th><th className={thClass}>Expires</th><th className={thClass}>Days</th><th className={thClass}>Trades</th><th className={thClass}>Screenshots</th><th className={thClass}>Payments</th><th className={thClass}>Action</th></tr></thead>
+              <thead><tr>{["User", "Orders", "Plan", "Access", "Activity", "Action"].map(label=><th className={thClass} key={label}>{label}</th>)}</tr></thead>
               <tbody className="divide-y divide-slate-800">
                 {data.users.map((user: any) => (
                   <tr key={user.id}>
-                    <td className={tdClass}>{user.name}</td>
-                    <td className={tdClass}>{user.email}</td>
-                    <td className={tdClass}><StatusBadge value={user.role} /></td>
-                    <td className={tdClass}>{user.authProvider || "Not available"}</td>
-                    <td className={tdClass}>{formatDate(user.createdAt)}</td>
-                    <td className={tdClass}>{formatDate(user.lastLogin)}</td>
-                    <td className={tdClass}>{user.latestSubscription?.plan?.name || "None"}</td>
-                    <td className={tdClass}><StatusBadge value={user.latestSubscription?.status || "NONE"} /></td>
-                    <td className={tdClass}>{formatDate(user.latestSubscription?.expiresAt)}</td>
-                    <td className={tdClass}>{daysRemaining(user.latestSubscription?.expiresAt) ?? "N/A"}</td>
-                    <td className={tdClass}>{user.tradeCount}</td>
-                    <td className={tdClass}>{user.screenshotsCount}</td>
-                    <td className={tdClass}>{user.paymentCount}</td>
                     <td className={tdClass}>
-                      <div className="flex gap-2">
+                      <Link href={`/admin/users/${user.id}`} className="font-semibold text-white hover:underline">{user.name}</Link>
+                      <div className="text-xs">{user.email}</div>
+                      <div className="text-xs text-slate-400">{user.role} · {user.authProvider || "—"} · Joined {formatDate(user.createdAt)}</div>
+                      {user.blocked && <div className="mt-1 text-xs font-semibold text-red-500">Sign-in blocked</div>}
+                    </td>
+                    <td className={tdClass}>
+                      <Link className="font-semibold text-emerald-400 hover:underline" href={`/admin/users/${user.id}#orders`}>{user.whopOrders} Whop</Link>
+                      <div className="text-xs text-slate-400">{user.paymentCount} legacy</div>
+                    </td>
+                    <td className={tdClass}>{user.sandboxAccess ? "Sandbox · "+(user.sandboxAccess.current?.tier??"Free"):user.latestSubscription?.plan?.name || "None"}
+                      <div className="mt-1"><StatusBadge value={user.sandboxAccess?(user.sandboxAccess.current?"ACTIVE":"NONE"):user.latestSubscription?.status || "NONE"} /></div>
+                    </td>
+                    <td className={tdClass}>{formatDate(user.sandboxAccess?(user.sandboxAccess.end?new Date(user.sandboxAccess.end).toISOString():null):user.latestSubscription?.expiresAt)}
+                      <div className="text-xs text-slate-400">{user.sandboxAccess?.remainingDays??daysRemaining(user.latestSubscription?.expiresAt) ?? "—"} days left</div>
+                    </td>
+                    <td className={tdClass}>{user.tradeCount} trades · {user.screenshotsCount} screenshots
+                      <div className="text-xs text-slate-400">Last login · {formatDate(user.lastLogin)}</div>
+                    </td>
+                    <td className={tdClass}>
+                      <div className="flex min-w-[185px] flex-wrap gap-2">
+                        <Button type="button" size="sm" variant="outline" className="border-amber-600 text-amber-400" onClick={async()=>{
+                          try{
+                            const result=await fetch("/api/admin/payments/whop-sandbox",{method:"POST",headers:{"Content-Type":"application/json"},
+                              body:JSON.stringify({action:"tester",userId:user.id,enabled:!user.sandboxTester})});
+                            if(!result.ok)throw Error();
+                            toast.success("Sandbox access updated");
+                            await load();
+                          }catch{toast.error("Could not update Sandbox access");}
+                        }}>{user.sandboxTester?"Disable":"Enable"} Sandbox Tester</Button>
+                        {user.sandboxTester && <Link className="text-amber-400 self-center" href={"/admin/payments/whop-sandbox?tester="+encodeURIComponent(user.id)}>Testing Center</Link>}
                         <Button asChild size="sm"><Link href={`/admin/users/${user.id}`}>View</Link></Button>
                         <Button asChild size="sm" variant="outline" className="border-slate-700 text-slate-100 hover:bg-slate-800"><Link href={`/admin/users/${user.id}#billing`}>Billing</Link></Button>
                         <Button type="button" size="sm" variant="ghost" onClick={() => navigator.clipboard.writeText(user.email).then(() => toast.success("Email copied"))}>Copy</Button>
+                        <LoginControls user={user} reload={load} />
                       </div>
                     </td>
                   </tr>

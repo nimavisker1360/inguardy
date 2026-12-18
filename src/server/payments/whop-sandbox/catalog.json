@@ -1,0 +1,23 @@
+{
+  "COACH": {
+    "product": "prod_80XMLOp6NwIJ7",
+    "plans": {
+      "30": "plan_SprSkd4Tnivc6",
+      "90": "plan_LtOxXvoGxTPT0",
+      "180": "plan_V8eOCESaWRW89",
+      "365": "plan_waLrZ9aff23bb"
+    },
+    "retiredPlans": {
+      "30": ["plan_R7oINbd8NDmVM", "plan_SvhLEeKH7D5RX"]
+    }
+  },
+  "FULL_PATH": {
+    "product": "prod_CSgRWRTxNIrVd",
+    "plans": {
+      "30": "plan_M37NTpDEKThd6",
+      "90": "plan_VaMgMur0uaDOl",
+      "180": "plan_mB0jFflRrQhPt",
+      "365": "plan_NO3xVte8kt24i"
+    }
+  }
+}

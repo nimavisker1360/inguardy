@@ -31,7 +31,7 @@ const dashboardThemeScript = `
 (function () {
   try {
     var path = window.location.pathname;
-    var isDashboardRoute = /^\\/(dashboard|journal|admin|economic-calendar|signals|premium)(\\/|$)/.test(path);
+    var isDashboardRoute = /^\\/(dashboard|journal|admin|economic-calendar|signals|assessment|premium)(\\/|$)/.test(path);
     if (!isDashboardRoute) return;
 
     var storedTheme = window.localStorage.getItem("${DASHBOARD_THEME_STORAGE_KEY}");

@@ -1,201 +1,226 @@
 "use client";
-
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { BookOpenCheck, Plus, RotateCcw, Search } from "lucide-react";
+import { useState, useEffect, useCallback } from "react";
+import {
+  BookOpenCheck,
+  Layers,
+  Activity,
+  Percent,
+  Plus,
+  LayoutTemplate,
+  Sparkles,
+  PenLine,
+  RotateCcw,
+} from "lucide-react";
 import { toast } from "sonner";
 import { PlaybookCard } from "@/components/journal/PlaybookCard";
-import { useLanguage } from "@/lib/language-context";
+import { usePlaybookText, Tip, status } from "@/components/journal/PlaybookShared";
+import { initialForm, payload } from "@/lib/playbooks/editor";
 import type { PlaybookStrategyDto } from "@/types/playbooks";
 
-const inputClass =
-  "h-10 w-full rounded-lg border border-slate-800 bg-[#111827] px-3 text-sm normal-case text-[#E5E7EB] outline-none focus:border-blue-600";
-
 export default function PlaybooksPage() {
-  const { t } = useLanguage();
-  const loadFailedText = t("journal.playbooks.loadFailed");
-  const [playbooks, setPlaybooks] = useState<PlaybookStrategyDto[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
-  const [activeFilter, setActiveFilter] = useState("");
-
-  const filteredPlaybooks = useMemo(() => {
-    const query = search.trim().toLowerCase();
-
-    return playbooks.filter((playbook) => {
-      const matchesSearch =
-        !query ||
-        playbook.name.toLowerCase().includes(query) ||
-        playbook.description?.toLowerCase().includes(query) ||
-        playbook.symbols?.toLowerCase().includes(query) ||
-        playbook.tags?.toLowerCase().includes(query);
-      const matchesActive =
-        !activeFilter ||
-        (activeFilter === "true" ? playbook.isActive : !playbook.isActive);
-
-      return matchesSearch && matchesActive;
-    });
-  }, [activeFilter, playbooks, search]);
-
-  const loadPlaybooks = useCallback(async () => {
-    setLoading(true);
-    setLoadError(null);
-
+  const { p, t } = usePlaybookText();
+  const [books, setBooks] = useState<PlaybookStrategyDto[]>([]);
+  const [state, setState] = useState<"loading" | "ready" | "error">("loading");
+  const [busy, setBusy] = useState(false);
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState("");
+  const load = useCallback(async (signal?: AbortSignal) => {
     try {
-      const response = await fetch("/api/journal/playbooks", { cache: "no-store" });
-      const data = await response.json();
-
-      if (!response.ok) {
-        const message = data.message || loadFailedText;
-        setLoadError(message);
-        toast.error(message);
-        return;
+      const response = await fetch("/api/journal/playbooks", { cache: "no-store", signal });
+      if (!response.ok) throw Error();
+      const result = await response.json();
+      if (!signal?.aborted) {
+        setBooks(result.playbooks);
+        setState("ready");
       }
-
-      setPlaybooks(data.playbooks || []);
     } catch {
-      setLoadError(loadFailedText);
-      toast.error(loadFailedText);
-    } finally {
-      setLoading(false);
+      if (!signal?.aborted) setState("error");
     }
-  }, [loadFailedText]);
-
+  }, []);
   useEffect(() => {
-    void loadPlaybooks();
-  }, [loadPlaybooks]);
+    const controller = new AbortController();
+    void load(controller.signal);
+    return () => controller.abort();
+  }, [load]);
 
-  async function deletePlaybook(playbook: PlaybookStrategyDto) {
-    const confirmed = window.confirm(
-      t("journal.playbooks.confirmDelete").replace("{name}", playbook.name)
-    );
-
-    if (!confirmed) {
-      return;
-    }
-
+  async function change(book: PlaybookStrategyDto, action: "ARCHIVE" | "RESTORE" | "DUPLICATE" | "DELETE") {
+    if (busy) return;
+    if (action === "ARCHIVE" && !confirm(p("confirmArchive"))) return;
+    if (action === "DELETE" && !confirm(p("confirmDelete").replace("{name}", book.name))) return;
+    const duplicate = action === "DUPLICATE";
+    setBusy(true);
     try {
-      const response = await fetch(`/api/journal/playbooks/${playbook.id}`, {
-        method: "DELETE",
+      const response = await fetch("/api/journal/playbooks" + (duplicate ? "" : "/" + book.id), {
+        method: duplicate ? "POST" : action === "DELETE" ? "DELETE" : "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body:
+          action === "DELETE"
+            ? undefined
+            : JSON.stringify(
+                duplicate
+                  ? {
+                      ...payload(initialForm(book), book.isDraft),
+                      name: book.name + " · " + p("copy"),
+                      isActive: false,
+                    }
+                  : { action, updatedAt: book.updatedAt },
+              ),
       });
       const data = await response.json();
-
-      if (!response.ok) {
-        toast.error(data.message || t("journal.playbooks.updateFailed"));
-        return;
-      }
-
-      toast.success(data.message || t("journal.playbooks.updated"));
-      await loadPlaybooks();
-    } catch {
-      toast.error(t("journal.playbooks.updateFailed"));
+      if (!response.ok) throw Error(data.errors?.[0] || data.message || p("updateFailed"));
+      toast.success(duplicate ? p("created") : p("updated"));
+      setFilter("");
+      setQuery("");
+      await load();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : p("updateFailed"));
+    } finally {
+      setBusy(false);
     }
   }
-
+  const matches = books.filter(
+    (book) =>
+      (filter ? status(book) === filter : !book.archivedAt) &&
+      [book.name, book.description, book.symbols, book.tags, book.marketType].some((v) =>
+        v?.toLowerCase().includes(query.trim().toLowerCase()),
+      ),
+  );
+  const reviews = books.reduce((n, b) => n + (b.analytics?.reviewedCount || 0), 0);
+  const sum = books.reduce((n, b) => n + (b.analytics?.compliance ?? 0) * (b.analytics?.reviewedCount || 0), 0);
+  const metrics = [
+    { key: "total", value: books.length, Icon: Layers },
+    { key: "activeCount", value: books.filter((b) => b.isActive).length, Icon: BookOpenCheck },
+    { key: "withPlan", value: books.reduce((n, b) => n + b.tradeCount, 0), Icon: Activity },
+    { key: "averageCompliance", value: reviews ? (sum / reviews).toFixed(1) + "%" : "N/A", Icon: Percent },
+  ];
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+    <div className="space-y-5" aria-busy={busy || state === "loading"}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-white">{t("journal.playbooks.title")}</h1>
-          <p className="mt-1 text-sm text-slate-400">
-            {t("journal.playbooks.subtitle")}
-          </p>
+          <h1>{p("title")}</h1>
+          {books.length > 0 && <p className="muted mt-1">{p("subtitle")}</p>}
         </div>
-        <Link
-          href="/journal/playbooks/new"
-          className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#2563EB] px-4 text-sm font-semibold text-white hover:bg-blue-500"
-        >
-          <Plus className="h-4 w-4" />
-          {t("journal.playbooks.create")}
-        </Link>
-      </div>
-
-      <div className="rounded-lg border border-slate-800 bg-[#0F172A] p-4 shadow-sm">
-        <div className="grid gap-3 md:grid-cols-[1fr_220px_auto]">
-          <label className="space-y-1 text-xs font-medium uppercase text-slate-400">
-            {t("journal.common.search")}
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
-              <input
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder={t("journal.playbooks.searchPlaceholder")}
-                className="h-10 w-full rounded-lg border border-slate-800 bg-[#111827] pl-9 pr-3 text-sm text-[#E5E7EB] outline-none focus:border-blue-600"
-              />
-            </div>
-          </label>
-          <label className="space-y-1 text-xs font-medium uppercase text-slate-400">
-            {t("dashboard.table.status")}
-            <select
-              value={activeFilter}
-              onChange={(event) => setActiveFilter(event.target.value)}
-              className={inputClass}
-            >
-              <option value="">{t("dashboard.common.all")}</option>
-              <option value="true">{t("journal.common.active")}</option>
-              <option value="false">{t("journal.common.inactive")}</option>
-            </select>
-          </label>
-          <button
-            type="button"
-            onClick={() => {
-              setSearch("");
-              setActiveFilter("");
-            }}
-            className="inline-flex h-10 items-center justify-center gap-2 self-end rounded-lg border border-slate-800 px-4 text-sm font-semibold text-slate-300 hover:bg-slate-800"
-          >
-            <RotateCcw className="h-4 w-4" />
-            {t("dashboard.actions.reset")}
-          </button>
-        </div>
-      </div>
-
-      {loading ? (
-        <div className="grid gap-4 lg:grid-cols-2">
-          {Array.from({ length: 4 }, (_, index) => (
-            <div key={index} className="h-64 animate-pulse rounded-lg border border-slate-800 bg-[#0F172A]" />
-          ))}
-        </div>
-      ) : null}
-
-      {!loading && filteredPlaybooks.length > 0 ? (
-        <div className="grid gap-4 lg:grid-cols-2">
-          {filteredPlaybooks.map((playbook) => (
-            <PlaybookCard key={playbook.id} playbook={playbook} onDelete={deletePlaybook} />
-          ))}
-        </div>
-      ) : null}
-
-      {!loading && filteredPlaybooks.length === 0 ? (
-        <div className="rounded-lg border border-slate-800 bg-[#0F172A] px-4 py-14 text-center">
-          <BookOpenCheck className="mx-auto h-8 w-8 text-slate-500" />
-          <h2 className="mt-3 text-base font-semibold text-white">
-            {loadError ? t("journal.playbooks.couldNotLoad") : t("journal.playbooks.emptyTitle")}
-          </h2>
-          <p className="mt-1 text-sm text-slate-400">
-            {loadError || t("journal.playbooks.emptyDescription")}
-          </p>
-          <div className="mt-4 flex justify-center gap-2">
-            {loadError ? (
-              <button
-                type="button"
-                onClick={loadPlaybooks}
-                className="inline-flex h-10 items-center justify-center rounded-lg border border-slate-800 px-4 text-sm font-semibold text-slate-300 hover:bg-slate-800"
-              >
-                {t("journal.common.retry")}
-              </button>
-            ) : null}
-            <Link
-              href="/journal/playbooks/new"
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#2563EB] px-4 text-sm font-semibold text-white hover:bg-blue-500"
-            >
-              <Plus className="h-4 w-4" />
-              {t("journal.playbooks.create")}
+        {books.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            <Link href="/journal/playbooks/ai" className="btn">
+              <Sparkles />
+              Create with AI
+            </Link>
+            <Link href="/journal/playbooks/new" className="btn primary">
+              <Plus />
+              {p("create")}
             </Link>
           </div>
+        )}
+      </div>
+      {state === "loading" ? (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" role="status">
+          {metrics.map((m) => (
+            <div key={m.key} className="panel h-28 animate-pulse" />
+          ))}
         </div>
-      ) : null}
+      ) : state === "error" ? (
+        <div className="panel space-y-3" role="alert">
+          <h2>{p("couldNotLoad")}</h2>
+          <button
+            className="btn"
+            onClick={() => {
+              setState("loading");
+              void load();
+            }}
+          >
+            {t("journal.common.retry")}
+          </button>
+        </div>
+      ) : (
+        <>
+          <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {metrics.map(({ key, value, Icon }) => (
+              <div className="panel flex flex-col justify-between gap-3" key={key}>
+                <dt className="flex items-start justify-between gap-1 font-medium">
+                  <span>
+                    {p(key)} {key === "averageCompliance" && <Tip text={p("complianceHelp")} />}
+                  </span>
+                  <Icon className="shrink-0 text-[var(--accent)]" size={18} />
+                </dt>
+                <dd className="text-2xl">
+                  <bdi>{value}</bdi>
+                </dd>
+              </div>
+            ))}
+          </dl>
+          {!books.length ? (
+            <section className="panel text-center">
+              <div className="mx-auto max-w-3xl py-6 sm:py-10">
+                <div className="stamp">
+                  <BookOpenCheck size={30} />
+                </div>
+                <h2 className="mt-4">{p("emptyTitle")}</h2>
+                <p className="muted mx-auto mt-2 max-w-md">{p("intro")}</p>
+                <div className="mt-6 grid gap-3 sm:grid-cols-3">
+                  <Link className="btn" href="/journal/playbooks/ai">
+                    <Sparkles />
+                    Create with AI
+                  </Link>
+                  <Link className="btn primary" href="/journal/playbooks/new?templates=1">
+                    <LayoutTemplate />
+                    {p("template")}
+                  </Link>
+                  <Link className="btn" href="/journal/playbooks/new">
+                    <PenLine />
+                    {p("scratch")}
+                  </Link>
+                </div>
+              </div>
+            </section>
+          ) : (
+            <>
+              <div className="grid grid-cols-[1fr_auto] gap-2 sm:grid-cols-[1fr_190px_auto]">
+                <input
+                  type="search"
+                  className="col-span-2 sm:col-span-1"
+                  aria-label={t("journal.common.search")}
+                  placeholder={p("searchPlaceholder")}
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+                <select
+                  aria-label={t("dashboard.table.status")}
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value)}
+                >
+                  <option value="">{p("allCurrent")}</option>
+                  {["active", "inactive", "draft", "archived"].map((k) => (
+                    <option key={k} value={k}>
+                      {k === "active" || k === "inactive" ? t("journal.common." + k) : p(k)}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  className="btn"
+                  onClick={() => {
+                    setQuery("");
+                    setFilter("");
+                  }}
+                >
+                  <RotateCcw />
+                  {t("dashboard.actions.reset")}
+                </button>
+              </div>
+              {matches.length ? (
+                <div className="grid gap-4 xl:grid-cols-2">
+                  {matches.map((book) => (
+                    <PlaybookCard key={book.id} playbook={book} busy={busy} change={change} />
+                  ))}
+                </div>
+              ) : (
+                <div className="panel text-center">{p("noMatches")}</div>
+              )}
+            </>
+          )}
+        </>
+      )}
     </div>
   );
 }

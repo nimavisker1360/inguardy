@@ -1,7 +1,7 @@
+import { whopEnabled } from "@/lib/billing";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/server-auth";
 import {
-  PAID_SUBSCRIPTION_STATUSES,
   addDays,
   apiError,
   apiJson,
@@ -24,7 +24,9 @@ export async function POST(request: Request) {
         ? null
         : Number(body.durationDays);
     const note =
-      typeof body.note === "string" && body.note.trim() ? body.note.trim() : null;
+      typeof body.note === "string" && body.note.trim()
+        ? body.note.trim()
+        : null;
 
     if ((!userId && !subscriptionId) || !planId) {
       return apiError("userId or subscriptionId and planId are required", 400);
@@ -70,98 +72,68 @@ export async function POST(request: Request) {
       return apiError("Plan not found", 404);
     }
 
+    if (
+      whopEnabled() &&
+      (!plan.tier ||
+        (await prisma.subscription.count({
+          where: {
+            userId,
+            checkoutOrder: { is: { winner: { is: { provider: "whop" } } } },
+            status: "ACTIVE",
+            expiresAt: { gt: new Date() },
+          },
+        })))
+    )
+      return apiError("Cannot replace purchased periods", 409);
     if (plan.isFree || plan.isTrial) {
       return apiError("Manual extensions must use an active paid plan", 400);
     }
 
     const effectiveDurationDays = durationDays ?? Number(plan.durationDays);
 
-    if (!Number.isInteger(effectiveDurationDays) || effectiveDurationDays <= 0) {
+    if (
+      !Number.isInteger(effectiveDurationDays) ||
+      effectiveDurationDays <= 0
+    ) {
       return apiError("durationDays is required for this plan", 400);
     }
 
     const now = new Date();
     const subscription = await prisma.$transaction(async (tx) => {
-      const txDb = tx as any;
-      const existingSubscription = await txDb.subscription.findFirst({
+      // Always append. Replacing a historical row would detach it from its purchase.
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id=${userId} FOR UPDATE`;
+      const last = await tx.subscription.findFirst({
         where: {
           userId,
-          status: { in: [...PAID_SUBSCRIPTION_STATUSES] },
+          status: { in: ["ACTIVE", "MANUAL", "TRIAL"] },
           expiresAt: { gt: now },
-          ...(subscriptionId ? { id: { not: subscriptionId } } : {}),
         },
         orderBy: { expiresAt: "desc" },
       });
-      const baseDate =
-        targetSubscription &&
-        ["ACTIVE", "TRIAL", "MANUAL"].includes(targetSubscription.status) &&
-        targetSubscription.expiresAt > now
-          ? targetSubscription.expiresAt
-          : existingSubscription && existingSubscription.expiresAt > now
-          ? existingSubscription.expiresAt
-          : now;
-
-      await txDb.subscription.updateMany({
-        where: {
-          userId,
-          status: { in: ["ACTIVE", "TRIAL", "FREE", "MANUAL"] },
-          ...(subscriptionId ? { id: { not: subscriptionId } } : {}),
-        },
-        data: {
-          status: "CANCELED",
-          canceledAt: now,
-        },
-      });
-
-      if (note) {
-        await txDb.adminNote.create({
-          data: {
-            userId,
-            adminId: admin.id,
-            note,
-          },
+      if (note)
+        await tx.adminNote.create({
+          data: { userId, adminId: admin.id, note },
         });
-      }
-
-      if (subscriptionId) {
-        return txDb.subscription.update({
-          where: { id: subscriptionId },
-          data: {
-            planId,
-            status: "MANUAL",
-            startedAt:
-              targetSubscription && targetSubscription.expiresAt > now
-                ? targetSubscription.startedAt
-                : now,
-            expiresAt: addDays(baseDate, effectiveDurationDays),
-            canceledAt: null,
-          },
-          include: {
-            plan: true,
-            payment: true,
-          },
-        });
-      }
-
-      return txDb.subscription.create({
+      const startedAt = last?.expiresAt ?? now;
+      return tx.subscription.create({
         data: {
           userId,
           planId,
           status: "MANUAL",
-          startedAt: baseDate,
-          expiresAt: addDays(baseDate, effectiveDurationDays),
+          startedAt,
+          expiresAt: addDays(startedAt, effectiveDurationDays),
         },
-        include: {
-          plan: true,
-          payment: true,
-        },
+        include: { plan: true, payment: true },
       });
     });
 
-    return apiJson({
-      success: true,
-      subscription: serializeSubscription(subscription),
-    }, 201);
+    return apiJson(
+      {
+        success: true,
+        subscription: serializeSubscription(subscription),
+      },
+      201,
+    );
   } catch (error) {
     return handleApiError(error, "Failed to create manual subscription");
   }

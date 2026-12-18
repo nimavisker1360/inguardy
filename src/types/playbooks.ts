@@ -1,20 +1,13 @@
 export type PlaybookRuleSection =
-  | "SETUP"
-  | "ENTRY"
-  | "EXIT"
-  | "RISK"
-  | "MANAGEMENT"
-  | "PSYCHOLOGY";
+  "CONTEXT" | "INVALIDATION" | "SETUP" | "ENTRY" | "EXIT" | "RISK" | "MANAGEMENT" | "PSYCHOLOGY";
 
 export type FollowedPlanStatus = "YES" | "PARTIAL" | "NO" | "NOT_REVIEWED";
 
-export type RuleReviewStatus =
-  | "FOLLOWED"
-  | "VIOLATED"
-  | "NOT_APPLICABLE"
-  | "NOT_REVIEWED";
+export type RuleReviewStatus = "FOLLOWED" | "VIOLATED" | "NOT_APPLICABLE" | "NOT_REVIEWED";
 
 export type PlaybookRuleDto = {
+  titleTemplate?: string | null;
+  descriptionTemplate?: string | null;
   id?: string;
   title: string;
   description: string | null;
@@ -23,7 +16,14 @@ export type PlaybookRuleDto = {
   sortOrder: number;
 };
 
+export type LinkOptions = { stage: "BEFORE" | "DURING" | "AFTER"; isDefault: boolean };
 export type PlaybookChecklistDto = {
+ userId?:string | null; libraryKey?:string | null;
+  stage?: LinkOptions["stage"];
+  isDefault?: boolean;
+  sortOrder?: number;
+  version?: number;
+  items?: PlaybookChecklistItemDto[];
   id: string;
   title: string;
   description?: string | null;
@@ -33,6 +33,7 @@ export type PlaybookChecklistDto = {
 };
 
 export type PlaybookChecklistItemDto = {
+  isCritical?: boolean;
   id?: string;
   title: string;
   description?: string | null;
@@ -48,6 +49,7 @@ export type StrategyGroupStats = {
 };
 
 export type StrategyTradeSummary = {
+  currency?: string;
   id: string;
   symbol: string;
   pnl: number;
@@ -56,6 +58,14 @@ export type StrategyTradeSummary = {
 };
 
 export type StrategyAnalyticsDto = {
+  discipline?: number | null;
+  disciplineCount?: number;
+  reviewedCount: number;
+  compliance: number | null;
+  lastUsed: string | null;
+  measuredCount: number;
+  rrCount: number;
+  currency: string | null;
   totalTrades: number;
   netPnl: number;
   winRate: number;
@@ -63,7 +73,7 @@ export type StrategyAnalyticsDto = {
   averageWin: number;
   averageLoss: number;
   profitFactor: number | null;
-  averageRR: number;
+  averageRR: number | null;
   bestTrade: StrategyTradeSummary | null;
   worstTrade: StrategyTradeSummary | null;
   followedPlanStats: StrategyGroupStats;
@@ -76,6 +86,13 @@ export type StrategyAnalyticsDto = {
 };
 
 export type PlaybookStrategyDto = {
+  version?: number;
+  tradingStyle: string | null;
+  maxDailyRisk: number | null;
+  maxTradesPerDay: number | null;
+  maxOpenPositions: number | null;
+  isDraft: boolean;
+  archivedAt: string | null;
   id: string;
   userId: string;
   name: string;

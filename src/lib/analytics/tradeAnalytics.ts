@@ -1,3 +1,4 @@
+import { averageRR } from "@/lib/risk-reward";
 import { Prisma, TradeDirection } from "@prisma/client";
 import type {
   AnalyticsDirectionalStats,
@@ -463,7 +464,7 @@ function emptyOverview(): JournalAnalyticsResponse["overview"] {
     averageWin: 0,
     averageLoss: 0,
     profitFactor: null,
-    averageRR: 0,
+    averageRR: null,
     bestTrade: null,
     worstTrade: null,
     maxDrawdown: 0,
@@ -532,7 +533,7 @@ export function buildTradeAnalytics(
   }
 
   const overviewStats = finalizeGroup(overviewGroup);
-  const rrTrades = normalized.filter((trade) => trade.rr !== null);
+  const meanRR = averageRR(normalized.map((trade) => trade.rr));
   const bestTrade =
     normalized.length > 0
       ? normalized.reduce((best, trade) => (trade.pnl > best.pnl ? trade : best))
@@ -671,14 +672,7 @@ export function buildTradeAnalytics(
           ? round(overviewStats.grossLoss / overviewStats.losingTrades)
           : 0,
       profitFactor: overviewStats.profitFactor,
-      averageRR:
-        rrTrades.length > 0
-          ? round(
-              rrTrades.reduce((total, trade) => total + toNumber(trade.rr), 0) /
-                rrTrades.length,
-              2
-            )
-          : 0,
+      averageRR: meanRR === null ? null : round(meanRR, 2),
       bestTrade: bestTrade ? tradeReference(bestTrade) : null,
       worstTrade: worstTrade ? tradeReference(worstTrade) : null,
       maxDrawdown: curves.maxDrawdown,

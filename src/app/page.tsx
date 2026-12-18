@@ -7,15 +7,8 @@ import Image from "next/image";
 import { TradingViewTicker } from "@/components/TradingViewTicker";
 import { LandingHeroFeatures } from "@/components/landing/LandingHeroFeatures";
 import { LandingVideoStory } from "@/components/landing/LandingVideoStory";
-import {
-  aiDailyLimitLabel,
-  aiDailyResetLabel,
-  aiTrialLimitLabel,
-  isYearlyPlan,
-  MONTHLY_AI_DAILY_LIMIT,
-  YEARLY_AI_DAILY_LIMIT,
-} from "@/lib/ai-daily-limit";
-import { useLanguage, type Language } from "@/lib/language-context";
+import { Billing } from "@/components/subscription/Billing";
+import { useLanguage } from "@/lib/language-context";
 import {
   ArrowRight,
   ClipboardCheck,
@@ -34,24 +27,6 @@ import {
   Bot,
   Download,
 } from "lucide-react";
-
-type DashboardPlan = {
-  id: string;
-  slug?: string;
-  name: string;
-  description?: string | null;
-  priceUSDT: string;
-  durationDays: number;
-  maxTrades?: number | null;
-  maxScreenshots?: number | null;
-  maxPlaybooks?: number | null;
-  maxChecklists?: number | null;
-  aiAnalysis?: boolean;
-  advancedAnalytics?: boolean;
-  exportEnabled?: boolean;
-  isFree?: boolean;
-  isTrial?: boolean;
-};
 
 const landingCopy = {
   en: {
@@ -148,74 +123,6 @@ const landingCopy = {
           ],
         },
       ],
-    },
-    pricing: {
-      eyebrow: "Dashboard Plans",
-      title: "One journal. Every trading advantage.",
-      description:
-        "Start with a 10-day free trial. Choose monthly flexibility or save with a yearly plan.",
-      monthly: "Monthly",
-      yearly: "Yearly",
-      billingLabel: "Billing period",
-      perMonth: "USD / month",
-      billedMonthly: "Billed monthly. Full Pro access.",
-      billedYearly: "{amount} USD billed yearly · equivalent to {monthly} USD/month.",
-      saveYearly: "Save {amount} USD / year",
-      savePercent: "Save {percent}%",
-      proDescription: "Everything you need to track, review, and improve your trading.",
-      unlockedFeatures: [
-        "Unlimited trade journal",
-        "MT5-ready screenshots",
-        "AI trade review",
-        "Advanced analytics",
-        "Playbooks and checklists",
-        "Export reports",
-      ],
-      freeBadge: "Free trial",
-      freeTitle: "10-Day Free Trial",
-      days: "days",
-      usdtForDays: "USDT / {days} days",
-      freeDescription:
-        "Try premium journal features first, then choose monthly or yearly Pro when you are ready.",
-      freeFeatures: [
-        "10 days of premium access",
-        "MT5 journal sync trial",
-        "Advanced analytics preview",
-        "Playbooks and checklists included",
-      ],
-      startFree: "Start free trial",
-      mostActive: "Most active",
-      dashboardPlan: "Dashboard plan",
-      fallbackPlanDescription:
-        "Full dashboard access for active journaling, review, analytics, and reporting.",
-      upgrade: "Upgrade with this plan",
-      loading: "Loading live plan prices from the dashboard...",
-      loaded:
-        "A 10-day trial can unlock premium journal features first. Paid access keeps Pro features active after the trial period.",
-      unlimited: "Unlimited {label}",
-      limits: {
-        trades: "trades",
-        screenshots: "screenshots",
-        playbooks: "playbooks",
-        checklists: "checklists",
-      },
-      features: {
-        manualReview: "Manual review workflow",
-        advancedAnalytics: "Advanced analytics included",
-        coreAnalytics: "Core analytics",
-        exportEnabled: "Report export enabled",
-        dashboardAccess: "Dashboard access",
-      },
-      planNames: {
-        "fallback-pro-monthly": "Pro Monthly",
-        "fallback-pro-yearly": "Pro Yearly",
-      },
-      planDescriptions: {
-        "fallback-pro-monthly":
-          "Unlock the full dashboard for active journaling, review, analytics, and reports.",
-        "fallback-pro-yearly":
-          "A full year of Pro access for traders who want the best long-term value.",
-      },
     },
     faq: {
       eyebrow: "Built around your dashboard",
@@ -369,74 +276,6 @@ const landingCopy = {
         },
       ],
     },
-    pricing: {
-      eyebrow: "پلن‌های داشبورد",
-      title: "یک ژورنال، تمام ابزارهای حرفه‌ای معامله‌گری.",
-      description:
-        "با آزمایش رایگان ۱۰روزه شروع کنید؛ پرداخت ماهانه را انتخاب کنید یا با پرداخت سالانه کمتر بپردازید.",
-      monthly: "ماهانه",
-      yearly: "سالانه",
-      billingLabel: "دوره پرداخت",
-      perMonth: "دلار / ماه",
-      billedMonthly: "پرداخت ماهانه با دسترسی کامل Pro.",
-      billedYearly: "پرداخت سالانه {amount} دلار؛ معادل ماهی {monthly} دلار.",
-      saveYearly: "سالانه {amount} دلار صرفه‌جویی",
-      savePercent: "{percent}٪ تخفیف",
-      proDescription: "تمام ابزارهای موردنیاز برای ثبت، بررسی و بهبود معاملات شما.",
-      unlockedFeatures: [
-        "ژورنال معاملاتی نامحدود",
-        "اسکرین‌شات آماده MT5",
-        "بررسی معامله با AI",
-        "تحلیل پیشرفته",
-        "پلی‌بوک و چک‌لیست",
-        "خروجی گزارش‌ها",
-      ],
-      freeBadge: "آزمایش رایگان",
-      freeTitle: "آزمایش رایگان ۱۰ روزه",
-      days: "روز",
-      usdtForDays: "USDT / {days} روز",
-      freeDescription:
-        "ابتدا امکانات پریمیوم ژورنال را امتحان کنید، سپس وقتی آماده بودید پلن ماهانه یا سالانه Pro را انتخاب کنید.",
-      freeFeatures: [
-        "۱۰ روز دسترسی پریمیوم",
-        "آزمایش همگام‌سازی ژورنال MT5",
-        "پیش‌نمایش تحلیل پیشرفته",
-        "پلی‌بوک و چک‌لیست شامل می‌شود",
-      ],
-      startFree: "شروع آزمایش رایگان",
-      mostActive: "محبوب‌ترین",
-      dashboardPlan: "پلن داشبورد",
-      fallbackPlanDescription:
-        "دسترسی کامل به داشبورد برای ژورنال‌نویسی فعال، مرور، تحلیل و گزارش‌گیری.",
-      upgrade: "ارتقا با این پلن",
-      loading: "در حال بارگذاری قیمت‌های زنده پلن از داشبورد...",
-      loaded:
-        "آزمایش ۱۰ روزه می‌تواند ابتدا امکانات پریمیوم ژورنال را فعال کند. دسترسی پولی بعد از دوره آزمایشی امکانات Pro را فعال نگه می‌دارد.",
-      unlimited: "{label} نامحدود",
-      limits: {
-        trades: "معامله",
-        screenshots: "اسکرین‌شات",
-        playbooks: "پلی‌بوک",
-        checklists: "چک‌لیست",
-      },
-      features: {
-        manualReview: "جریان مرور دستی",
-        advancedAnalytics: "تحلیل پیشرفته شامل می‌شود",
-        coreAnalytics: "تحلیل پایه",
-        exportEnabled: "خروجی گزارش فعال است",
-        dashboardAccess: "دسترسی به داشبورد",
-      },
-      planNames: {
-        "fallback-pro-monthly": "Pro ماهانه",
-        "fallback-pro-yearly": "Pro سالانه",
-      },
-      planDescriptions: {
-        "fallback-pro-monthly":
-          "دسترسی کامل داشبورد برای ژورنال‌نویسی فعال، مرور، تحلیل و گزارش‌ها.",
-        "fallback-pro-yearly":
-          "یک سال دسترسی Pro برای معامله‌گرانی که بهترین ارزش بلندمدت را می‌خواهند.",
-      },
-    },
     faq: {
       eyebrow: "براساس ابزارهای واقعی داشبورد",
       title: "سوالات متداول",
@@ -496,88 +335,6 @@ const landingCopy = {
   },
 } as const;
 
-const fallbackDashboardPlans: DashboardPlan[] = [
-  {
-    id: "fallback-pro-monthly",
-    name: "Pro Monthly",
-    description:
-      "Unlock the full dashboard for active journaling, review, analytics, and reports.",
-    priceUSDT: "15.00",
-    durationDays: 30,
-    maxTrades: null,
-    maxScreenshots: null,
-    maxPlaybooks: null,
-    maxChecklists: null,
-    aiAnalysis: true,
-    advancedAnalytics: true,
-    exportEnabled: true,
-  },
-  {
-    id: "fallback-pro-yearly",
-    name: "Pro Yearly",
-    description:
-      "A full year of Pro access for traders who want the best long-term value.",
-    priceUSDT: "144.00",
-    durationDays: 365,
-    maxTrades: null,
-    maxScreenshots: null,
-    maxPlaybooks: null,
-    maxChecklists: null,
-    aiAnalysis: true,
-    advancedAnalytics: true,
-    exportEnabled: true,
-  },
-];
-
-function formatPlanPrice(value: string) {
-  const price = Number(value);
-
-  if (!Number.isFinite(price)) {
-    return value;
-  }
-
-  return Number.isInteger(price) ? String(price) : price.toFixed(2);
-}
-
-function formatLimit(
-  value: number | null | undefined,
-  label: string,
-  unlimitedTemplate: string,
-  language: Language
-) {
-  return value === null || value === undefined
-    ? unlimitedTemplate.replace("{label}", label)
-    : `${value.toLocaleString(language === "fa" ? "fa-IR" : "en-US")} ${label}`;
-}
-
-function planFeatures(
-  plan: DashboardPlan,
-  copy: (typeof landingCopy)["en" | "fa"]["pricing"],
-  language: Language
-) {
-  return [
-    formatLimit(plan.maxTrades, copy.limits.trades, copy.unlimited, language),
-    formatLimit(
-      plan.maxScreenshots,
-      copy.limits.screenshots,
-      copy.unlimited,
-      language
-    ),
-    formatLimit(plan.maxPlaybooks, copy.limits.playbooks, copy.unlimited, language),
-    formatLimit(
-      plan.maxChecklists,
-      copy.limits.checklists,
-      copy.unlimited,
-      language
-    ),
-    plan.aiAnalysis ? null : copy.features.manualReview,
-    plan.advancedAnalytics
-      ? copy.features.advancedAnalytics
-      : copy.features.coreAnalytics,
-    plan.exportEnabled ? copy.features.exportEnabled : copy.features.dashboardAccess,
-  ].filter((feature) => feature !== null);
-}
-
 export default function Home() {
   const { language } = useLanguage();
   const copy = landingCopy[language];
@@ -585,46 +342,8 @@ export default function Home() {
   const dir = isRtl ? "rtl" : "ltr";
   const textAlignClass = isRtl ? "text-right" : "text-left";
   const arrowClass = isRtl ? "rotate-180" : "";
-  const trialDays = (10).toLocaleString(language === "fa" ? "fa-IR" : "en-US");
-  const [dashboardPlans, setDashboardPlans] = useState<DashboardPlan[]>([]);
-  const [plansLoading, setPlansLoading] = useState(true);
-  const [billingPeriod, setBillingPeriod] = useState<"monthly" | "yearly">("monthly");
   const faqSectionRef = useRef<HTMLElement>(null);
   const [faqScrollProgress, setFaqScrollProgress] = useState(0);
-
-  useEffect(() => {
-    let mounted = true;
-
-    fetch("/api/plans", { cache: "no-store" })
-      .then(async (response) => {
-        const payload = await response.json();
-
-        if (!response.ok) {
-          throw new Error(payload.message || "Failed to load plans.");
-        }
-
-        return payload;
-      })
-      .then((payload) => {
-        if (!mounted) return;
-
-        const paidPlans = ((payload.plans || []) as DashboardPlan[]).filter(
-          (plan) => !plan.isFree && !plan.isTrial
-        );
-
-        setDashboardPlans(paidPlans);
-      })
-      .catch(() => {
-        if (mounted) setDashboardPlans([]);
-      })
-      .finally(() => {
-        if (mounted) setPlansLoading(false);
-      });
-
-    return () => {
-      mounted = false;
-    };
-  }, []);
 
   useEffect(() => {
     let frame = 0;
@@ -659,21 +378,6 @@ export default function Home() {
       window.removeEventListener("resize", requestUpdate);
     };
   }, []);
-
-  const visiblePricingPlans = dashboardPlans.length
-    ? dashboardPlans
-    : fallbackDashboardPlans;
-  const monthlyPlan = visiblePricingPlans.find((plan) => plan.slug === "pro-monthly")
-    ?? visiblePricingPlans.find((plan) => plan.durationDays >= 28 && plan.durationDays <= 31);
-  const yearlyPlan = visiblePricingPlans.find((plan) => plan.slug === "pro-yearly")
-    ?? visiblePricingPlans.find(isYearlyPlan);
-  const selectedPricingPlan = billingPeriod === "yearly" ? yearlyPlan : monthlyPlan;
-  const yearlySavings = monthlyPlan && yearlyPlan
-    ? Math.max(0, Number(monthlyPlan.priceUSDT) * 12 - Number(yearlyPlan.priceUSDT))
-    : 0;
-  const yearlyDiscount = monthlyPlan && Number(monthlyPlan.priceUSDT) > 0
-    ? Math.round(yearlySavings / (Number(monthlyPlan.priceUSDT) * 12) * 100)
-    : 0;
 
   const heroTools = [
     { icon: RefreshCw, label: copy.heroTools[0] },
@@ -712,7 +416,7 @@ export default function Home() {
     },
   ];
 
-  const unlockedFeatures = copy.pricing.unlockedFeatures;
+
 
   const faqIcons = [
     {
@@ -1140,181 +844,7 @@ export default function Home() {
         </>
       )}
 
-      {/* Dashboard Pricing */}
-      <section
-        id="pricing"
-        className="relative isolate overflow-hidden bg-[#f8fbff] py-16 font-sans text-slate-950 lg:py-20"
-      >
-        <div className="pointer-events-none absolute inset-0 -z-10 bg-[linear-gradient(180deg,#ffffff_0%,#f8fbff_50%,#ffffff_100%)]" />
-        <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(circle_at_12%_18%,rgba(59,130,246,0.15),transparent_28%),radial-gradient(circle_at_48%_0%,rgba(16,185,129,0.12),transparent_32%),radial-gradient(circle_at_92%_18%,rgba(168,85,247,0.12),transparent_30%),radial-gradient(circle_at_88%_82%,rgba(244,114,182,0.10),transparent_30%)]" />
-        <div className="pointer-events-none absolute inset-0 -z-10 opacity-[0.24] [background-image:linear-gradient(rgba(148,163,184,0.16)_1px,transparent_1px),linear-gradient(90deg,rgba(148,163,184,0.16)_1px,transparent_1px)] [background-size:44px_44px]" />
-        <div className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-px bg-gradient-to-r from-transparent via-slate-200 to-transparent" />
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-px bg-gradient-to-r from-transparent via-slate-200 to-transparent" />
-
-        <div className="mx-auto w-full max-w-[1320px] px-5 sm:px-8 lg:px-12">
-          <div className="mx-auto mb-10 max-w-4xl text-center">
-            <div className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-white/85 px-4 py-2 text-xs font-semibold uppercase tracking-[0.16em] text-blue-700 shadow-[0_12px_30px_rgba(37,99,235,0.09)] backdrop-blur">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              {copy.pricing.eyebrow}
-            </div>
-            <h2 className="mx-auto mt-5 max-w-3xl text-3xl font-bold tracking-normal text-slate-950 sm:text-4xl lg:text-[3.15rem] lg:leading-[1.05]">
-              {copy.pricing.title}
-            </h2>
-            <p className="mx-auto mt-5 max-w-2xl text-base leading-8 text-slate-500">
-              {copy.pricing.description}
-            </p>
-          </div>
-
-          <div className="mb-7 flex flex-wrap justify-center gap-2">
-            {unlockedFeatures.map((feature) => (
-              <div
-                key={feature}
-                className="inline-flex min-h-10 items-center gap-2 rounded-full border border-slate-200 bg-white/90 px-3.5 py-2 text-xs font-bold text-slate-700 shadow-sm"
-              >
-                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
-                <span>{feature}</span>
-              </div>
-            ))}
-          </div>
-
-          <div className="mb-10 flex justify-center">
-            <div role="group" aria-label={copy.pricing.billingLabel} className="inline-flex items-center rounded-full border border-slate-200 bg-slate-100/90 p-1.5 shadow-inner">
-              {(["monthly", "yearly"] as const).map((period) => (
-                <button key={period} type="button" aria-pressed={billingPeriod === period} aria-controls="pro-pricing-card"
-                  onClick={() => setBillingPeriod(period)}
-                  className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-bold transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 sm:px-7 ${billingPeriod === period ? "bg-white text-blue-700 shadow-sm" : "text-slate-500 hover:text-slate-900"}`}>
-                  {copy.pricing[period]}
-                  {period === "yearly" && yearlyDiscount > 0 && (
-                    <span className="rounded-full bg-emerald-100 px-2 py-1 text-[11px] font-bold text-emerald-800">
-                      {copy.pricing.savePercent.replace("{percent}", yearlyDiscount.toLocaleString(language === "fa" ? "fa-IR" : "en-US"))}
-                    </span>
-                  )}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="mx-auto grid max-w-[960px] gap-6 md:grid-cols-2">
-            <article className="relative flex min-h-[510px] flex-col overflow-hidden rounded-2xl border border-emerald-200 bg-white p-6 shadow-[0_26px_80px_rgba(15,23,42,0.10)] transition duration-300 hover:-translate-y-1">
-              <div className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-emerald-400 via-blue-500 to-violet-500" />
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div className="min-w-0">
-                  <span className="inline-flex rounded-full bg-emerald-600 px-3 py-1 text-xs font-bold text-white">
-                    {copy.pricing.freeBadge}
-                  </span>
-                  <h3 className="mt-5 text-2xl font-bold tracking-normal text-slate-950">
-                    {copy.pricing.freeTitle}
-                  </h3>
-                </div>
-                <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-black text-emerald-700">
-                  {trialDays} {copy.pricing.days}
-                </span>
-              </div>
-
-              <div className="mt-7 rounded-xl border border-emerald-100 bg-emerald-50/80 p-5">
-                <div className="flex flex-wrap items-end gap-2">
-                  <span className="text-5xl font-black tracking-normal text-slate-950">
-                    0
-                  </span>
-                  <span className="pb-2 text-sm font-bold text-slate-500">
-                    {copy.pricing.usdtForDays.replace("{days}", trialDays)}
-                  </span>
-                </div>
-                <p className="mt-5 min-h-14 text-sm font-medium leading-7 text-slate-600">
-                  {copy.pricing.freeDescription}
-                </p>
-              </div>
-
-              <div className="mb-8 mt-7 grid gap-3">
-                {copy.pricing.freeFeatures.map((feature) => (
-                  <div key={feature} className="flex items-start gap-3">
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
-                    <span className="text-sm font-semibold leading-6 text-slate-700">
-                      {feature}
-                    </span>
-                  </div>
-                ))}
-              </div>
-
-              <div className="mt-auto space-y-4">
-                <p className="flex items-center gap-2 rounded-lg border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">
-                  <Bot aria-hidden="true" className="h-4 w-4 shrink-0" />
-                  {aiTrialLimitLabel[language]}
-                </p>
-                <Button asChild className="h-12 w-full rounded-lg bg-emerald-600 text-sm font-bold text-white hover:bg-emerald-500">
-                  <Link href="/login?redirect=%2Fdashboard" className="flex items-center justify-center gap-2">
-                    {copy.pricing.startFree}
-                    <ArrowRight className={`h-4 w-4 ${arrowClass}`} />
-                  </Link>
-                </Button>
-              </div>
-            </article>
-
-            {selectedPricingPlan && (() => {
-              const plan = selectedPricingPlan;
-              const features = planFeatures(plan, copy.pricing, language);
-              const aiLimit = isYearlyPlan(plan) ? YEARLY_AI_DAILY_LIMIT : MONTHLY_AI_DAILY_LIMIT;
-              const monthlyPrice = billingPeriod === "yearly" ? Number(plan.priceUSDT) / 12 : Number(plan.priceUSDT);
-              const displayMonthlyPrice = formatPlanPrice(String(monthlyPrice));
-              const billingDescription = billingPeriod === "yearly"
-                ? copy.pricing.billedYearly.replace("{amount}", formatPlanPrice(plan.priceUSDT)).replace("{monthly}", displayMonthlyPrice)
-                : copy.pricing.billedMonthly;
-
-              return (
-                <article id="pro-pricing-card" className="relative flex flex-col overflow-hidden rounded-2xl border border-blue-300 bg-white p-6 shadow-[0_26px_80px_rgba(37,99,235,0.12)] ring-4 ring-blue-100/80 transition duration-300 hover:-translate-y-1 sm:p-7">
-                  <div className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-blue-500 via-emerald-400 to-violet-500" />
-                  <div className="flex flex-wrap items-start justify-between gap-4">
-                    <div>
-                      <span className="inline-flex rounded-full bg-blue-600 px-3 py-1 text-xs font-bold text-white">{copy.pricing.mostActive}</span>
-                      <h3 className="mt-5 text-2xl font-bold text-slate-950">Inguardy Pro</h3>
-                    </div>
-                    <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-blue-700">{copy.pricing[billingPeriod]}</span>
-                  </div>
-                  <p className="mt-3 text-sm leading-7 text-slate-500">{copy.pricing.proDescription}</p>
-                  <div aria-live="polite" aria-atomic="true" className="mt-6 rounded-xl border border-blue-100 bg-blue-50/60 p-5">
-                    <div className="flex flex-wrap items-baseline gap-2">
-                      <span dir="ltr" className="text-5xl font-black tracking-tight text-slate-950 sm:text-6xl">${displayMonthlyPrice}</span>
-                      <span className="text-sm font-semibold text-slate-500">{copy.pricing.perMonth}</span>
-                    </div>
-                    <p className="mt-4 min-h-12 text-sm font-medium leading-6 text-slate-600">{billingDescription}</p>
-                    <div className="mt-2 min-h-6 text-sm font-bold text-emerald-700">
-                      {billingPeriod === "yearly" && yearlySavings > 0 ? copy.pricing.saveYearly.replace("{amount}", formatPlanPrice(String(yearlySavings))) : null}
-                    </div>
-                  </div>
-                  <ul className="mb-8 mt-7 grid gap-3">
-                    {features.map((feature) => (
-                      <li key={feature} className="flex items-start gap-3">
-                        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
-                        <span className="text-sm font-semibold leading-6 text-slate-700">{feature}</span>
-                      </li>
-                    ))}
-                  </ul>
-                  <div className="mt-auto space-y-4">
-                    {plan.aiAnalysis && (
-                      <p aria-live="polite" className="flex items-center gap-2 rounded-lg border border-blue-100 bg-blue-50 px-4 py-3 text-sm font-semibold text-blue-800">
-                        <Bot aria-hidden="true" className="h-4 w-4 shrink-0" />
-                        {aiDailyLimitLabel(aiLimit, language)}
-                      </p>
-                    )}
-                    <Button asChild className="h-12 w-full rounded-lg bg-blue-600 text-sm font-bold text-white hover:bg-blue-500">
-                      <Link href={`/premium?billing=${billingPeriod}`} className="flex items-center justify-center gap-2">
-                        {copy.pricing.upgrade}<ArrowRight className={`h-4 w-4 ${arrowClass}`} />
-                      </Link>
-                    </Button>
-                  </div>
-                </article>
-              );
-            })()}
-          </div>
-
-          <div className="mt-6 rounded-xl border border-blue-100 bg-blue-50/80 px-5 py-4 text-sm font-medium leading-7 text-blue-900">
-            {plansLoading
-              ? copy.pricing.loading
-              : copy.pricing.loaded}
-            <p className="mt-2">{aiDailyResetLabel[language]}</p>
-          </div>
-        </div>
-      </section>
+      <Billing />
 
       {/* FAQ */}
       <section

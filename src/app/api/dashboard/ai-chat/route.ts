@@ -1,9 +1,10 @@
+import {billedRequest} from "@/server/ai/meter"
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireFeatureAccess, subscriptionAccessResponse } from "@/lib/subscription";
 import { authErrorResponse, requireUser } from "@/lib/server-auth";
 import { aiQuotaResponse } from "@/server/ai/daily-quota";
-import { GeminiClientError } from "@/server/ai/gemini-client";
+import { OpenAiClientError } from "@/server/ai/openai-client";
 import {
   answerJournalQuestion,
   JournalChatAccountError,
@@ -52,7 +53,10 @@ function errorText(language: "en" | "fa", key: "invalid" | "lastUser" | "unavail
   return copy[language][key];
 }
 
-export async function POST(request: Request) {
+export async function POST(request: Request){
+ return billedRequest(request,()=>runPost(request))
+}
+async function runPost(request: Request) {
   let responseLanguage: "en" | "fa" = "en";
 
   try {
@@ -98,8 +102,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, error: error.message }, { status: 404 });
     }
 
-    if (error instanceof GeminiClientError) {
-      const status = error.message.includes("GEMINI_API_KEY") ? 500 : 502;
+    if (error instanceof OpenAiClientError) {
+      const status = error.status;
       return NextResponse.json(
         { ok: false, error: errorText(responseLanguage, "unavailable") },
         { status }

@@ -1,0 +1,502 @@
+[
+  {
+    "symbol": "XAUUSD",
+    "frame": "M1",
+    "base": "M1",
+    "source": "sepaul-xauusd-8a133f5",
+    "start": "2026-06-01T00:00:00.000Z",
+    "end": "2026-09-30T23:59:00.000Z",
+    "n": 120611,
+    "calendarDensityPct": 68.6538,
+    "spanDays": 122
+  },
+  {
+    "symbol": "XAUUSD",
+    "frame": "M5",
+    "base": "M5",
+    "source": "sepaul-xauusd-8a133f5",
+    "start": "2021-10-01T00:00:00.000Z",
+    "end": "2026-09-30T23:55:00.000Z",
+    "n": 354053,
+    "calendarDensityPct": 67.32479,
+    "spanDays": 1826
+  },
+  {
+    "symbol": "XAUUSD",
+    "frame": "M15",
+    "base": "M5",
+    "source": "sepaul-xauusd-8a133f5",
+    "start": "2021-10-01T00:00:00.000Z",
+    "end": "2026-09-30T23:45:00.000Z",
+    "n": 117853,
+    "calendarDensityPct": 67.23086,
+    "spanDays": 1826
+  },
+  {
+    "symbol": "XAUUSD",
+    "frame": "M30",
+    "base": "M5",
+    "source": "sepaul-xauusd-8a133f5",
+    "start": "2021-10-01T00:00:00.000Z",
+    "end": "2026-09-30T23:30:00.000Z",
+    "n": 58791,
+    "calendarDensityPct": 67.07626,
+    "spanDays": 1826
+  },
+  {
+    "symbol": "XAUUSD",
+    "frame": "H1",
+    "base": "M5",
+    "source": "sepaul-xauusd-8a133f5",
+    "start": "2021-10-01T00:00:00.000Z",
+    "end": "2026-09-30T23:00:00.000Z",
+    "n": 29265,
+    "calendarDensityPct": 66.77848,
+    "spanDays": 1826
+  },
+  {
+    "symbol": "XAUUSD",
+    "frame": "H4",
+    "source": null,
+    "start": null,
+    "end": null,
+    "n": 0,
+    "calendarDensityPct": null,
+    "spanDays": 0
+  },
+  {
+    "symbol": "XAUUSD",
+    "frame": "D1",
+    "source": null,
+    "start": null,
+    "end": null,
+    "n": 0,
+    "calendarDensityPct": null,
+    "spanDays": 0
+  },
+  {
+    "symbol": "EURUSD",
+    "frame": "M1",
+    "source": null,
+    "start": null,
+    "end": null,
+    "n": 0,
+    "calendarDensityPct": null,
+    "spanDays": 0
+  },
+  {
+    "symbol": "EURUSD",
+    "frame": "M5",
+    "source": null,
+    "start": null,
+    "end": null,
+    "n": 0,
+    "calendarDensityPct": null,
+    "spanDays": 0
+  },
+  {
+    "symbol": "EURUSD",
+    "frame": "M15",
+    "source": null,
+    "start": null,
+    "end": null,
+    "n": 0,
+    "calendarDensityPct": null,
+    "spanDays": 0
+  },
+  {
+    "symbol": "EURUSD",
+    "frame": "M30",
+    "source": null,
+    "start": null,
+    "end": null,
+    "n": 0,
+    "calendarDensityPct": null,
+    "spanDays": 0
+  },
+  {
+    "symbol": "EURUSD",
+    "frame": "H1",
+    "source": null,
+    "start": null,
+    "end": null,
+    "n": 0,
+    "calendarDensityPct": null,
+    "spanDays": 0
+  },
+  {
+    "symbol": "EURUSD",
+    "frame": "H4",
+    "source": null,
+    "start": null,
+    "end": null,
+    "n": 0,
+    "calendarDensityPct": null,
+    "spanDays": 0
+  },
+  {
+    "symbol": "EURUSD",
+    "frame": "D1",
+    "source": null,
+    "start": null,
+    "end": null,
+    "n": 0,
+    "calendarDensityPct": null,
+    "spanDays": 0
+  },
+  {
+    "symbol": "GBPUSD",
+    "frame": "M1",
+    "source": null,
+    "start": null,
+    "end": null,
+    "n": 0,
+    "calendarDensityPct": null,
+    "spanDays": 0
+  },
+  {
+    "symbol": "GBPUSD",
+    "frame": "M5",
+    "source": null,
+    "start": null,
+    "end": null,
+    "n": 0,
+    "calendarDensityPct": null,
+    "spanDays": 0
+  },
+  {
+    "symbol": "GBPUSD",
+    "frame": "M15",
+    "source": null,
+    "start": null,
+    "end": null,
+    "n": 0,
+    "calendarDensityPct": null,
+    "spanDays": 0
+  },
+  {
+    "symbol": "GBPUSD",
+    "frame": "M30",
+    "source": null,
+    "start": null,
+    "end": null,
+    "n": 0,
+    "calendarDensityPct": null,
+    "spanDays": 0
+  },
+  {
+    "symbol": "GBPUSD",
+    "frame": "H1",
+    "source": null,
+    "start": null,
+    "end": null,
+    "n": 0,
+    "calendarDensityPct": null,
+    "spanDays": 0
+  },
+  {
+    "symbol": "GBPUSD",
+    "frame": "H4",
+    "source": null,
+    "start": null,
+    "end": null,
+    "n": 0,
+    "calendarDensityPct": null,
+    "spanDays": 0
+  },
+  {
+    "symbol": "GBPUSD",
+    "frame": "D1",
+    "source": null,
+    "start": null,
+    "end": null,
+    "n": 0,
+    "calendarDensityPct": null,
+    "spanDays": 0
+  },
+  {
+    "symbol": "USDJPY",
+    "frame": "M1",
+    "source": null,
+    "start": null,
+    "end": null,
+    "n": 0,
+    "calendarDensityPct": null,
+    "spanDays": 0
+  },
+  {
+    "symbol": "USDJPY",
+    "frame": "M5",
+    "source": null,
+    "start": null,
+    "end": null,
+    "n": 0,
+    "calendarDensityPct": null,
+    "spanDays": 0
+  },
+  {
+    "symbol": "USDJPY",
+    "frame": "M15",
+    "source": null,
+    "start": null,
+    "end": null,
+    "n": 0,
+    "calendarDensityPct": null,
+    "spanDays": 0
+  },
+  {
+    "symbol": "USDJPY",
+    "frame": "M30",
+    "source": null,
+    "start": null,
+    "end": null,
+    "n": 0,
+    "calendarDensityPct": null,
+    "spanDays": 0
+  },
+  {
+    "symbol": "USDJPY",
+    "frame": "H1",
+    "source": null,
+    "start": null,
+    "end": null,
+    "n": 0,
+    "calendarDensityPct": null,
+    "spanDays": 0
+  },
+  {
+    "symbol": "USDJPY",
+    "frame": "H4",
+    "source": null,
+    "start": null,
+    "end": null,
+    "n": 0,
+    "calendarDensityPct": null,
+    "spanDays": 0
+  },
+  {
+    "symbol": "USDJPY",
+    "frame": "D1",
+    "source": null,
+    "start": null,
+    "end": null,
+    "n": 0,
+    "calendarDensityPct": null,
+    "spanDays": 0
+  },
+  {
+    "symbol": "BTCUSD",
+    "frame": "M1",
+    "base": "M1",
+    "source": "sepaul-btcusd-8a133f5",
+    "start": "2026-07-20T00:00:00.000Z",
+    "end": "2026-09-25T23:59:00.000Z",
+    "n": 97887,
+    "calendarDensityPct": 99.9663,
+    "spanDays": 68
+  },
+  {
+    "symbol": "BTCUSD",
+    "frame": "M5",
+    "base": "M1",
+    "source": "sepaul-btcusd-8a133f5",
+    "start": "2026-07-20T00:00:00.000Z",
+    "end": "2026-09-25T23:55:00.000Z",
+    "n": 19572,
+    "calendarDensityPct": 99.93873,
+    "spanDays": 68
+  },
+  {
+    "symbol": "BTCUSD",
+    "frame": "M15",
+    "base": "M1",
+    "source": "sepaul-btcusd-8a133f5",
+    "start": "2026-07-20T00:00:00.000Z",
+    "end": "2026-09-25T23:45:00.000Z",
+    "n": 6522,
+    "calendarDensityPct": 99.90809,
+    "spanDays": 68
+  },
+  {
+    "symbol": "BTCUSD",
+    "frame": "M30",
+    "base": "M1",
+    "source": "sepaul-btcusd-8a133f5",
+    "start": "2026-07-20T00:00:00.000Z",
+    "end": "2026-09-25T23:30:00.000Z",
+    "n": 3258,
+    "calendarDensityPct": 99.81618,
+    "spanDays": 68
+  },
+  {
+    "symbol": "BTCUSD",
+    "frame": "H1",
+    "base": "M1",
+    "source": "sepaul-btcusd-8a133f5",
+    "start": "2026-07-20T00:00:00.000Z",
+    "end": "2026-09-25T23:00:00.000Z",
+    "n": 1627,
+    "calendarDensityPct": 99.69363,
+    "spanDays": 68
+  },
+  {
+    "symbol": "BTCUSD",
+    "frame": "H4",
+    "source": null,
+    "start": null,
+    "end": null,
+    "n": 0,
+    "calendarDensityPct": null,
+    "spanDays": 0
+  },
+  {
+    "symbol": "BTCUSD",
+    "frame": "D1",
+    "source": null,
+    "start": null,
+    "end": null,
+    "n": 0,
+    "calendarDensityPct": null,
+    "spanDays": 0
+  },
+  {
+    "symbol": "NAS100",
+    "frame": "M1",
+    "source": null,
+    "start": null,
+    "end": null,
+    "n": 0,
+    "calendarDensityPct": null,
+    "spanDays": 0
+  },
+  {
+    "symbol": "NAS100",
+    "frame": "M5",
+    "source": null,
+    "start": null,
+    "end": null,
+    "n": 0,
+    "calendarDensityPct": null,
+    "spanDays": 0
+  },
+  {
+    "symbol": "NAS100",
+    "frame": "M15",
+    "source": null,
+    "start": null,
+    "end": null,
+    "n": 0,
+    "calendarDensityPct": null,
+    "spanDays": 0
+  },
+  {
+    "symbol": "NAS100",
+    "frame": "M30",
+    "source": null,
+    "start": null,
+    "end": null,
+    "n": 0,
+    "calendarDensityPct": null,
+    "spanDays": 0
+  },
+  {
+    "symbol": "NAS100",
+    "frame": "H1",
+    "source": null,
+    "start": null,
+    "end": null,
+    "n": 0,
+    "calendarDensityPct": null,
+    "spanDays": 0
+  },
+  {
+    "symbol": "NAS100",
+    "frame": "H4",
+    "source": null,
+    "start": null,
+    "end": null,
+    "n": 0,
+    "calendarDensityPct": null,
+    "spanDays": 0
+  },
+  {
+    "symbol": "NAS100",
+    "frame": "D1",
+    "source": null,
+    "start": null,
+    "end": null,
+    "n": 0,
+    "calendarDensityPct": null,
+    "spanDays": 0
+  },
+  {
+    "symbol": "US30",
+    "frame": "M1",
+    "source": null,
+    "start": null,
+    "end": null,
+    "n": 0,
+    "calendarDensityPct": null,
+    "spanDays": 0
+  },
+  {
+    "symbol": "US30",
+    "frame": "M5",
+    "source": null,
+    "start": null,
+    "end": null,
+    "n": 0,
+    "calendarDensityPct": null,
+    "spanDays": 0
+  },
+  {
+    "symbol": "US30",
+    "frame": "M15",
+    "source": null,
+    "start": null,
+    "end": null,
+    "n": 0,
+    "calendarDensityPct": null,
+    "spanDays": 0
+  },
+  {
+    "symbol": "US30",
+    "frame": "M30",
+    "source": null,
+    "start": null,
+    "end": null,
+    "n": 0,
+    "calendarDensityPct": null,
+    "spanDays": 0
+  },
+  {
+    "symbol": "US30",
+    "frame": "H1",
+    "source": null,
+    "start": null,
+    "end": null,
+    "n": 0,
+    "calendarDensityPct": null,
+    "spanDays": 0
+  },
+  {
+    "symbol": "US30",
+    "frame": "H4",
+    "source": null,
+    "start": null,
+    "end": null,
+    "n": 0,
+    "calendarDensityPct": null,
+    "spanDays": 0
+  },
+  {
+    "symbol": "US30",
+    "frame": "D1",
+    "source": null,
+    "start": null,
+    "end": null,
+    "n": 0,
+    "calendarDensityPct": null,
+    "spanDays": 0
+  }
+]

@@ -111,6 +111,7 @@ export async function POST(request: Request, context: RouteContext) {
     }
 
     const review = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Trade" WHERE id=${id} AND "userId"=${userId} FOR UPDATE`
       const [trade, strategy] = await Promise.all([
         tx.trade.findFirst({ where: { id, userId } }),
         tx.playbookStrategy.findFirst({
@@ -134,6 +135,8 @@ export async function POST(request: Request, context: RouteContext) {
         throw new Error("STRATEGY_NOT_FOUND");
       }
 
+      const linked=await tx.checklistRun.findFirst({where:{tradeId:id,userId,playbookId:{not:null}}})
+      if(linked)throw Error("FROZEN")
       const planItems =
         strategy.checklistItems.length > 0
           ? strategy.checklistItems.map((item, index) => ({
@@ -164,7 +167,7 @@ export async function POST(request: Request, context: RouteContext) {
       await tx.trade.update({
         where: { id },
         data: {
-          session: strategy.name,
+
           playbookId: strategy.id,
           reviewStatus: trade.source === "MT5" ? "NEEDS_REVIEW" : "DRAFT",
         },
@@ -179,7 +182,7 @@ export async function POST(request: Request, context: RouteContext) {
           where: { id: existing.id },
           data: {
             strategyId: strategy.id,
-            strategyNameSnapshot: strategy.name,
+            strategyNameSnapshot: strategy.name,strategyVersion:strategy.version,strategySnapshot:JSON.parse(JSON.stringify(strategy)),
             followedPlan: "NOT_REVIEWED",
             notes: optionalString(body.notes),
             ...compliance,
@@ -195,7 +198,7 @@ export async function POST(request: Request, context: RouteContext) {
         data: {
           tradeId: id,
           strategyId: strategy.id,
-          strategyNameSnapshot: strategy.name,
+          strategyNameSnapshot: strategy.name,strategyVersion:strategy.version,strategySnapshot:JSON.parse(JSON.stringify(strategy)),
           followedPlan: "NOT_REVIEWED",
           notes: optionalString(body.notes),
           ...compliance,
@@ -217,6 +220,7 @@ export async function POST(request: Request, context: RouteContext) {
     );
   } catch (error) {
 
+    if(error instanceof Error&&error.message==="FROZEN")return validationResponse(["Review the saved strategy snapshot for this trade."])
     if (error instanceof Error && error.message === "TRADE_NOT_FOUND") {
       return NextResponse.json(
         { success: false, message: "Trade not found" },

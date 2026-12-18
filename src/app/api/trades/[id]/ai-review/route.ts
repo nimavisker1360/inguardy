@@ -1,3 +1,5 @@
+import {billedRequest} from "@/server/ai/meter"
+import { personalSandbox } from "@/server/payments/whop-sandbox/personal";
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import {
@@ -10,9 +12,12 @@ import {
   requirementFailureResponse,
   type ReviewRequirementCode,
 } from "@/lib/journal/review-requirements";
-import { journalTradeInclude, serializeJournalTrade } from "@/lib/journal/prisma-trades";
+import {
+  journalTradeInclude,
+  serializeJournalTrade,
+} from "@/lib/journal/prisma-trades";
 import { AiQuotaError, aiQuotaResponse } from "@/server/ai/daily-quota";
-import { GeminiClientError } from "@/server/ai/gemini-client";
+import { OpenAiClientError } from "@/server/ai/openai-client";
 import {
   generateTradeAIReview,
   saveTradeAIReview,
@@ -37,7 +42,7 @@ function requirementsError(missingRequirements: ReviewRequirementCode[]) {
       ok: false,
       ...requirementFailureResponse(missingRequirements),
     },
-    { status: 422 }
+    { status: 422 },
   );
 }
 
@@ -51,8 +56,8 @@ async function loadSerializedTrade(userId: string, id: string) {
 }
 
 function aiGenerationErrorResponse(error: unknown) {
-  if (error instanceof GeminiClientError) {
-    const status = error.message.includes("GEMINI_API_KEY") ? 500 : 502;
+  if (error instanceof OpenAiClientError) {
+    const status = error.status;
     return jsonError(error.message, status);
   }
 
@@ -63,7 +68,10 @@ function aiGenerationErrorResponse(error: unknown) {
   return jsonError("AI review failed", 500);
 }
 
-export async function POST(request: Request, context: RouteContext) {
+export async function POST(request: Request, context: RouteContext){
+ return billedRequest(request,()=>runPost(request,context))
+}
+async function runPost(request: Request, context: RouteContext) {
   try {
     const user = await requireUser();
     const { id } = await context.params;
@@ -87,7 +95,7 @@ export async function POST(request: Request, context: RouteContext) {
       !loadedRequirements.requirements.readyForAIReview
     ) {
       return requirementsError(
-        loadedRequirements?.requirements.missingRequirements || []
+        loadedRequirements?.requirements.missingRequirements || [],
       );
     }
 
@@ -95,7 +103,8 @@ export async function POST(request: Request, context: RouteContext) {
       where: { tradeId: id, userId: user.id },
     });
 
-    if (existingReview && !regenerate) {
+    const owner = personalSandbox(user.id);
+    if (existingReview && !regenerate && !owner) {
       return NextResponse.json({
         ok: true,
         review: serializeTradeAIReview(existingReview),
@@ -107,6 +116,12 @@ export async function POST(request: Request, context: RouteContext) {
 
     try {
       const generated = await generateTradeAIReview(trade, language);
+      if (owner || personalSandbox(user.id))
+        return NextResponse.json({
+          ok: true,
+          review: { ...generated, id: "sandbox" },
+          trade: await loadSerializedTrade(user.id, id),
+        });
       const saved = await saveTradeAIReview({
         tradeId: trade.id,
         userId: user.id,
@@ -121,6 +136,8 @@ export async function POST(request: Request, context: RouteContext) {
     } catch (error) {
       if (error instanceof AiQuotaError) throw error;
 
+      if (owner || personalSandbox(user.id))
+        return aiGenerationErrorResponse(error);
       await prisma.trade.updateMany({
         where: { id, userId: user.id },
         data: {
@@ -146,7 +163,6 @@ export async function POST(request: Request, context: RouteContext) {
     if (accessResponse) {
       return accessResponse;
     }
-
 
     return error instanceof Error
       ? jsonError(error.message || "AI review failed", 500)

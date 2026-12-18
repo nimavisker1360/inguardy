@@ -1430,7 +1430,7 @@ export function journalReportToCsv(report: JournalReport, language: "en" | "fa" 
       trade.direction,
       trade.status,
       trade.pnl,
-      trade.rr,
+      trade.rr ?? "Insufficient Data",
       trade.setup,
       trade.session,
       trade.emotion,

@@ -68,7 +68,7 @@ export async function POST(request: Request) {
     const { saveMt5ScreenshotToPrismaTrade } = await import(
       "@/lib/journal/prisma-trades"
     );
-    const { imageUrl } = await uploadJournalScreenshot(parsed.data);
+    const { imageUrl } = await uploadJournalScreenshot(parsed.data, connection.userId);
     const tradeUpdated = await saveMt5ScreenshotToPrismaTrade({
       accountNumber: parsed.data.accountNumber,
       broker: parsed.data.broker,

@@ -1,3 +1,5 @@
+import { entitlement } from "@/server/payments/whop-sandbox/personal";
+import { SandboxBadge } from "@/components/subscription/SandboxBadge";
 import type { ReactNode } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -63,9 +65,9 @@ export default async function DashboardRouteGroupLayout({ children }: { children
       userName={user?.name}
       userEmail={user?.email}
       userImage={user?.image}
-      topContent={subscriptionBanner}
+      topContent={<><SandboxBadge />{subscriptionBanner}</>}
     >
-      {activeSubscription && <SubscriptionExpiryRefresh remainingMs={activeSubscription.expiresAt.getTime() - Date.now()} />}
+      {activeSubscription && <SubscriptionExpiryRefresh remainingMs={activeSubscription.expiresAt.getTime() - (entitlement(session.user.id)?.now??Date.now())} />}
       {children}
     </DashboardShell>
   );

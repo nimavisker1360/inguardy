@@ -1,4 +1,6 @@
 "use client";
+import { displayRR } from "@/lib/risk-reward";
+import {LocalTime} from "@/components/LocalTime";
 
 import { useMemo } from "react";
 import Link from "next/link";
@@ -224,7 +226,7 @@ export function TradeTable({
                     {group.trades.map((trade) => (
                       <tr key={trade.id} className="text-slate-700 hover:bg-slate-50 dark:text-[#E5E7EB] dark:hover:bg-slate-800/50">
                         <td className="whitespace-nowrap px-4 py-4 text-slate-500 dark:text-slate-300">
-                          {formatDate(trade.openedAt)}
+                          {trade.openedAt?<LocalTime value={trade.openedAt} part="date"/>:"—"}
                         </td>
                         <td className="px-3 py-3 font-semibold text-slate-950 dark:text-white">
                           <Link href={`/journal/${trade.id}`} className="hover:text-blue-600 dark:hover:text-blue-200">
@@ -245,7 +247,7 @@ export function TradeTable({
                             currency={trade.account?.currency || "USD"}
                           />
                         </td>
-                        <td className="px-3 py-3">{formatNumber(trade.rr, 2)}</td>
+                        <td className="px-3 py-3">{displayRR(trade.rr)}</td>
                         <td className="px-3 py-3 text-slate-500 dark:text-slate-300">
                           {trade.strategyReview?.strategyNameSnapshot || trade.setup || "-"}
                         </td>

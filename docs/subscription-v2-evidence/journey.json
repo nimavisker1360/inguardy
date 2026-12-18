@@ -1,0 +1,322 @@
+{
+  "Guest": {
+    "catalog": true,
+    "statuses": {
+      "pub": 200,
+      "bill": 401,
+      "admin": 401,
+      "home": 307,
+      "ai": 401,
+      "growth": 307,
+      "cert": 307,
+      "back": 401
+    },
+    "authorization": true,
+    "errors": [],
+    "browser": true
+  },
+  "Free": {
+    "catalog": true,
+    "statuses": {
+      "pub": 200,
+      "bill": 200,
+      "admin": 403,
+      "home": 307,
+      "growth": 307,
+      "cert": 307,
+      "back": 403,
+      "ai": 200
+    },
+    "credits": 0,
+    "balance": 0,
+    "authorization": true,
+    "errors": [],
+    "browser": true
+  },
+  "Assessment": {
+    "catalog": true,
+    "statuses": {
+      "pub": 200,
+      "admin": 403,
+      "home": 307,
+      "bill": 200,
+      "growth": 307,
+      "cert": 307,
+      "back": 403,
+      "ai": 200
+    },
+    "credits": 0,
+    "balance": 0,
+    "authorization": true,
+    "errors": [],
+    "browser": true
+  },
+  "COACH_30D": {
+    "catalog": true,
+    "statuses": {
+      "pub": 200,
+      "admin": 403,
+      "growth": 307,
+      "cert": 307,
+      "bill": 200,
+      "ai": 200,
+      "back": 200,
+      "home": 200
+    },
+    "progress": 1,
+    "credits": 3,
+    "balance": 20,
+    "authorization": true,
+    "errors": [],
+    "browser": true
+  },
+  "COACH_90D": {
+    "catalog": true,
+    "statuses": {
+      "pub": 200,
+      "bill": 200,
+      "admin": 403,
+      "growth": 307,
+      "cert": 307,
+      "ai": 200,
+      "back": 200,
+      "home": 200
+    },
+    "progress": 1,
+    "credits": 3,
+    "balance": 20,
+    "authorization": true,
+    "errors": [],
+    "browser": true
+  },
+  "COACH_180D": {
+    "failed": "login",
+    "line": "18"
+  },
+  "COACH_365D": {
+    "catalog": true,
+    "statuses": {
+      "pub": 200,
+      "bill": 200,
+      "admin": 403,
+      "growth": 307,
+      "cert": 307,
+      "ai": 200,
+      "back": 200,
+      "home": 200
+    },
+    "progress": 1,
+    "credits": 10,
+    "balance": 20,
+    "authorization": true,
+    "errors": [],
+    "browser": true
+  },
+  "FULL_PATH_30D": {
+    "catalog": true,
+    "statuses": {
+      "pub": 200,
+      "bill": 200,
+      "admin": 403,
+      "ai": 200,
+      "back": 200,
+      "cert": 200,
+      "home": 200,
+      "growth": 200
+    },
+    "progress": 1,
+    "credits": 3,
+    "balance": 50,
+    "authorization": true,
+    "errors": [],
+    "browser": true
+  },
+  "FULL_PATH_90D": {
+    "catalog": true,
+    "statuses": {
+      "pub": 200,
+      "admin": 403,
+      "bill": 200,
+      "ai": 200,
+      "back": 200,
+      "cert": 200,
+      "growth": 200,
+      "home": 200
+    },
+    "progress": 1,
+    "credits": 3,
+    "balance": 50,
+    "authorization": true,
+    "errors": [],
+    "browser": true
+  },
+  "FULL_PATH_180D": {
+    "catalog": true,
+    "statuses": {
+      "pub": 200,
+      "admin": 403,
+      "bill": 200,
+      "ai": 200,
+      "back": 200,
+      "cert": 200,
+      "growth": 200,
+      "home": 200
+    },
+    "progress": 1,
+    "credits": 3,
+    "balance": 50,
+    "authorization": true,
+    "errors": [],
+    "browser": true
+  },
+  "FULL_PATH_365D": {
+    "catalog": true,
+    "statuses": {
+      "pub": 200,
+      "admin": 403,
+      "bill": 200,
+      "ai": 200,
+      "back": 200,
+      "cert": 200,
+      "growth": 200,
+      "home": 200
+    },
+    "progress": 1,
+    "credits": 10,
+    "balance": 50,
+    "authorization": true,
+    "errors": [],
+    "browser": true
+  },
+  "Expired": {
+    "catalog": true,
+    "statuses": {
+      "pub": 200,
+      "bill": 200,
+      "admin": 403,
+      "growth": 307,
+      "cert": 307,
+      "home": 307,
+      "back": 403,
+      "ai": 200
+    },
+    "credits": 0,
+    "balance": 0,
+    "authorization": true,
+    "errors": [],
+    "browser": true
+  },
+  "Refunded": {
+    "catalog": true,
+    "statuses": {
+      "pub": 200,
+      "admin": 403,
+      "bill": 200,
+      "home": 307,
+      "growth": 307,
+      "cert": 307,
+      "ai": 200,
+      "back": 403
+    },
+    "credits": 0,
+    "balance": 0,
+    "authorization": true,
+    "errors": [],
+    "browser": true
+  },
+  "Legacy": {
+    "catalog": true,
+    "statuses": {
+      "pub": 200,
+      "admin": 403,
+      "growth": 307,
+      "cert": 307,
+      "bill": 200,
+      "ai": 200,
+      "back": 200,
+      "home": 200
+    },
+    "progress": 0,
+    "credits": 3,
+    "balance": 20,
+    "authorization": true,
+    "errors": [],
+    "browser": true
+  },
+  "NoMT5": {
+    "catalog": true,
+    "statuses": {
+      "pub": 200,
+      "admin": 403,
+      "growth": 307,
+      "cert": 307,
+      "bill": 200,
+      "ai": 200,
+      "back": 200,
+      "home": 200
+    },
+    "progress": 0,
+    "credits": 3,
+    "balance": 20,
+    "authorization": true,
+    "errors": [],
+    "browser": true
+  },
+  "MT5": {
+    "catalog": true,
+    "statuses": {
+      "pub": 200,
+      "admin": 403,
+      "growth": 307,
+      "cert": 307,
+      "ai": 200,
+      "bill": 200,
+      "back": 200,
+      "home": 200
+    },
+    "progress": 0,
+    "credits": 3,
+    "balance": 20,
+    "authorization": true,
+    "errors": [],
+    "browser": true
+  },
+  "NoHistory": {
+    "catalog": true,
+    "statuses": {
+      "pub": 200,
+      "admin": 403,
+      "bill": 200,
+      "ai": 200,
+      "back": 200,
+      "cert": 200,
+      "growth": 200,
+      "home": 200
+    },
+    "progress": 0,
+    "credits": 3,
+    "balance": 50,
+    "authorization": true,
+    "errors": [],
+    "browser": true
+  },
+  "Progress": {
+    "catalog": true,
+    "statuses": {
+      "pub": 200,
+      "admin": 403,
+      "ai": 200,
+      "bill": 200,
+      "back": 200,
+      "cert": 200,
+      "growth": 200,
+      "home": 200
+    },
+    "progress": 1,
+    "credits": 10,
+    "balance": 50,
+    "authorization": true,
+    "errors": [],
+    "browser": true
+  }
+}

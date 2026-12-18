@@ -94,7 +94,7 @@ export async function captureMt5TradeScreenshots(
           capturedAt: stage.capturedAt,
           status: trade.status.toLowerCase(),
           imageBase64: snapshot.chart.imageBase64,
-        });
+        }, trade.userId);
         await upsertTradeScreenshot(prisma as any, {
           tradeId: trade.id,
           userId: trade.userId,

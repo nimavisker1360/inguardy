@@ -1,3 +1,4 @@
+import {billedRequest,invalidResult} from "@/server/ai/meter"
 import { Prisma, TradeDirection } from "@prisma/client";
 import { NextResponse } from "next/server";
 import {
@@ -7,8 +8,9 @@ import {
 } from "@/lib/analytics/tradeAnalytics";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserId, unauthorizedResponse } from "@/lib/server-auth";
+import {canAccessFeature} from "@/server/entitlements"
 import { requireFeatureAccess, subscriptionAccessResponse } from "@/lib/subscription";
-import { generateGeminiJson, GeminiClientError } from "@/server/ai/gemini-client";
+import { generateOpenAiJson, OpenAiClientError } from "@/server/ai/openai-client";
 import { aiQuotaResponse } from "@/server/ai/daily-quota";
 import type {
   AnalyticsDirectionalStats,
@@ -770,12 +772,15 @@ async function reportResponse(request: Request, useAi: boolean) {
       dateTo,
     });
 
+    const advanced=await canAccessFeature(userId,'weekly','advanced')
+    const summary={breakdown:{strategies:[],setups:[],symbols:[],directions:[]},bestContexts:[],weakestContexts:[],questions:[]}
+    if(!advanced)Object.assign(fallback,summary)
     if (!fallback.ready || !useAi) {
       return NextResponse.json(fallback);
     }
 
     try {
-      const responseText = await generateGeminiJson(buildPrompt(analytics, language, periodLabel), {
+      const responseText = await generateOpenAiJson(buildPrompt(analytics, language, periodLabel), { feature:"Weekly Report",
         userId,
         language,
         systemInstruction:
@@ -786,11 +791,12 @@ async function reportResponse(request: Request, useAi: boolean) {
 
       return NextResponse.json({
         ...fallback,
-        ...aiPayload,
+        ...aiPayload,...(advanced?{}:summary),
         source: "ai",
       } satisfies WeeklyStrategyReport);
     } catch (error) {
-      if (error instanceof GeminiClientError || error instanceof SyntaxError) {
+      if (error instanceof OpenAiClientError || error instanceof SyntaxError) {
+        invalidResult()
         return NextResponse.json(fallback);
       }
 
@@ -817,6 +823,9 @@ export function GET(request: Request) {
   return reportResponse(request, false);
 }
 
-export function POST(request: Request) {
+export async function POST(request: Request){
+ return billedRequest(request,()=>runPost(request))
+}
+async function runPost(request: Request) {
   return reportResponse(request, true);
 }

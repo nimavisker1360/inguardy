@@ -26,6 +26,8 @@ __pycache__/
 /build
 
 # misc
+*SERVER-ONLY.json
+Inguardy-Placement-*.zip
 .DS_Store
 *.pem
 /.codex-screenshots/

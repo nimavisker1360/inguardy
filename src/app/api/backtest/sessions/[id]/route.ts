@@ -92,6 +92,7 @@ export async function PATCH(request: Request, context: RouteContext) {
       }
 
       if (input.startReplay) {
+        data.referenceDataset = input.referenceDataset;
         const started = await tx.backtestSession.updateMany({
           where: {
             id,

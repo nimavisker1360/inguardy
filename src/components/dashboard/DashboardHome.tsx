@@ -1,4 +1,5 @@
 "use client";
+import {useClock} from "@/components/LocalTime";
 
 import Link from "next/link";
 import {
@@ -53,7 +54,7 @@ export function DashboardHome({
 }: DashboardHomeProps) {
   const isRtl = language === "fa";
   const displayName = userName?.trim().split(/\s+/)[0] || (isRtl ? "تریدر" : "Trader");
-  const hour = new Date().getHours();
+  const {pref}=useClock(); const hour=Number(new Intl.DateTimeFormat("en",{hour:"numeric",hourCycle:"h23",timeZone:pref.timeZone}).format(new Date()));
   const greeting = isRtl
     ? hour < 12 ? "صبح بخیر" : hour < 18 ? "بعدازظهر بخیر" : "عصر بخیر"
     : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
@@ -249,11 +250,7 @@ function SubscriptionOverviewCard({
   const isRtl = language === "fa";
   const formatter = new Intl.NumberFormat(isRtl ? "fa-IR" : "en-US");
   const days = formatter.format(subscription.daysRemaining);
-  const endDate = new Intl.DateTimeFormat(isRtl ? "fa-IR-u-ca-gregory" : "en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  }).format(new Date(subscription.expiresAt));
+  const {format}=useClock(); const endDate = format(subscription.expiresAt,"date");
   const isTrial = subscription.isTrial;
   const isFree = subscription.isFree && !isTrial;
   const heading = isTrial
@@ -270,11 +267,11 @@ function SubscriptionOverviewCard({
         ? `${days} روز از دوره آزمایشی شما باقی مانده است.`
         : `${days} ${subscription.daysRemaining === 1 ? "day" : "days"} left in your trial.`
       : isRtl
-        ? `${days} روز تا تمدید اشتراک شما باقی مانده است.`
-        : `${days} ${subscription.daysRemaining === 1 ? "day" : "days"} until your subscription renews.`;
+        ? `${days} روز تا انقضای اشتراک شما باقی مانده است.`
+        : `${days} ${subscription.daysRemaining === 1 ? "day" : "days"} of access remaining.`;
   const dateLabel = isTrial
     ? isRtl ? "پایان دوره" : "Trial ends"
-    : isRtl ? "تاریخ تمدید" : "Renewal date";
+    : isRtl ? "تاریخ انقضا" : "Expires on";
   const buttonLabel = isTrial || isFree
     ? isRtl ? "ارتقا به پریمیوم" : "Upgrade to Premium"
     : isRtl ? "تمدید پریمیوم" : "Renew Premium";

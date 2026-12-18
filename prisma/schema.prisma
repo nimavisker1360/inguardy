@@ -174,7 +174,28 @@ enum CashTransactionType {
   TRANSFER
 }
 
+model BlockedEmail {
+  email     String   @id
+  userId    String
+  adminId   String
+  createdAt DateTime @default(now())
+}
+
 model User {
+  privateCharts PrivateChart[]
+  preTradeDrafts PreTradeDraft[]
+  growthPlans GrowthPlan[]
+  challengeEntry VerifiedChallengeEntry?
+  loginDeletedAt DateTime?
+  dnaAttempts DnaAttempt[]
+  timePreference TimePreference?
+  creditEvents AiUsageEvent[]
+  disciplinePolicies DisciplinePolicy[]
+  disciplineReports DisciplineReport[]
+  checklistRuns ChecklistRun[]
+  checklistTemplates ChecklistTemplate[]
+  checkoutOrders                CheckoutOrder[]
+  placementAttempts             AcademyPlacementAttempt[]
   id            String   @id @default(cuid())
   name          String
   email         String   @unique
@@ -222,12 +243,15 @@ model User {
   reviewedInsuranceClaims       InsuranceClaim[]           @relation("InsuranceClaimReviewer")
   insuranceLoyaltyProfiles      InsuranceLoyaltyProfile[]
   backtestSessions              BacktestSession[]
+  aiBacktestJobs                 AiBacktestJob[]
   riskSettings                  RiskSettings[]
   riskEvents                    RiskEvent[]
   riskNotifications             RiskNotification[]
   priceAlerts                   PriceAlert[]
   marketWatchlist               MarketWatchlist?
   academyProgress               AcademyProgress[]
+  academyEnrollments            AcademyEnrollment[]
+  academyPlayback               AcademyPlayback[]
 }
 
 model AcademyLesson {
@@ -249,16 +273,39 @@ model AcademyLesson {
   revision       Int      @default(1)
   updatedAt      DateTime @updatedAt
   progress       AcademyProgress[]
+  courseId       String?
+  sourceId       String?
+  moduleNumber   Int?
+  objectives     String @default("")
+  resources      String @default("")
+  retryLimit     Int @default(0)
+  quizSize       Int @default(5)
+  completion     String?
+  module         AcademyModule? @relation(fields:[courseId,moduleNumber], references:[courseId,number], onDelete:Restrict, onUpdate:NoAction)
+  sourceStatus   String   @default("UNKNOWN")
+  nextLessonId   String?
+  sourceContent  Json?
+  production     Json?
+  liveVersionId  String?
+  course         AcademyCourse? @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  versions       AcademyVideoVersion[]
+
+  @@unique([courseId, sourceId])
+  @@index([courseId, position])
 }
 
 model AcademyProgress {
   userId            String
   lessonId          String
   mediaVersion      String?
+  access            String?
+  completedAt       DateTime?
   ranges            Json     @default("[]")
   resumeMs          Int      @default(0)
   ended             Boolean  @default(false)
   passedAt          DateTime?
+  resetAt           DateTime?
+  exempted          Boolean @default(false)
   attemptCount      Int      @default(0)
   lastScore         Int?
   lastAttemptPassed Boolean?
@@ -386,6 +433,18 @@ model Verification {
 }
 
 model Plan {
+  tier String?
+  whopProduct String?
+  whopVariant String? @unique
+  syncAt DateTime?
+  syncError String?
+  methods String[] @default([])
+  popular Boolean @default(false)
+  displayOrder Int @default(0)
+  aiRules Json @default("{}")
+
+  aiUnlimited Boolean @default(false)
+  checkoutOrders    CheckoutOrder[]
   id                String   @id @default(cuid())
   name              String
   slug              String   @unique
@@ -465,6 +524,7 @@ model TronTreasuryAddress {
 }
 
 model Subscription {
+  checkoutOrder CheckoutOrder?
   id         String             @id @default(cuid())
   userId     String
   planId     String
@@ -485,6 +545,103 @@ model Subscription {
   @@index([planId])
   @@index([status])
   @@index([expiresAt])
+}
+
+// An immutable quote. A fulfilled order doubles as the receipt and mail outbox.
+model CheckoutOrder {
+  id String @id @default(cuid())
+  userId String
+  planId String
+  planName String
+  durationDays Int
+  original Decimal @db.Decimal(18,2)
+  discount Decimal @db.Decimal(18,2)
+  total Decimal @db.Decimal(18,2)
+  currency String
+  createdAt DateTime @default(now())
+  fulfilledAt DateTime?
+  subscriptionId String? @unique
+  fulfilledBy String? @unique
+  noticeStatus String?
+  user User @relation(fields:[userId], references:[id], onDelete: Restrict)
+  plan Plan @relation(fields:[planId], references:[id], onDelete: Restrict)
+  subscription Subscription? @relation(fields:[subscriptionId], references:[id], onDelete: Restrict)
+  attempts CheckoutAttempt[] @relation("Attempts")
+  winner CheckoutAttempt? @relation("Winner",fields:[fulfilledBy],references:[id],onDelete: Restrict)
+  @@index([userId, planId, fulfilledAt])
+  @@index([noticeStatus])
+}
+
+model CheckoutAttempt {
+  accountEmail String?
+  whopEmail String?
+  whopReceiptId String?
+  whopProduct String?
+  whopVariant String?
+  method String?
+  refunded Decimal? @db.Decimal(18,2)
+  net Decimal? @db.Decimal(18,2)
+  dispute String?
+  checkedAt DateTime?
+
+  id String @id @default(cuid())
+  orderId String
+  provider String
+  environment String
+  providerId String?
+  invoiceId String?
+  payCurrency String
+  network String
+  fixedRate Boolean
+  expected Decimal? @db.Decimal(36,18)
+  paid Decimal? @db.Decimal(36,18)
+  address String?
+  txHash String?
+  status String
+  providerStatus String?
+  expiresAt DateTime?
+  detectedAt DateTime?
+  confirmedAt DateTime?
+  review String?
+  failure String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  nextCheck DateTime? @default(now())
+  leaseUntil DateTime?
+  failures Int @default(0)
+  order CheckoutOrder @relation("Attempts", fields:[orderId], references:[id], onDelete: Restrict)
+  receipt CheckoutOrder? @relation("Winner")
+  keys CheckoutKey[]
+  events CheckoutEvent[]
+  @@unique([provider,environment,providerId])
+  @@index([orderId,createdAt])
+  @@index([environment,provider,nextCheck])
+  @@index([status,createdAt])
+}
+
+model CheckoutKey {
+  userId String
+  key String
+  attemptId String
+  attempt CheckoutAttempt @relation(fields:[attemptId], references:[id], onDelete: Restrict)
+  @@id([userId,key])
+}
+
+model CheckoutEvent {
+  retryAt DateTime?
+  retries Int @default(0)
+  processedAt DateTime?
+  @@index([retryAt])
+
+  id String @id @default(cuid())
+  attemptId String?
+  attempt CheckoutAttempt? @relation(fields:[attemptId],references:[id],onDelete: Restrict)
+  fingerprint String? @unique
+  kind String
+  detail String?
+  actorId String?
+  createdAt DateTime @default(now())
+  @@index([attemptId,createdAt])
 }
 
 model MarketRadarAnalysisUsage {
@@ -533,6 +690,7 @@ model JournalConnection {
 }
 
 model TradingAccount {
+  challengeEntry VerifiedChallengeEntry?
   id                     String                      @id @default(cuid())
   userId                 String
   name                   String
@@ -575,6 +733,9 @@ model TradingAccount {
   insuranceClaims       InsuranceClaim[]
   insuranceLoyalty      InsuranceLoyaltyProfile?
   backtestSessions      BacktestSession[]
+  replayBrokerHistory   ReplayBrokerHistory[]
+  replayBrokerCandles   ReplayBrokerCandle[]
+  historyChunks         AiHistoryChunk[]
   riskSettings          RiskSettings?
   riskEvents            RiskEvent[]
   riskNotifications     RiskNotification[]
@@ -1013,6 +1174,11 @@ model Mt5BrokerDeal {
 }
 
 model Trade {
+  preTradeDrafts PreTradeDraft[]
+  timeframe String?
+  journalRequestId String?
+  @@unique([userId, journalRequestId])
+  checklistRun ChecklistRun?
   id        String         @id @default(cuid())
   userId    String
   accountId String
@@ -1099,6 +1265,45 @@ model Trade {
   @@index([userId, status])
 }
 
+model AiHistoryChunk {
+  key       String   @id
+  accountId String
+  start     DateTime @db.Timestamptz
+  end       DateTime @db.Timestamptz
+  bars      Json
+  expiresAt DateTime @db.Timestamptz
+  account   TradingAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+  @@index([accountId])
+}
+
+model AiBacktestJob {
+  runReservedAt DateTime? @db.Timestamptz(3)
+  simulations PlaybookSimulation[]
+  usage       Json?
+  id          String   @id @db.Uuid
+  userId      String
+  kind        String
+  status      String   @default("queued")
+  stage       String?
+  requestKey  String
+  input       Json
+  csv         String?
+  output      Json?
+  error       String?
+  attempt     Int      @default(0)
+  leaseUntil  DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, kind, requestKey])
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([status, createdAt])
+}
+
 model BacktestSession {
   id                String    @id @default(cuid())
   userId            String
@@ -1109,6 +1314,7 @@ model BacktestSession {
   endDate           DateTime
   historySize       Int
   historyDays       Int       @default(0)
+  referenceDataset  String?
   chartAnalysis     Json?
   speed             Int       @default(700)
   status            String    @default("ACTIVE")
@@ -1127,6 +1333,49 @@ model BacktestSession {
   @@index([userId, status, updatedAt])
   @@index([accountId])
   @@index([playbookId])
+}
+
+model ReplayBrokerHistory {
+  accountId String
+  symbol    String
+  timeframe String
+  endDate   DateTime @db.Date
+  candles   Json     @db.JsonB
+  createdAt DateTime @default(now())
+
+  account TradingAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@id([accountId, symbol, timeframe, endDate])
+}
+
+model ReplayBrokerCandle {
+  accountId String
+  symbol    String
+  timeframe String
+  time      DateTime @db.Timestamp(0)
+  open      Float
+  high      Float
+  low       Float
+  close     Float
+  volume    Float?
+
+  account TradingAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@id([accountId, symbol, timeframe, time])
+}
+
+model ReplayReferenceCandle {
+  dataset   String
+  symbol    String
+  timeframe String
+  time      DateTime @db.Timestamp(0)
+  open      Float
+  high      Float
+  low       Float
+  close     Float
+  volume    Float?
+
+  @@id([dataset, symbol, timeframe, time])
 }
 
 model BacktestTrade {
@@ -1220,6 +1469,7 @@ model TradeJournalMetadata {
 }
 
 model TradeScreenshot {
+  notes String?
   id        String   @id @default(cuid())
   tradeId   String
   userId    String
@@ -1405,7 +1655,51 @@ model TradeTag {
   @@id([tradeId, tagId])
 }
 
+model ChecklistRun {
+  strategyVersion Int?
+  strategySnapshot Json?
+  checklistSnapshot Json?
+  checkedAt DateTime?
+  entryAt DateTime?
+  reviewType String?
+  @@index([userId, outcome, symbol, direction])
+  id String @id @default(cuid())
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tradeId String? @unique
+  trade Trade? @relation(fields: [tradeId], references: [id], onDelete: SetNull)
+  accountId String?
+  playbookId String?
+  playbookName String?
+  templateName String
+  symbol String
+  direction String
+  timeframe String
+  session String
+  rules Json
+  status String
+  outcome String @default("DRAFT")
+  reason String?
+  completion Float?
+  compliance Float?
+  criticalFailures Int
+  failures String[]
+  completed Boolean
+  revision Int @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, updatedAt])
+}
+
 model ChecklistTemplate {
+  userId String?
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+  libraryKey String?
+  version Int @default(1)
+
+  @@unique([libraryKey, version])
+  @@index([userId])
   id          String   @id @default(cuid())
   title       String
   description String?
@@ -1424,6 +1718,8 @@ model ChecklistTemplate {
 }
 
 model PlaybookStrategy {
+  editions PlaybookEdition[]
+  version Int @default(1)
   id                  String   @id @default(cuid())
   userId              String
   name                String
@@ -1434,6 +1730,12 @@ model PlaybookStrategy {
   direction           String   @default("BOTH")
   riskPerTrade        Float?
   minRiskReward       Float?
+  tradingStyle        String?
+  maxDailyRisk        Float?
+  maxTradesPerDay     Int?
+  maxOpenPositions    Int?
+  isDraft             Boolean  @default(false)
+  archivedAt          DateTime?
   entryRules          String?
   exitRules           String?
   riskRules           String?
@@ -1482,6 +1784,8 @@ model PlaybookRule {
   strategyId  String
   section     String
   title       String
+  titleTemplate String?
+  descriptionTemplate String?
   description String?
   isRequired  Boolean  @default(false)
   sortOrder   Int      @default(0)
@@ -1495,6 +1799,9 @@ model PlaybookRule {
 }
 
 model PlaybookChecklistLink {
+  sortOrder Int @default(0)
+  isDefault Boolean @default(false)
+  stage String @default("BEFORE")
   id                  String   @id @default(cuid())
   strategyId          String
   checklistTemplateId String
@@ -1508,6 +1815,8 @@ model PlaybookChecklistLink {
 }
 
 model TradeStrategyReview {
+  strategyVersion Int?
+  strategySnapshot Json?
   id                        String   @id @default(cuid())
   tradeId                   String   @unique
   strategyId                String?
@@ -1624,6 +1933,9 @@ model TradeStrategyRuleReview {
 }
 
 model ChecklistItem {
+  allowNA Boolean @default(false)
+  expectedAnswer String @default("YES")
+  helpText String?
   id          String   @id @default(cuid())
   checklistId String
   title       String
@@ -1642,6 +1954,9 @@ model ChecklistItem {
 }
 
 model TradeChecklist {
+  templateVersion Int?
+  stage String?
+  fromDefault Boolean @default(false)
   id                     String   @id @default(cuid())
   tradeId                String
   checklistTemplateId    String?
@@ -1664,6 +1979,8 @@ model TradeChecklist {
 }
 
 model TradeChecklistAnswer {
+  recordedAnswer String?
+  expectedAnswerSnapshot String @default("YES")
   id                  String    @id @default(cuid())
   tradeChecklistId    String
   checklistItemId     String?
@@ -2092,4 +2409,516 @@ model InsuranceDecisionLog {
 
   @@index([applicationId, createdAt])
   @@index([actorId])
+}
+
+
+model AcademyPublishing {
+  id String @id
+  settings Json
+  revision Int @default(1)
+}
+
+// Append-only. The highest published revision per locale is the current form.
+model AcademyPlacementRevision {
+  id          String   @id @default(cuid())
+  locale      String
+  bankId      String
+  version     Int
+  revision    Int
+  published   Boolean  @default(false)
+  action      String
+  source      Int?
+  importHash  String?  @unique
+  actor       String
+  changedIds  String[]
+  form        Json
+  createdAt   DateTime @default(now())
+  attempts    AcademyPlacementAttempt[]
+
+  @@unique([locale, revision])
+  @@index([locale, published, revision])
+}
+
+model AcademyPlacementAttempt {
+  id          String   @id @default(cuid())
+  userId      String
+  revisionId  String
+  questions   Json
+  responses   Json     @default("[]")
+  cursor      Int      @default(0)
+  sequence    Int      @default(0)
+  result      Json?
+  submittedAt DateTime?
+  createdAt   DateTime @default(now())
+  revision    AcademyPlacementRevision @relation(fields: [revisionId], references: [id], onDelete: Restrict)
+  user        User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model AcademyCourse {
+  autoSelected Boolean @default(false)
+  publishing Json?
+  placementPolicy String @default("REQUIRED")
+  showFuture Boolean @default(true)
+  id             String @id
+  titleEn        String
+  titleFa        String
+  slug           String? @unique
+  description    String @default("")
+  cover          String @default("")
+  difficulty     String @default("")
+  language       String @default("en")
+  minutes        Int @default(0)
+  sort           Int @default(0)
+  status         String @default("PUBLISHED")
+  access         String[] @default(["ACTIVE"])
+  grants         String[] @default([])
+  watermark      Boolean @default(false)
+  allowReview    Boolean @default(false)
+  modules        AcademyModule[]
+  policy         String @default("VIDEO_AND_QUIZ")
+  revision       Int    @default(1)
+  placement      Json?
+  finalExam      Json?
+  source         Json?
+  lessons        AcademyLesson[]
+  enrollments    AcademyEnrollment[]
+}
+
+model AcademyEnrollment {
+  userId           String
+  courseId         String
+  startLessonId    String
+  level            String @default("")
+  categories       Json?
+  resetAt          DateTime?
+  finishedAt       DateTime?
+  placementScore   Int
+  rulesRevision    Int
+  createdAt        DateTime @default(now())
+  user             User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course           AcademyCourse @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  finalAttempts    AcademyFinalAttempt[]
+
+  @@id([userId, courseId])
+}
+
+model AcademyFinalAttempt {
+  userId      String
+  courseId    String
+  requestId   String
+  revision    Int
+  score       Int
+  passed      Boolean
+  createdAt   DateTime @default(now())
+  enrollment  AcademyEnrollment @relation(fields: [userId, courseId], references: [userId, courseId], onDelete: Cascade)
+
+  @@id([userId, courseId, requestId])
+  @@index([userId, courseId, createdAt])
+}
+
+model AcademyVideoVersion {
+  reviewState String @default("NOT_REVIEWED")
+  validationErrors String[] @default([])
+  checkedAt DateTime?
+  validatingAt DateTime?
+  publishPending Boolean @default(false)
+  automatic Boolean @default(false)
+  held Boolean @default(false)
+  startedAt DateTime?
+  finishedAt DateTime?
+  processingLog String[] @default([])
+  id            String @id
+  lessonId      String
+  uploadedBy    String
+  language      String @default("en")
+  percent       Int @default(0)
+  active        Boolean @default(false)
+  uploadBytes   Int
+  receivedBytes Int @default(0)
+  state         String @default("UPLOADING")
+  attempts      Int @default(0)
+  claimId       String?
+  availableAt   DateTime @default(now())
+  error         String?
+  durationMs    Int?
+  hls           Json?
+  assets        Json?
+  review        Json?
+  snapshot      Json?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  lesson        AcademyLesson @relation(fields: [lessonId], references: [id], onDelete: Restrict)
+  playback      AcademyPlayback[]
+
+  @@index([state, availableAt])
+  @@index([lessonId, createdAt])
+}
+
+model AcademyPlayback {
+  userId         String
+  versionId      String
+  token          String? @unique
+  days           AcademyWatchDay[]
+  heartbeat      DateTime?
+  state          String @default("idle")
+  authSessionId  String?
+  expiresAt      DateTime?
+  positionMs     Int @default(0)
+  contiguousMs   Int @default(0)
+  sequence       Int @default(0)
+  sampleAt       DateTime?
+  jitterMs       Int @default(200)
+  completedAt    DateTime?
+  user           User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  version        AcademyVideoVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+
+  @@id([userId, versionId])
+}
+
+model AcademyModule {
+  courseId String
+  number Int
+  title String
+  description String @default("")
+  objectives String @default("")
+  difficulty String @default("")
+  prerequisite Int?
+  sort Int
+  published Boolean @default(true)
+  exam Json?
+  course AcademyCourse @relation(fields:[courseId], references:[id], onDelete:Cascade)
+  lessons AcademyLesson[]
+  @@id([courseId,number])
+  @@index([courseId,sort])
+}
+
+model AcademyActivity {
+  id String @id @default(cuid())
+  courseId String
+  userId String
+  lessonId String?
+  actor String?
+  event String
+  details Json?
+  createdAt DateTime @default(now())
+  @@index([userId,courseId,createdAt])
+  @@index([event,createdAt])
+}
+
+model AcademyWatchDay {
+  userId String
+  versionId String
+  day DateTime @db.Date
+  ms Int @default(0)
+  updatedAt DateTime @updatedAt
+  playback AcademyPlayback @relation(fields:[userId,versionId], references:[userId,versionId], onDelete:Cascade)
+  @@id([userId,versionId,day])
+  @@index([day])
+}
+
+
+// Public, licensed feed only. Private brokers and files use owner-scoped storage.
+model HistoricalCandle {
+  id String @id @default(cuid())
+  providerId String
+  instrumentId String
+  timeframe String
+  timestamp DateTime @db.Timestamptz(3)
+  open Decimal @db.Decimal(30,12)
+  high Decimal @db.Decimal(30,12)
+  low Decimal @db.Decimal(30,12)
+  close Decimal @db.Decimal(30,12)
+  volume Decimal? @db.Decimal(36,12)
+  tickVolume BigInt?
+  spread Decimal? @db.Decimal(30,12)
+  bid Decimal? @db.Decimal(30,12)
+  ask Decimal? @db.Decimal(30,12)
+  priceBasis String
+  isComplete Boolean
+  source String
+  dataVersion String
+  expiresAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([providerId, instrumentId, timeframe, timestamp])
+  @@index([expiresAt])
+}
+
+model MarketDataSyncJob {
+  id String @id @default(cuid())
+  provider String
+  symbol String
+  timeframe String
+  start DateTime
+  end DateTime
+  purpose String
+  priority Int @default(0)
+  status String @default("queued")
+  attempt Int @default(0)
+  leaseUntil DateTime?
+  nextRun DateTime @default(now())
+  error String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, priority, nextRun])
+}
+
+model HistoricalDataCoverage {
+  provider String
+  symbol String
+  timeframe String
+  start DateTime
+  end DateTime
+  count Int
+  missing Int
+  quality String
+  updatedAt DateTime @updatedAt
+
+  @@id([provider,symbol,timeframe,start,end])
+}
+
+// Immutable versions are separate from journal activity and from the mutable editor.
+model PlaybookEdition {
+  id String @id @default(cuid())
+  userId String
+  strategyId String
+  version Int
+  snapshot Json
+  blueprint Json?
+  origin String? @unique
+  createdAt DateTime @default(now())
+  strategy PlaybookStrategy @relation(fields: [strategyId], references: [id], onDelete: Cascade)
+  simulations PlaybookSimulation[]
+  @@unique([strategyId, version])
+  @@index([userId, createdAt])
+}
+
+model PlaybookSimulation {
+  editionId String
+  runId String @db.Uuid
+  kind String
+  createdAt DateTime @default(now())
+  edition PlaybookEdition @relation(fields: [editionId], references: [id], onDelete: Cascade)
+  run AiBacktestJob @relation(fields: [runId], references: [id], onDelete: Cascade)
+  @@id([editionId, runId])
+  @@index([runId])
+}
+
+model DisciplinePolicy {
+  userId String
+  version Int
+  settings Json
+  createdAt DateTime @default(now())
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([userId, version])
+}
+
+model DisciplineReport {
+  id String @id @default(cuid())
+  userId String
+  weekStart DateTime @db.Date
+  snapshot Json
+  createdAt DateTime @default(now())
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, createdAt])
+}
+
+model TimePreference {
+  userId String @id
+  mode String
+  zone String?
+  hourCycle String
+  dateFormat String
+  seconds Boolean
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// Append-only policy revisions double as the administrative audit trail.
+model AiQuotaPolicy {
+  revision Int @id @default(autoincrement())
+  actorId String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  mode String
+  zone String
+}
+
+model AiCostPolicy {
+  revision Int @id @default(autoincrement())
+  createdAt DateTime @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(3)
+  actor String
+  reason String
+  config Json
+  proposal Json
+  proposalActive Boolean @default(false)
+}
+
+model AiUsageEvent {
+  provider String @default("OpenAI")
+  sku String?
+  operationKey String?
+  creditCost Int @default(1)
+  holdUsd Decimal? @db.Decimal(18,9)
+  policyRevision Int?
+  ledgerDay DateTime? @db.Date
+  trialId String?
+  providerStatus String?
+  httpStatus Int?
+  write30 Int?
+  write12 Int?
+  reasoningTokens Int?
+  ratedAt DateTime? @db.Timestamptz(3)
+  finishedAt DateTime? @db.Timestamptz(3)
+  id String @id @default(cuid())
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  feature String
+  planName String
+  status String
+  model String?
+  input Int?
+  cached Int?
+  output Int?
+  estimatedUsd Decimal? @db.Decimal(18, 9)
+  @@index([userId, createdAt])
+  @@index([createdAt])
+}
+
+model BillingNotice {
+  id String @id
+  userId String
+  kind String
+  dueAt DateTime
+  mail String @default("queued")
+  createdAt DateTime @default(now())
+  @@index([userId, createdAt])
+  @@index([mail,dueAt])
+}
+
+// Each immutable revision contains the complete private question versions.
+model DnaRevision {
+  id Int @id @default(autoincrement())
+  bank String @default("initial-v1")
+  published Boolean @default(false)
+  actor String
+  action String
+  source Int?
+  form Json
+  createdAt DateTime @default(now())
+  attempts DnaAttempt[]
+  @@index([bank, published, id])
+}
+
+model DnaAttempt {
+  id String @id @default(cuid())
+  userId String
+  user User @relation(fields:[userId],references:[id],onDelete: Restrict)
+  kind String
+  revisionId Int
+  revision DnaRevision @relation(fields:[revisionId],references:[id],onDelete: Restrict)
+  algorithm String
+  sample Json
+  answers Json @default("{}")
+  cursor Int @default(0)
+  sequence Int @default(0)
+  result Json?
+  startedAt DateTime @default(now())
+  submittedAt DateTime?
+  excluded Boolean @default(false)
+  clicks DnaClick[]
+  @@index([userId,kind,submittedAt])
+  @@index([startedAt])
+}
+
+model DnaClick {
+  id String @id @default(cuid())
+  attemptId String
+  attempt DnaAttempt @relation(fields:[attemptId],references:[id],onDelete: Restrict)
+  slug String
+  createdAt DateTime @default(now())
+  @@unique([attemptId,slug])
+}
+
+model VerifiedChallengeEntry {
+  userId    String @id
+  accountId String @unique
+  week      DateTime @db.Date
+  alias     String @unique
+  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account   TradingAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([week])
+}
+
+// Immutable revisions. See migration triggers for capture at insertion.
+model EntitlementRevision {
+  scope String
+  revision Int
+  policy Json
+  actor String
+  reason String
+  restoredFrom Int?
+  createdAt DateTime @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(3)
+  snapshots EntitlementSnapshot[]
+  @@id([scope, revision])
+}
+
+model GrowthPlan {
+  id String @id
+  userId String
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  scope String
+  startedAt DateTime @default(now()) @db.Timestamptz(3)
+  archivedAt DateTime? @db.Timestamptz(3)
+  version Int @default(1)
+  paused Boolean @default(false)
+  reminder String
+  focus String
+  baseline Json
+  schedule Json
+  entries Json @default("[]")
+  // Partial uniqueness of the current plan is enforced in SQL.
+  @@index([userId,scope,startedAt],map:"growth_history")
+}
+
+model EntitlementSnapshot {
+  kind String
+  subject String
+  scope String @default("production")
+  revision Int
+  planId String
+  slug String
+  createdAt DateTime @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(3)
+  version EntitlementRevision @relation(fields: [scope, revision], references: [scope, revision], onUpdate: NoAction, onDelete: NoAction)
+  @@id([kind, subject])
+}
+
+model PrivateChart {
+  id String @id @default(uuid())
+  userId String
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  bytes Bytes
+  createdAt DateTime @default(now())
+  drafts PreTradeDraft[]
+  @@index([userId, createdAt])
+}
+
+model PreTradeDraft {
+  id String @id @default(uuid())
+  userId String
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  tradeId String?
+  trade Trade? @relation(fields:[tradeId], references:[id], onDelete:SetNull)
+  chartId String?
+  chart PrivateChart? @relation(fields:[chartId], references:[id], onDelete:SetNull)
+  setup Json
+  metrics Json
+  coaching Json?
+  createdAt DateTime @default(now())
+  @@index([userId, createdAt])
+  @@index([tradeId])
 }

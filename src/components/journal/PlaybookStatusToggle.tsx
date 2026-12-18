@@ -73,7 +73,7 @@ export function PlaybookStatusToggle({
       disabled={saving || isPending}
       className={
         active
-          ? "inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-amber-500/30 px-4 text-sm font-semibold text-amber-300 hover:bg-amber-500/10 disabled:opacity-60"
+          ? "inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-amber-500/30 px-4 text-sm font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-500/10 disabled:opacity-60"
           : "inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-500 disabled:opacity-60"
       }
     >

@@ -1,3 +1,4 @@
+import {canAccessFeature} from "../server/entitlements"
 import { loadEnvConfig } from "@next/env";
 import { TradeLockerConnectionStatus } from "@prisma/client";
 import { prisma } from "../lib/prisma";
@@ -55,9 +56,10 @@ async function poll() {
     },
     orderBy: [{ lastAttemptAt: "asc" }, { createdAt: "asc" }],
     take: MAX_CONNECTIONS_PER_POLL,
-    select: { id: true },
+    select: { userId:true,id: true },
   });
   for (const connection of connections) {
+    if(!await canAccessFeature(connection.userId,"sync"))continue
     if (stopping) break;
     await syncConnection(connection.id);
   }

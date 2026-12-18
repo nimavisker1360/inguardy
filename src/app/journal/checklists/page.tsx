@@ -1,749 +1,353 @@
 "use client";
-
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {LocalTime} from "@/components/LocalTime";
+import Link from "next/link";
+import { templateOrigin } from "@/lib/checklists/choices";
+import { useRef, useCallback, useState, useEffect } from "react";
 import {
-  ArrowDown,
-  ArrowUp,
-  Check,
-  Layers3,
   ListChecks,
+  Play,
   Plus,
-  Save,
-  Search,
-  Trash2,
-  X,
+  ShieldAlert,
+  Copy,
+  Eye,
+  ArrowRight,
+  Percent,
+  ClipboardCheck,
+  Archive,
+  RotateCcw,
+  ChartNoAxesColumn,
 } from "lucide-react";
 import { toast } from "sonner";
-import { useLanguage } from "@/lib/language-context";
-import { cn } from "@/lib/utils";
+import { ChecklistBuilder, type Editor } from "@/components/journal/ChecklistBuilder";
+import { useChecks, request } from "@/components/journal/ChecklistShared";
+import { type Summary, type Template, percentage, type statistics } from "@/lib/checklists/run";
 
-const CATEGORIES = [
-  "Pre Trade",
-  "Entry Confirmation",
-  "Risk Management",
-  "Psychology",
-  "Trade Management",
-  "Exit Review",
-  "Custom",
-];
-
-const ITEM_SECTIONS = [
-  "Market Context",
-  "Setup",
-  "Entry",
-  "Risk",
-  "News",
-  "Psychology",
-  "Management",
-  "Exit",
-  "Custom",
-];
-
-type ChecklistItem = {
-  id?: string;
-  title: string;
-  description: string;
-  section: string;
-  isRequired: boolean;
-  isCritical: boolean;
-  sortOrder: number;
+type Dashboard = {
+  history: Summary[];
+  drafts: Summary[];
+  stats: ReturnType<typeof statistics>;
+  more: boolean;
 };
-
-type ChecklistTemplate = {
-  id: string;
-  title: string;
-  description: string | null;
-  category: string | null;
-  isActive: boolean;
-  isDefault: boolean;
-  itemCount: number;
-  items: ChecklistItem[];
-};
-
-type FormState = {
-  id?: string;
-  title: string;
-  description: string;
-  category: string;
-  isActive: boolean;
-  isDefault: boolean;
-  items: ChecklistItem[];
-};
-
-const emptyItem = (sortOrder: number): ChecklistItem => ({
-  title: "",
-  description: "",
-  section: "Setup",
-  isRequired: false,
-  isCritical: false,
-  sortOrder,
-});
-
-const emptyForm = (): FormState => ({
-  title: "",
-  description: "",
-  category: "Pre Trade",
-  isActive: true,
-  isDefault: false,
-  items: [emptyItem(0)],
-});
-
-const inputClass =
-  "h-10 w-full rounded-lg border border-slate-800 bg-[#111827] px-3 text-sm font-normal normal-case text-slate-300 outline-none focus:border-blue-600";
-const textareaClass =
-  "w-full rounded-lg border border-slate-800 bg-[#111827] px-3 py-2 text-sm font-normal normal-case text-slate-300 outline-none focus:border-blue-600";
-
-function Badge({
-  children,
-  tone = "slate",
-}: {
-  children: React.ReactNode;
-  tone?: "slate" | "green" | "blue" | "amber";
-}) {
-  const toneClass =
-    tone === "green"
-      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
-      : tone === "blue"
-        ? "border-blue-500/30 bg-blue-500/10 text-blue-300"
-        : tone === "amber"
-          ? "border-amber-500/30 bg-amber-500/10 text-amber-300"
-          : "border-slate-700 bg-slate-900 text-slate-300";
-
-  return (
-    <span className={cn("inline-flex rounded-lg border px-2.5 py-1 text-xs font-semibold", toneClass)}>
-      {children}
-    </span>
-  );
-}
-
-function normalizeItems(items: ChecklistItem[]) {
-  return items.map((item, index) => ({
-    ...item,
-    title: item.title.trim(),
-    description: item.description.trim(),
-    section: item.section || "Custom",
-    sortOrder: index,
-  }));
-}
-
-export default function ChecklistManagementPage() {
-  const { t, language } = useLanguage();
-  const isRtl = language === "fa";
-  const [checklists, setChecklists] = useState<ChecklistTemplate[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [search, setSearch] = useState("");
-  const [category, setCategory] = useState("");
-  const [formOpen, setFormOpen] = useState(false);
-  const [form, setForm] = useState<FormState>(emptyForm);
-  const loadFailedText = t("journal.checklistsPage.loadFailed");
-  const loadTimeoutText = t("journal.checklistsPage.loadTimeout");
-  const categoryLabel = (value: string | null | undefined) => {
-    const key = String(value || "Custom").replace(/\s+/g, "");
-    const translated = t(`journal.checklistsPage.categories.${key}`);
-    return translated.startsWith("journal.") ? value || t("journal.checklistsPage.categories.Custom") : translated;
-  };
-  const itemSectionLabel = (value: string | null | undefined) => {
-    const key = String(value || "Custom").replace(/\s+/g, "");
-    const translated = t(`journal.checklistsPage.itemSections.${key}`);
-    return translated.startsWith("journal.") ? value || t("journal.checklistsPage.categories.Custom") : translated;
-  };
-  const templateTitle = (value: string) => {
-    const key = value.replace(/\s+/g, "");
-    const translated = t(`journal.checklistsPage.templateTitles.${key}`);
-    return translated.startsWith("journal.") ? value : translated;
-  };
-  const templateDescription = (value: string | null) => {
-    if (!value) {
-      return t("journal.common.noDescription");
-    }
-
-    const key = value.replace(/[^a-zA-Z0-9]+/g, "");
-    const translated = t(`journal.checklistsPage.templateDescriptions.${key}`);
-    return translated.startsWith("journal.") ? value : translated;
-  };
-
-  const filteredChecklists = useMemo(() => {
-    const query = search.trim().toLowerCase();
-
-    return checklists.filter((checklist) => {
-      const matchesSearch =
-        !query ||
-        checklist.title.toLowerCase().includes(query) ||
-        checklist.description?.toLowerCase().includes(query);
-      const matchesCategory = !category || checklist.category === category;
-
-      return matchesSearch && matchesCategory;
-    });
-  }, [category, checklists, search]);
-
-  const loadChecklists = useCallback(async () => {
-    setLoading(true);
-    setLoadError(null);
-    const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 12000);
-
+export default function Checklists() {
+  const { c } = useChecks();
+  const [tab, select] = useState("pre"),
+    [editor, edit] = useState<Editor | null>(null);
+  const [data, set] = useState<Dashboard>(),
+    [templates, list] = useState<Template[]>([]);
+  const [error, fail] = useState(false),
+    [page, go] = useState(0);
+  const sequence = useRef(0);
+  const [deleting, remove] = useState("");
+  const load = useCallback(async () => {
+    const current = ++sequence.current;
+    fail(false);
+    set(undefined);
     try {
-      const response = await fetch("/api/journal/checklists?includeInactive=true", {
-        signal: controller.signal,
-      });
-      const data = await response.json();
-
-      if (!response.ok) {
-        const message = data.message || loadFailedText;
-        setLoadError(message);
-        toast.error(message);
-        return;
-      }
-
-      setChecklists(data.checklists || []);
-    } catch (error) {
-      const message =
-        error instanceof DOMException && error.name === "AbortError"
-          ? loadTimeoutText
-          : loadFailedText;
-      setLoadError(message);
-      toast.error(message);
-    } finally {
-      window.clearTimeout(timeout);
-      setLoading(false);
+      const [d, t] = await Promise.all([
+        request<Dashboard>("/runs?page=" + page + "&tab=" + tab),
+        request<{ checklists: Template[] }>("?includeInactive=true"),
+      ]);
+      if (current !== sequence.current) return;
+      set(d);
+      list(t.checklists);
+    } catch {
+      if (current === sequence.current) fail(true);
     }
-  }, [loadFailedText, loadTimeoutText]);
-
+  }, [page, tab]);
   useEffect(() => {
-    void loadChecklists();
-  }, [loadChecklists]);
-
-  function openCreateForm() {
-    setForm(emptyForm());
-    setFormOpen(true);
+    void load();
+  }, [load]);
+  useEffect(() => {
+    const t = new URLSearchParams(location.search).get("tab");
+    if (t && ["templates", "drafts", "history"].includes(t)) select(t);
+  }, []);
+  function changeTab(key: string) {
+    go(0);
+    select(key);
+    window.history.replaceState(null, "", "?tab=" + key);
   }
-
-  function openEditForm(checklist: ChecklistTemplate) {
-    setForm({
-      id: checklist.id,
-      title: checklist.title,
-      description: checklist.description || "",
-      category: checklist.category || "Custom",
-      isActive: checklist.isActive,
-      isDefault: checklist.isDefault,
-      items: checklist.items.map((item, index) => ({
-        id: item.id,
-        title: item.title,
-        description: item.description || "",
-        section: item.section || "Custom",
-        isRequired: item.isRequired,
-        isCritical: item.isCritical,
-        sortOrder: index,
-      })),
-    });
-    setFormOpen(true);
-  }
-
-  function updateItem(index: number, patch: Partial<ChecklistItem>) {
-    setForm((current) => ({
-      ...current,
-      items: current.items.map((item, itemIndex) =>
-        itemIndex === index ? { ...item, ...patch } : item
-      ),
-    }));
-  }
-
-  function moveItem(index: number, direction: -1 | 1) {
-    setForm((current) => {
-      const nextIndex = index + direction;
-
-      if (nextIndex < 0 || nextIndex >= current.items.length) {
-        return current;
-      }
-
-      const items = [...current.items];
-      const [item] = items.splice(index, 1);
-      items.splice(nextIndex, 0, item);
-
-      return {
-        ...current,
-        items: normalizeItems(items),
-      };
-    });
-  }
-
-  function removeItem(index: number) {
-    setForm((current) => ({
-      ...current,
-      items:
-        current.items.length > 1
-          ? normalizeItems(current.items.filter((_, itemIndex) => itemIndex !== index))
-          : current.items,
-    }));
-  }
-
-  async function saveChecklist(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const items = normalizeItems(form.items).filter((item) => item.title);
-
-    if (!form.title.trim()) {
-      toast.error(t("journal.checklistsPage.titleRequired"));
-      return;
-    }
-
-    if (items.length === 0) {
-      toast.error(t("journal.checklistsPage.itemRequired"));
-      return;
-    }
-
-    setSaving(true);
-
+  const stats = data?.stats;
+  const cards = [
+    { label: "stats", value: stats?.completed, icon: ClipboardCheck },
+    { label: "average", value: percentage(stats?.average ?? null), icon: Percent },
+    { label: "criticalCount", value: stats?.critical, icon: ShieldAlert },
+    {
+      label: "frequent",
+      value: stats?.frequent ? stats.frequent.title + " × " + stats.frequent.count : "—",
+      icon: ChartNoAxesColumn,
+    },
+  ];
+  const start = (
+    <Link href="/journal/checklists/run" className="btn primary">
+      <Play />
+      {c("start")}
+    </Link>
+  );
+  async function discard(r: Summary) {
+    if (deleting || !window.confirm(c("confirmDeleteDraft"))) return;
+    remove(r.id);
     try {
-      const response = await fetch(
-        form.id ? `/api/journal/checklists/${form.id}` : "/api/journal/checklists",
-        {
-          method: form.id ? "PATCH" : "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            title: form.title,
-            description: form.description,
-            category: form.category,
-            isActive: form.isActive,
-            isDefault: form.isDefault,
-            items,
-          }),
-        }
-      );
-      const data = await response.json();
-
-      if (!response.ok) {
-        toast.error(
-          Array.isArray(data.errors) ? data.errors.join(", ") : data.message
-        );
-        return;
-      }
-
-      toast.success(form.id ? t("journal.checklistsPage.updated") : t("journal.checklistsPage.created"));
-      setFormOpen(false);
-      await loadChecklists();
-    } catch {
-      toast.error(t("journal.checklistsPage.saveFailed"));
+      await request("/runs", { id: r.id, revision: r.revision }, "DELETE");
+      if (tab === "drafts" && page && data?.history.length === 1) go(page - 1);
+      else await load();
+    } catch (e) {
+      toast.error((e as Error).message);
     } finally {
-      setSaving(false);
+      remove("");
     }
   }
-
-  async function deleteChecklist(checklist: ChecklistTemplate) {
-    const confirmed = window.confirm(
-      t("journal.checklistsPage.confirmDelete").replace("{title}", checklist.title)
-    );
-
-    if (!confirmed) {
-      return;
-    }
-
-    try {
-      const response = await fetch(`/api/journal/checklists/${checklist.id}`, {
-        method: "DELETE",
-      });
-      const data = await response.json();
-
-      if (!response.ok) {
-        toast.error(data.message || t("journal.checklistsPage.deleteFailed"));
-        return;
-      }
-
-      toast.success(t("journal.checklistsPage.deleted"));
-      await loadChecklists();
-    } catch {
-      toast.error(t("journal.checklistsPage.deleteFailed"));
-    }
-  }
-
-  return (
-    <div className="space-y-5">
-      <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-        <div className={cn(isRtl && "text-right")}>
-          <h1 className="text-2xl font-semibold text-white">{t("journal.checklistsPage.title")}</h1>
-          <p className="mt-1 text-sm text-slate-400">
-            {t("journal.checklistsPage.subtitle")}
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={openCreateForm}
-          className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#2563EB] px-4 text-sm font-semibold text-white hover:bg-blue-500"
-        >
-          <Plus className="h-4 w-4" />
-          {t("journal.checklistsPage.create")}
-        </button>
-      </div>
-
-      <div className="rounded-lg border border-slate-800 bg-[#0F172A] p-4 shadow-sm">
-        <div className="grid gap-3 md:grid-cols-[1fr_240px]">
-          <label className="space-y-1 text-xs font-medium uppercase text-slate-400">
-            {t("journal.common.search")}
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
-              <input
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder={t("journal.checklistsPage.searchPlaceholder")}
-                className="h-10 w-full rounded-lg border border-slate-800 bg-[#111827] pl-9 pr-3 text-sm text-[#E5E7EB] outline-none focus:border-blue-600"
-              />
-            </div>
-          </label>
-          <label className="space-y-1 text-xs font-medium uppercase text-slate-400">
-            {t("journal.checklistsPage.category")}
-            <select
-              value={category}
-              onChange={(event) => setCategory(event.target.value)}
-              className={inputClass}
+  function rows(checks: Summary[]) {
+    return (
+      <div className="space-y-3">
+        {checks.map((r) => (
+          <article key={r.id} className="panel row">
+            <Link
+              className="row min-w-0 flex-1 basis-72 hover:brightness-95"
+              href={"/journal/checklists/run?id=" + r.id}
             >
-              <option value="">{t("journal.checklistsPage.allCategories")}</option>
-              {CATEGORIES.map((item) => (
-                <option key={item} value={item}>
-                  {categoryLabel(item)}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
+              <div className="min-w-0 flex-1 basis-52 space-y-1">
+                <h3>
+                  {r.symbol} · {r.direction} · {r.timeframe}
+                </h3>
+                <p className="muted">{r.templateName}</p>
+                <small>
+                  {<LocalTime value={r.updatedAt}/>} · {r.session}
+                </small>
+              </div>
+              <div className="space-y-2">
+                <div className="toolbar">
+                  <span className="badge">
+                    {c(r.outcome)} {r.reviewType && " · " + c(r.reviewType)}
+                  </span>
+                  <span
+                    className={
+                      "badge " + (r.criticalFailures ? "failed" : r.failures.length ? "negative" : "")
+                    }
+                  >
+                    {c(r.status)}
+                  </span>
+                </div>
+                <small>
+                  {c("completion")} {percentage(r.completion)} · {c("compliance")} {percentage(r.compliance)}
+                </small>
+              </div>
+              <span className="btn">
+                {c(r.outcome === "DRAFT" ? "resume" : "reviewCheck")}
+                <ArrowRight />
+              </span>
+            </Link>
+            {r.outcome === "DRAFT" && (
+              <button disabled={!!deleting} className="btn negative" onClick={() => discard(r)}>
+                {c("deleteDraft")}
+              </button>
+            )}
+          </article>
+        ))}
       </div>
-
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {filteredChecklists.map((checklist) => (
-          <article
-            key={checklist.id}
-            className="rounded-lg border border-slate-800 bg-[#0F172A] p-5 shadow-sm"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <h2 className="truncate text-lg font-semibold text-white">
-                  {templateTitle(checklist.title)}
-                </h2>
-                <p className="mt-1 line-clamp-2 min-h-[40px] text-sm text-slate-400">
-                  {templateDescription(checklist.description)}
-                </p>
-              </div>
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-800 bg-[#111827] text-blue-300">
-                <ListChecks className="h-5 w-5" />
-              </div>
+    );
+  }
+  function grid(group: Template[]) {
+    return (
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        {group.map((t) => (
+          <article key={t.id} className="panel flex flex-col gap-3">
+            <div className="row">
+              <span className="stamp">
+                <ListChecks size={20} />
+              </span>
+              <small>
+                {templateOrigin(t)} · {t.items.length} {c("items")} · v{t.version}
+              </small>
             </div>
-
-            <div className="mt-4 flex flex-wrap gap-2">
-              <Badge>{categoryLabel(checklist.category)}</Badge>
-              <Badge tone={checklist.isActive ? "green" : "amber"}>
-                {checklist.isActive ? t("journal.common.active") : t("journal.common.inactive")}
-              </Badge>
-              {checklist.isDefault ? <Badge tone="blue">{t("journal.checklistsPage.default")}</Badge> : null}
-              <Badge>{t("journal.checklistsPage.itemsCount").replace("{count}", String(checklist.itemCount))}</Badge>
+            <div className="flex-1">
+              <h2>{t.title}</h2>
+              <p className="muted">{t.description || t.category}</p>
             </div>
-
-            <div className="mt-5 flex gap-2">
-              <button
-                type="button"
-                onClick={() => openEditForm(checklist)}
-                className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-lg border border-slate-800 px-3 text-sm font-semibold text-slate-300 hover:bg-slate-800"
-              >
-                {t("journal.tradeDetail.edit")}
+            {t.isDefault && <small>{c("default")}</small>}
+            <div className="toolbar divider">
+              {t.isActive && (
+                <Link className="btn primary" href={"/journal/checklists/run?template=" + t.id}>
+                  {c("run")}
+                </Link>
+              )}
+              <button className="btn" onClick={() => edit({ source: t })}>
+                {c(t.userId ? "edit" : "use")}
               </button>
               <button
-                type="button"
-                onClick={() => deleteChecklist(checklist)}
-                className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-red-500/30 px-3 text-sm font-semibold text-[#EF4444] hover:bg-red-500/10"
-                aria-label={t("journal.checklistsPage.deleteChecklist")}
-                title={t("journal.checklistsPage.deleteChecklist")}
+                className="icon-btn"
+                aria-label={c("preview")}
+                title={c("preview")}
+                onClick={() => edit({ source: t, preview: true })}
               >
-                <Trash2 className="h-4 w-4" />
+                <Eye />
               </button>
+              <button
+                className="icon-btn"
+                aria-label={c("copy")}
+                title={c("copy")}
+                onClick={() => edit({ source: t, duplicate: true })}
+              >
+                <Copy />
+              </button>
+              {t.userId && (
+                <button
+                  className="icon-btn"
+                  title={c(t.isActive ? "archive" : "restore")}
+                  aria-label={c(t.isActive ? "archive" : "restore")}
+                  onClick={async () => {
+                    try {
+                      await request(
+                        "/" + t.id,
+                        { isActive: !t.isActive, isDefault: false, version: t.version },
+                        "PATCH",
+                      );
+                      await load();
+                    } catch (e) {
+                      toast.error((e as Error).message);
+                    }
+                  }}
+                >
+                  {t.isActive ? <Archive /> : <RotateCcw />}
+                </button>
+              )}
             </div>
           </article>
         ))}
       </div>
-
-      {!loading && filteredChecklists.length === 0 ? (
-        <div className="rounded-lg border border-slate-800 bg-[#0F172A] px-4 py-12 text-center">
-          <ListChecks className="mx-auto h-8 w-8 text-slate-500" />
-          <h2 className="mt-3 text-base font-semibold text-white">
-            {loadError ? t("journal.checklistsPage.couldNotLoad") : t("journal.checklistsPage.emptyTitle")}
-          </h2>
-          <p className="mt-1 text-sm text-slate-400">
-            {loadError || t("journal.checklistsPage.emptyDescription")}
-          </p>
-          {loadError ? (
-            <button
-              type="button"
-              onClick={loadChecklists}
-              className="mt-4 inline-flex h-10 items-center justify-center rounded-lg border border-slate-800 px-4 text-sm font-semibold text-slate-300 hover:bg-slate-800"
-            >
-              {t("journal.common.retry")}
-            </button>
-          ) : null}
+    );
+  }
+  const mine = templates.filter((t) => t.userId && t.isActive),
+    library = templates.filter((t) => t.libraryKey),
+    shared = templates.filter((t) => !t.libraryKey && !t.userId && t.isActive),
+    archived = templates.filter((t) => t.userId && !t.isActive);
+  return (
+    <div className="space-y-5">
+      <header className="row">
+        <h1>{c("title")}</h1>
+        <div className="toolbar">
+          {start}
+          <button className="btn" onClick={() => edit({})}>
+            <Plus />
+            {c("create")}
+          </button>
         </div>
-      ) : null}
-
-      {loading ? (
-        <div className="rounded-lg border border-slate-800 bg-[#0F172A] p-6 text-sm text-slate-400">
-          {t("journal.checklistsPage.loading")}
+      </header>
+      {error ? (
+        <div className="warning row">
+          {c("error")}
+          <button className="btn" onClick={load}>
+            {c("retry")}
+          </button>
         </div>
-      ) : null}
-
-      {formOpen ? (
-        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/70 px-4 py-8">
-          <form
-            onSubmit={saveChecklist}
-            className={cn("w-full max-w-4xl rounded-lg border border-slate-800 bg-[#0F172A] p-5 shadow-xl", isRtl && "text-right")}
-          >
-            <div className="mb-5 flex items-start justify-between gap-4">
-              <div>
-                <h2 className="text-xl font-semibold text-white">
-                  {form.id ? t("journal.checklistsPage.editTitle") : t("journal.checklistsPage.createTitle")}
-                </h2>
-                <p className="mt-1 text-sm text-slate-400">
-                  {t("journal.checklistsPage.formSubtitle")}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setFormOpen(false)}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-800 text-slate-300 hover:bg-slate-800"
-                aria-label={t("journal.manualTrade.close")}
-                title={t("journal.manualTrade.close")}
-              >
-                <X className="h-4 w-4" />
+      ) : !data ? (
+        <p>{c("loading")}</p>
+      ) : (
+        <>
+          <div className="space-y-2">
+            <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+              {cards.map(({ label, value, icon: Icon }) => (
+                <div className="panel stat" key={label}>
+                  <div className="row">
+                    <span className="muted min-w-0 flex-1">{c(label)}</span>
+                    <Icon size={18} className="muted" />
+                  </div>
+                  <strong
+                    className={label === "criticalCount" && value ? "negative" : ""}
+                    style={label === "frequent" && stats?.frequent ? { fontSize: 15 } : undefined}
+                  >
+                    {stats?.count ? value : "—"}
+                  </strong>
+                </div>
+              ))}
+            </div>
+            <small>{c(stats?.count ? "statsHint" : "empty")}</small>
+          </div>
+          <nav className="tabs flex-wrap">
+            {["pre", "templates", "drafts", "history"].map((t) => (
+              <button key={t} aria-current={t === tab ? "page" : undefined} onClick={() => changeTab(t)}>
+                {c(t)}
               </button>
-            </div>
-
-            <div className="grid gap-3 md:grid-cols-2">
-              <label className="space-y-1 text-xs font-medium uppercase text-slate-400">
-                {t("journal.checklistsPage.formTitle")}
-                <input
-                  value={form.title}
-                  onChange={(event) =>
-                    setForm((current) => ({ ...current, title: event.target.value }))
-                  }
-                  required
-                  className={cn(inputClass, isRtl && "text-right")}
-                />
-              </label>
-              <label className="space-y-1 text-xs font-medium uppercase text-slate-400">
-                {t("journal.checklistsPage.category")}
-                <select
-                  value={form.category}
-                  onChange={(event) =>
-                    setForm((current) => ({ ...current, category: event.target.value }))
-                  }
-                  className={inputClass}
-                >
-                  {CATEGORIES.map((item) => (
-                    <option key={item} value={item}>
-                      {categoryLabel(item)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="space-y-1 text-xs font-medium uppercase text-slate-400 md:col-span-2">
-                {t("journal.playbooks.description")}
-                <textarea
-                  value={form.description}
-                  onChange={(event) =>
-                    setForm((current) => ({
-                      ...current,
-                      description: event.target.value,
-                    }))
-                  }
-                  rows={3}
-                  className={cn(textareaClass, isRtl && "text-right")}
-                />
-              </label>
-            </div>
-
-            <div className="mt-4 flex flex-wrap gap-4">
-              <label className="inline-flex items-center gap-2 text-sm font-medium text-slate-300">
-                <input
-                  type="checkbox"
-                  checked={form.isActive}
-                  onChange={(event) =>
-                    setForm((current) => ({
-                      ...current,
-                      isActive: event.target.checked,
-                    }))
-                  }
-                  className="h-4 w-4 rounded border-slate-700 bg-[#111827]"
-                />
-                {t("journal.common.active")}
-              </label>
-              <label className="inline-flex items-center gap-2 text-sm font-medium text-slate-300">
-                <input
-                  type="checkbox"
-                  checked={form.isDefault}
-                  onChange={(event) =>
-                    setForm((current) => ({
-                      ...current,
-                      isDefault: event.target.checked,
-                    }))
-                  }
-                  className="h-4 w-4 rounded border-slate-700 bg-[#111827]"
-                />
-                {t("journal.checklistsPage.defaultManualTrades")}
-              </label>
-            </div>
-
-            <div className="mt-5 space-y-3">
-              <div className="flex items-center justify-between gap-3">
-                <h3 className="text-sm font-semibold text-white">{t("journal.checklistsPage.checklistItems")}</h3>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setForm((current) => ({
-                      ...current,
-                      items: [...current.items, emptyItem(current.items.length)],
-                    }))
-                  }
-                  className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-slate-800 px-3 text-sm font-semibold text-slate-300 hover:bg-slate-800"
-                >
-                  <Plus className="h-4 w-4" />
-                  {t("journal.checklistsPage.addItem")}
+            ))}
+          </nav>
+          {tab === "pre" ? (
+            <>
+              <div className="panel hero row">
+                <div className="space-y-2">
+                  <h2>{c("intro")}</h2>
+                  <p className="muted">{c("standalone")}</p>
+                </div>
+                {start}
+              </div>
+              {!!data.drafts.length && (
+                <>
+                  <h2>{c("drafts")}</h2>
+                  {rows(data.drafts)}
+                </>
+              )}
+              <div className="row">
+                <h2>{c("library")}</h2>
+                <button className="btn" onClick={() => changeTab("templates")}>
+                  {c("templates")}
+                  <ArrowRight />
                 </button>
               </div>
-
-              {form.items.map((item, index) => {
-                const section = item.section || "Custom";
-                const previousSection = form.items[index - 1]?.section || "";
-                const showSectionHeader = index === 0 || previousSection !== section;
-
-                return (
-                  <div key={index} className="space-y-2">
-                    {showSectionHeader ? (
-                      <div className="flex items-center gap-2 border-t border-slate-800 pt-3 first:border-t-0 first:pt-0">
-                        <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-blue-500/30 bg-blue-500/10 text-blue-300">
-                          <Layers3 className="h-4 w-4" />
-                        </span>
-                        <span className="text-sm font-semibold text-slate-200">
-                          {itemSectionLabel(section)}
-                        </span>
-                      </div>
-                    ) : null}
-
-                    <div className="rounded-lg border border-slate-800 bg-[#111827] p-3">
-                      <div className="grid gap-3 md:grid-cols-[minmax(160px,220px)_1fr_1fr_auto]">
-                        <label className="space-y-1 text-xs font-medium uppercase text-slate-400">
-                          {t("journal.checklistsPage.itemSection")}
-                          <select
-                            value={section}
-                            onChange={(event) =>
-                              updateItem(index, { section: event.target.value })
-                            }
-                            className={inputClass}
-                          >
-                            {ITEM_SECTIONS.map((itemSection) => (
-                              <option key={itemSection} value={itemSection}>
-                                {itemSectionLabel(itemSection)}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        <label className="space-y-1 text-xs font-medium uppercase text-slate-400">
-                          {t("journal.checklistsPage.itemTitle")}
-                          <input
-                            value={item.title}
-                            onChange={(event) =>
-                              updateItem(index, { title: event.target.value })
-                            }
-                            required
-                            className={cn(inputClass, isRtl && "text-right")}
-                          />
-                        </label>
-                        <label className="space-y-1 text-xs font-medium uppercase text-slate-400">
-                          {t("journal.playbooks.description")}
-                          <input
-                            value={item.description}
-                            onChange={(event) =>
-                              updateItem(index, { description: event.target.value })
-                            }
-                            className={cn(inputClass, isRtl && "text-right")}
-                          />
-                        </label>
-                        <div className="flex items-end gap-2">
-                          <button
-                            type="button"
-                            onClick={() => moveItem(index, -1)}
-                            disabled={index === 0}
-                            className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-slate-800 text-slate-300 hover:bg-slate-800 disabled:opacity-40"
-                            aria-label={t("journal.playbooks.moveRuleUp")}
-                            title={t("journal.playbooks.moveRuleUp")}
-                          >
-                            <ArrowUp className="h-4 w-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => moveItem(index, 1)}
-                            disabled={index === form.items.length - 1}
-                            className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-slate-800 text-slate-300 hover:bg-slate-800 disabled:opacity-40"
-                            aria-label={t("journal.playbooks.moveRuleDown")}
-                            title={t("journal.playbooks.moveRuleDown")}
-                          >
-                            <ArrowDown className="h-4 w-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => removeItem(index)}
-                            disabled={form.items.length === 1}
-                            className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-red-500/30 text-[#EF4444] hover:bg-red-500/10 disabled:opacity-40"
-                            aria-label={t("journal.checklistsPage.deleteItem")}
-                            title={t("journal.checklistsPage.deleteItem")}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </div>
-                      </div>
-                      <label className="mt-3 inline-flex items-center gap-2 text-sm font-medium text-slate-300">
-                        <input
-                          type="checkbox"
-                          checked={item.isRequired}
-                          onChange={(event) =>
-                            updateItem(index, { isRequired: event.target.checked })
-                          }
-                          className="h-4 w-4 rounded border-slate-700 bg-[#111827]"
-                        />
-                        {t("journal.checklistsPage.requiredItem")}
-                      </label>
-                      <label className="mt-3 ml-4 inline-flex items-center gap-2 text-sm font-medium text-slate-300">
-                        <input
-                          type="checkbox"
-                          checked={item.isCritical}
-                          onChange={(event) =>
-                            updateItem(index, { isCritical: event.target.checked })
-                          }
-                          className="h-4 w-4 rounded border-slate-700 bg-[#111827]"
-                        />
-                        Critical
-                      </label>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="mt-5 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setFormOpen(false)}
-                className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-slate-800 px-4 text-sm font-semibold text-slate-300 hover:bg-slate-800"
-              >
-                <X className="h-4 w-4" />
-                {t("journal.tradeDetail.cancel")}
-              </button>
-              <button
-                type="submit"
-                disabled={saving}
-                className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#2563EB] px-4 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-60"
-              >
-                {saving ? <Check className="h-4 w-4" /> : <Save className="h-4 w-4" />}
-                {saving ? t("journal.tradeDetail.saving") : t("journal.checklistsPage.saveChecklist")}
-              </button>
-            </div>
-          </form>
-        </div>
-      ) : null}
+              {grid(library.filter((t) => ["general", "psychology", "risk"].includes(t.libraryKey || "")))}
+            </>
+          ) : tab === "templates" ? (
+            <>
+              <h2>{c("personal")}</h2>
+              {mine.length ? grid(mine) : <p className="inset muted">{c("noPersonal")}</p>}
+              <h2>{c("library")}</h2>
+              {grid(library)}
+              {!!shared.length && (
+                <>
+                  <h2>{c("shared")}</h2>
+                  {grid(shared)}
+                </>
+              )}
+              {!!archived.length && (
+                <>
+                  <h2>{c("archived")}</h2>
+                  {grid(archived)}
+                </>
+              )}
+            </>
+          ) : (
+            <>
+              {data.history.length ? (
+                rows(data.history)
+              ) : (
+                <div className="panel space-y-4 text-center">
+                  <p className="muted">{c(tab === "drafts" ? "emptyDrafts" : "emptyHistory")}</p>
+                  {start}
+                </div>
+              )}
+              {(page > 0 || data.more) && (
+                <div className="row">
+                  <button className="btn" disabled={!page} onClick={() => go(page - 1)}>
+                    {c("previous")}
+                  </button>
+                  {page + 1}
+                  <button className="btn" disabled={!data.more} onClick={() => go(page + 1)}>
+                    {c("next")}
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </>
+      )}
+      {editor && (
+        <ChecklistBuilder
+          editor={editor}
+          close={() => edit(null)}
+          saved={() => {
+            edit(null);
+            changeTab("templates");
+            void load();
+          }}
+        />
+      )}
     </div>
   );
 }

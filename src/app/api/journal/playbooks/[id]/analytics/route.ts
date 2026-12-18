@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { calculateStrategyAnalytics } from "@/lib/playbooks/calculateStrategyAnalytics";
+import { analyticsFor } from "@/lib/playbooks/repository";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserId, unauthorizedResponse } from "@/lib/server-auth";
 import { requireFeatureAccess, subscriptionAccessResponse } from "@/lib/subscription";
@@ -27,25 +27,10 @@ export async function GET(_request: Request, context: RouteContext) {
     });
 
     if (!strategy) {
-      return NextResponse.json(
-        { success: false, message: "Playbook not found" },
-        { status: 404 }
-      );
+      return NextResponse.json({ success: false, message: "Playbook not found" }, { status: 404 });
     }
 
-    const reviews = await prisma.tradeStrategyReview.findMany({
-      where: { strategyId: id, trade: { userId } },
-      include: {
-        trade: true,
-      },
-    });
-    const analytics = calculateStrategyAnalytics(
-      reviews.map((review) => ({
-        ...review.trade,
-        strategyReview: review,
-      }))
-    );
-
+    const analytics = (await analyticsFor(userId, [id]))(id);
     return NextResponse.json({
       success: true,
       analytics,
@@ -57,10 +42,9 @@ export async function GET(_request: Request, context: RouteContext) {
       return accessResponse;
     }
 
-
     return NextResponse.json(
       { success: false, message: "Failed to load playbook analytics" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

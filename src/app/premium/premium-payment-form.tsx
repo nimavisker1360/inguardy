@@ -11,6 +11,7 @@ import { aiDailyResetLabel, aiPaidAllowancesLabel } from "@/lib/ai-daily-limit";
 import { signOut } from "@/lib/auth-client";
 import { useLanguage } from "@/lib/language-context";
 import { cn } from "@/lib/utils";
+import { CryptoBilling } from "./crypto-billing";
 
 type Plan = {
   id: string;
@@ -157,19 +158,22 @@ const localizedCopy = {
 } as const;
 
 export function PremiumPaymentForm({
+  nowPayments = false,
   initialBillingPeriod = "monthly",
   subscriptionRequired = false,
   automaticTrc20Available = false,
 }: {
   initialBillingPeriod?: "monthly" | "yearly";
+  nowPayments?: boolean;
   subscriptionRequired?: boolean;
   automaticTrc20Available?: boolean;
 }) {
   const router = useRouter();
-  const { language, setLanguage } = useLanguage();
+  const { language } = useLanguage();
   const text = localizedCopy[language];
   const backToDashboardLabel = language === "fa" ? "بازگشت به داشبورد" : "Back to dashboard";
   const [plans, setPlans] = useState<Plan[]>([]);
+  const [directVisible, setDirectVisible] = useState(!nowPayments);
   const [planId, setPlanId] = useState("");
   const [network, setNetwork] = useState<(typeof networks)[number]>("TRC20");
   const [payment, setPayment] = useState<Payment | null>(null);
@@ -229,6 +233,11 @@ export function PremiumPaymentForm({
   }, [initialBillingPeriod]);
 
   useEffect(() => {
+    if (!directVisible) return;
+    if (payment) {
+      setRestoringPayment(false);
+      return;
+    }
     const controller = new AbortController();
     fetch(`/api/payments/my?pendingAutomatic=${initialBillingPeriod}`, { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
@@ -241,10 +250,10 @@ export function PremiumPaymentForm({
         if (!controller.signal.aborted) setRestoringPayment(false);
       });
     return () => controller.abort();
-  }, [initialBillingPeriod]);
+  }, [directVisible, initialBillingPeriod, payment]);
 
   useEffect(() => {
-    if (!payment || redirectingToDashboard) {
+    if (!directVisible || !payment || redirectingToDashboard) {
       return;
     }
 
@@ -306,7 +315,7 @@ export function PremiumPaymentForm({
       active = false;
       window.clearInterval(interval);
     };
-  }, [payment, redirectingToDashboard, router, text.confirmed]);
+  }, [directVisible, payment, redirectingToDashboard, router, text.confirmed]);
 
   const selectedPlan = useMemo(
     () => plans.find((plan) => plan.id === planId) || null,
@@ -317,10 +326,9 @@ export function PremiumPaymentForm({
     setSigningOut(true);
 
     try {
-      await signOut();
-      setLanguage("en");
-      const redirectPath = `${window.location.pathname}${window.location.search}`;
-      window.location.assign(`/login?redirect=${encodeURIComponent(redirectPath)}`);
+      const result = await signOut();
+      if (result.error || !result.data?.success) throw new Error();
+      window.location.replace("/");
     } catch {
       setSigningOut(false);
       toast.error("Failed to sign out.");
@@ -414,12 +422,12 @@ export function PremiumPaymentForm({
   return (
     <div className="min-h-screen bg-white text-slate-950 dark:bg-black dark:text-white">
       <header className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-black">
-        <div className="mx-auto flex h-16 w-full max-w-5xl items-center justify-between px-4 sm:px-6">
+        <div className="mx-auto flex min-h-16 flex-wrap gap-2 py-2 w-full max-w-5xl items-center justify-between px-4 sm:px-6">
           <div>
             <p className="text-sm font-semibold text-slate-950 dark:text-white">{text.headerTitle}</p>
             <p className="text-xs text-slate-500 dark:text-slate-400">{text.headerSubtitle}</p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <Button
               asChild
               type="button"
@@ -456,13 +464,14 @@ export function PremiumPaymentForm({
               {text.accessPaused}
             </p>
           )}
-          {showPaymentOptions && (
+          {showPaymentOptions && directVisible && (
             <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600 dark:text-slate-400">
               {automaticNetwork ? text.automaticSubtitle : text.subtitle}
             </p>
           )}
         </div>
 
+        <CryptoBilling enabled={nowPayments} onDirectChange={setDirectVisible} plans={plans} selected={planId} select={setPlanId}>
         <section aria-busy={restoringPayment} className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#050505] sm:p-6">
           {restoringPayment && <p className="text-sm text-slate-600 dark:text-slate-400" role="status">{text.loadingPayment}</p>}
           {showPaymentOptions && <>
@@ -657,6 +666,7 @@ export function PremiumPaymentForm({
             </p>
           )}
         </section>
+        </CryptoBilling>
       </main>
     </div>
   );

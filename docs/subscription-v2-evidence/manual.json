@@ -1,0 +1,55 @@
+{
+  "Free": {
+    "usage": 200,
+    "build": 403,
+    "check": 403,
+    "usageAfter": 200,
+    "unchanged": true
+  },
+  "COACH_90D": {
+    "usage": 200,
+    "build": 201,
+    "check": 201,
+    "save": 200,
+    "stale": 409,
+    "history": 200,
+    "historyMatch": true,
+    "analytics": 200,
+    "available": [
+      "\"winRate\"",
+      "\"totalTrades\"",
+      "\"profitFactor\"",
+      "\"averageRR\"",
+      "\"session\"",
+      "\"sessions\""
+    ],
+    "london": 200,
+    "scoped": true,
+    "bookStudio": 200,
+    "usageAfter": 200,
+    "unchanged": true
+  },
+  "FULL_PATH_90D": {
+    "usage": 200,
+    "build": 201,
+    "check": 201,
+    "save": 200,
+    "stale": 409,
+    "history": 200,
+    "historyMatch": true,
+    "analytics": 200,
+    "available": [
+      "\"winRate\"",
+      "\"totalTrades\"",
+      "\"profitFactor\"",
+      "\"averageRR\"",
+      "\"session\"",
+      "\"sessions\""
+    ],
+    "london": 200,
+    "scoped": true,
+    "bookStudio": 200,
+    "usageAfter": 200,
+    "unchanged": true
+  }
+}

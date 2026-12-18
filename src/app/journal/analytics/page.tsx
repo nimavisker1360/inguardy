@@ -1,4 +1,7 @@
 "use client";
+import { displayRR } from "@/lib/risk-reward";
+import {useClock} from "@/components/LocalTime";
+import {AIUsageIndicator,useAiAccess,refreshCredits} from "@/components/AIUsageIndicator";
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -282,7 +285,7 @@ const EMPTY_ANALYTICS: JournalAnalyticsResponse = {
     averageWin: 0,
     averageLoss: 0,
     profitFactor: null,
-    averageRR: 0,
+    averageRR: null,
     bestTrade: null,
     worstTrade: null,
     maxDrawdown: 0,
@@ -1211,24 +1214,7 @@ function tradeDateKey(trade: JournalTradeOption | null) {
   return Number.isNaN(date.getTime()) ? null : date.toISOString().slice(0, 10);
 }
 
-function formatDateTime(value: string | null | undefined) {
-  if (!value) {
-    return "N/A";
-  }
 
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return "N/A";
-  }
-
-  return date.toLocaleString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
 
 function firstString(value: string | null | undefined) {
   const text = String(value || "").trim();
@@ -1875,6 +1861,7 @@ function TradeAnalysisTable({
   exitScreenshotUrl: string | null;
   selectedTradeDate: string | null;
 }) {
+  const {format}=useClock(); const formatDateTime=(v?:string|null)=>v?format(v):"—";
   const { language } = useLanguage();
   const isFa = language === "fa";
   const labels = isFa
@@ -1921,7 +1908,7 @@ function TradeAnalysisTable({
         next: "Quick read",
       };
   const pnl = selectedTrade ? toFiniteNumber(selectedTrade.profitLoss) : analytics.overview.totalNetPnl;
-  const rr = selectedTrade ? toFiniteNumber(selectedTrade.rr) : analytics.overview.averageRR;
+  const rr = selectedTrade ? selectedTrade.rr == null || String(selectedTrade.rr).trim() === "" || !Number.isFinite(Number(selectedTrade.rr)) ? null : Number(selectedTrade.rr) : analytics.overview.averageRR;
   const resultTone = valueTone(pnl);
   const resultLabel =
     resultTone === "profit" ? labels.positive : resultTone === "loss" ? labels.negative : labels.flat;
@@ -1940,7 +1927,7 @@ function TradeAnalysisTable({
   ].filter(Boolean).length;
   const evidenceTone = evidenceCount >= 3 ? "profit" : evidenceCount >= 1 ? "amber" : "loss";
   const contextTone = contextCount >= 3 ? "profit" : contextCount >= 1 ? "amber" : "loss";
-  const rrTone = rr >= 1.5 ? "profit" : rr > 0 ? "amber" : "neutral";
+  const rrTone = rr == null ? "neutral" : rr >= 1.5 ? "profit" : rr > 0 ? "amber" : "neutral";
   const sampleTone = analytics.overview.totalTrades >= 20 ? "profit" : analytics.overview.totalTrades > 0 ? "amber" : "neutral";
   const quickRead =
     resultTone === "profit"
@@ -1978,8 +1965,8 @@ function TradeAnalysisTable({
           />
           <AnalysisSummaryCard
             label={labels.rr}
-            value={formatNumber(rr, 2)}
-            helper={rr >= 1.5 ? (isFa ? "ریسک/ریوارد قابل قبول" : "Healthy reward profile") : (isFa ? "نیازمند بررسی ریسک" : "Risk profile needs review")}
+            value={displayRR(rr)}
+            helper={rr == null ? "" : rr >= 1.5 ? (isFa ? "ریسک/ریوارد قابل قبول" : "Healthy reward profile") : (isFa ? "نیازمند بررسی ریسک" : "Risk profile needs review")}
             tone={rrTone}
           />
           <AnalysisSummaryCard
@@ -2008,7 +1995,7 @@ function TradeAnalysisTable({
               />
               <AnalysisTableRow
                 topic={labels.rr}
-                value={formatNumber(rr, 2)}
+                value={displayRR(rr)}
                 meaning={isFa ? "هرچه بالاتر باشد، پاداش نسبت به ریسک بهتر بوده است." : "Higher values mean better reward compared with risk."}
                 tone={rrTone}
               />
@@ -2248,7 +2235,7 @@ function buildWorkspaceMetrics(
   t: (key: string) => string
 ): EditableMetric[] {
   const tradePnl = trade ? toFiniteNumber(trade.profitLoss) : overview.totalNetPnl;
-  const tradeRR = trade ? toFiniteNumber(trade.rr) : overview.averageRR;
+  const tradeRR = trade ? trade.rr == null || String(trade.rr).trim() === "" || !Number.isFinite(Number(trade.rr)) ? null : Number(trade.rr) : overview.averageRR;
 
   return [
     { id: "netPnl", label: t("journal.analytics.netPnl"), value: formatMoney(tradePnl), tone: valueTone(tradePnl) },
@@ -2266,8 +2253,8 @@ function buildWorkspaceMetrics(
     { id: "grossLoss", label: t("journal.analytics.grossLoss"), value: formatMoney(trade ? Math.abs(Math.min(tradePnl, 0)) : overview.grossLoss), tone: "loss" },
     { id: "winRate", label: t("journal.analytics.winRate"), value: formatPercent(overview.winRate), tone: "blue" },
     { id: "profitFactor", label: t("journal.analytics.profitFactor"), value: formatNumber(overview.profitFactor, 2), tone: "amber" },
-    { id: "plannedR", label: t("journal.analytics.plannedRMultiple"), value: formatNumber(overview.averageRR, 2), tone: "amber" },
-    { id: "realizedR", label: t("journal.analytics.realizedRMultiple"), value: formatNumber(tradeRR, 2), tone: valueTone(tradeRR) },
+    { id: "plannedR", label: t("journal.analytics.plannedRMultiple"), value: displayRR(overview.averageRR), tone: "amber" },
+    { id: "realizedR", label: t("journal.analytics.realizedRMultiple"), value: displayRR(tradeRR), tone: valueTone(tradeRR) },
     { id: "maxDrawdown", label: t("journal.analytics.maxDrawdown"), value: formatMoney(overview.maxDrawdown), tone: "loss" },
   ];
 }
@@ -3052,6 +3039,7 @@ function WeeklyBreakdownTable({
 }
 
 function WeeklyAIReportPanel({ filters }: { filters: Filters }) {
+  const allowed=useAiAccess(false, "Weekly Report");
   const { language } = useLanguage();
   const isFa = language === "fa";
   const [report, setReport] = useState<WeeklyAIReport | null>(null);
@@ -3166,7 +3154,7 @@ function WeeklyAIReportPanel({ filters }: { filters: Filters }) {
     try {
       await loadReport("POST", controller.signal);
     } finally {
-      if (aiRequest.current === controller) aiRequest.current = null;
+      refreshCredits();if (aiRequest.current === controller) aiRequest.current = null;
     }
   }
 
@@ -3194,7 +3182,7 @@ function WeeklyAIReportPanel({ filters }: { filters: Filters }) {
         <button
           type="button"
           onClick={() => void generateAiReport()}
-          disabled={loading || !report?.ready}
+          disabled={!allowed||loading || !report?.ready}
           className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg border border-slate-700 px-3 text-sm font-semibold text-slate-200 transition hover:border-sky-500 hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
         >
           {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />}
@@ -3208,6 +3196,7 @@ function WeeklyAIReportPanel({ filters }: { filters: Filters }) {
           <span>{error}</span>
         </div>
       ) : null}
+      <AIUsageIndicator feature="Weekly Report"/>
       {loading && !report ? (
         <div className="mt-5 grid gap-3 md:grid-cols-4">
           {Array.from({ length: 4 }, (_, index) => (
@@ -3514,7 +3503,7 @@ export default function JournalAnalyticsPage() {
     { label: t("journal.analytics.winRate"), value: formatPercent(overview.winRate), icon: <Target className="h-4 w-4" />, tone: "blue" },
     { label: t("journal.analytics.profitFactor"), value: formatNumber(overview.profitFactor, 2), icon: <BarChart3 className="h-4 w-4" />, tone: "blue" },
     { label: isFa ? "کل معاملات بسته‌شده" : "Total closed trades", value: formatNumber(overview.totalTrades, 0), icon: <BarChart3 className="h-4 w-4" />, tone: "blue" },
-    { label: t("journal.analytics.averageRr"), value: formatNumber(overview.averageRR, 2), icon: <Target className="h-4 w-4" />, tone: "amber" },
+    { label: t("journal.analytics.averageRr"), value: displayRR(overview.averageRR), icon: <Target className="h-4 w-4" />, tone: "amber" },
     { label: t("journal.analytics.maxDrawdown"), value: formatMoney(overview.maxDrawdown), icon: <ArrowDown className="h-4 w-4" />, tone: "loss" },
   ];
 
@@ -3542,6 +3531,7 @@ export default function JournalAnalyticsPage() {
           <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
             <div>
               <h1 className="text-2xl font-semibold text-slate-950 dark:text-white">Analytics</h1>
+              <Link className="text-sm font-semibold text-blue-600 dark:text-blue-300" href={"/journal/analytics/discipline?accountId=" + encodeURIComponent(filters.accountId || "")}>Strategy Discipline Analytics →</Link>
               <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
                 {isFa ? `حساب فعال: ${selectedAccountLabel} · بازه: ${selectedRangeLabel}` : `Active account: ${selectedAccountLabel} · Date range: ${selectedRangeLabel}`}
               </p>

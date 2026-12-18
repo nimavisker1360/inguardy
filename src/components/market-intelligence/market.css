@@ -33,10 +33,15 @@ html[data-dashboard-theme="dark"] .market-workspace {
   --mi-warning: #f5c675;
 }
 .market-workspace:fullscreen { background: var(--mi-bg); overflow: auto; padding: 16px; }
-.market-workspace:fullscreen .market-replay-controls,
-.market-workspace.fixed .market-replay-controls { top: 0; }
+.market-radar:fullscreen .market-radar-status,
+.market-radar.fixed .market-radar-status { top: 0; }
+.market-radar-chart { scroll-margin-top: 9rem; }
+.market-radar:fullscreen .market-radar-chart,
+.market-radar.fixed .market-radar-chart { scroll-margin-top: 5rem; }
 .market-workspace a:focus-visible, .market-workspace button:focus-visible,
-.market-workspace select:focus-visible, .market-workspace input:focus-visible {
+.market-workspace select:focus-visible, .market-workspace input:focus-visible,
+.market-radar summary:focus-visible, .market-radar textarea:focus-visible,
+.market-radar [tabindex]:focus-visible {
   outline: 2px solid var(--mi-accent);
   outline-offset: 2px;
 }
@@ -78,4 +83,8 @@ html[data-dashboard-theme="dark"] .market-workspace select, html[data-dashboard-
 @media (max-width: 479px) {
   .market-order-book td, .market-order-book th { padding-inline: 0.5rem; }
   .market-order-book td { font-variant-numeric: tabular-nums; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .market-radar * { scroll-behavior: auto; transition-duration: 0s; }
 }

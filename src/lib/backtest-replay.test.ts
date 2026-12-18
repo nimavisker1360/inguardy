@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildReplayWithChartHistory, buildReplayWindow, replayCandleEnd, replayChartWindow, replayFetchLimit, replayHistoryLimit, visibleReplayChartCandles } from "./backtest-replay";
+import { buildReplayWithChartHistory, buildReplayWindow, loadReplayBatches, replayCandleEnd, replayChartWindow, replayFetchLimit, replayHistoryLimit, visibleReplayChartCandles } from "./backtest-replay";
 
 function candles(count: number, intervalMinutes: number) {
   return Array.from({ length: count }, (_, index) => ({
@@ -58,6 +58,35 @@ test("extends the chart for legacy sessions and uses only history present in an 
   assert.equal(shortImport.replayStartIndex, 80);
   assert.equal(shortImport.candles.length - shortImport.replayStartIndex, 320);
   assert.equal(shortImport.chartHistory.length, 0);
+});
+
+test("long M15 replays show months of history and keep playback candles hidden", () => {
+  for (const size of [2000, 5000, 10000]) {
+    const input = candles(replayFetchLimit("M15", 7, size), 15);
+    const result = buildReplayWithChartHistory(input, "M15", size, 7);
+    assert.deepEqual([...result.chartHistory, ...result.candles.slice(0, result.replayStartIndex)], input.slice(0, size));
+    assert.deepEqual(result.candles.slice(result.replayStartIndex), input.slice(-size));
+  }
+});
+
+test("a short daily archive still has both past history and hidden playback", () => {
+  const input = candles(1786, 1440);
+  const result = buildReplayWithChartHistory(input, "D1", 10000, 7, true);
+  assert.equal(result.chartHistory.length + result.replayStartIndex, 893);
+  assert.deepEqual(result.candles.slice(result.replayStartIndex), input.slice(893));
+});
+
+test("broker pages respect the MT5 limit and have no overlaps across market closures", async () => {
+  const input = candles(30000, 15).filter(row => ![0, 6].includes(new Date(row.time).getUTCDay()));
+  const end = new Date(replayCandleEnd(input.at(-1)!, "M15"));
+  const sizes: number[] = [];
+  const result = await loadReplayBatches(end, 20000, async (cutoff, size) => {
+    sizes.push(size);
+    return input.filter(row => Date.parse(row.time) < cutoff.getTime()).slice(-size);
+  });
+  assert.deepEqual(sizes, [4000, 4000, 4000, 4000, 4000]);
+  assert.deepEqual(result, input.slice(-20000));
+  assert.deepEqual(await loadReplayBatches(end, 20000, async () => input.slice(-150)), input.slice(-150));
 });
 
 test("keeps legacy session indices and handles limited data", () => {

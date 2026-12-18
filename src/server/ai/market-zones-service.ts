@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { generateGeminiJson } from "@/server/ai/gemini-client";
+import {invalidResult} from './meter'
+import { generateOpenAiJson } from "@/server/ai/openai-client";
 import { AiQuotaError } from "@/server/ai/daily-quota";
 import {
   getLatestCandles,
@@ -155,7 +156,7 @@ async function explainMarketZonesWithGemini({
   historical: boolean;
 }) {
   const prompt = buildZonesPrompt({ symbol, timeframe, result, historical });
-  const responseText = await generateGeminiJson(prompt, {
+  const responseText = await generateOpenAiJson(prompt, { feature:"Market Zones",
     userId,
     language,
     systemInstruction: MARKET_ZONES_SYSTEM_INSTRUCTION,
@@ -211,6 +212,7 @@ export async function analyzeMarketZones({
     historical: Boolean(historicalCandles),
   }).catch((error: unknown) => {
     if (error instanceof AiQuotaError) throw error;
+    invalidResult()
     return buildFallbackSummary(resultBase, language);
   });
 

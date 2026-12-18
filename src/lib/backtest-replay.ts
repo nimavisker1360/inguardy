@@ -1,5 +1,9 @@
 import type { Candle, MarketTimeframe } from "../server/market/market-data-service";
 
+export const REPLAY_SIZES = [300, 500, 1000, 2000, 5000, 10000] as const;
+export const MAX_REPLAY_SIZE = Math.max(...REPLAY_SIZES);
+export const LEGACY_REPLAY_SIZE = 1000;
+
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 const INTERVAL_MINUTES: Record<MarketTimeframe, number> = {
   M5: 5, M15: 15, H1: 60, H4: 240, D1: 1440,
@@ -72,10 +76,32 @@ export function replayFetchLimit(timeframe: MarketTimeframe, historyDays: 0 | 7,
   return replayCount + Math.max(replayCount, replayHistoryLimit(timeframe, historyDays));
 }
 
+// MT5 accepts at most 4000 bars per call. The next batch ends at the oldest
+// candle's open, so it contains only earlier closed bars, even across weekends.
+export async function loadReplayBatches(
+  end: Date, limit: number, load: (end: Date, size: number) => Promise<Candle[] | null>,
+) {
+  const batchSize = 4000;
+  let candles: Candle[] | null = null;
+  let cutoff = end;
+  while ((candles?.length ?? 0) < limit) {
+    const size = Math.min(batchSize, limit - (candles?.length ?? 0));
+    const batch = await load(cutoff, size);
+    if (!batch?.length) return candles ?? batch;
+    if (Date.parse(batch[batch.length - 1].time) >= cutoff.getTime()) break;
+    candles = candles ? [...batch, ...candles] : batch;
+    if (batch.length < size) break;
+    cutoff = new Date(batch[0].time);
+  }
+  return candles;
+}
+
 export function buildReplayWithChartHistory(
   candles: Candle[], timeframe: MarketTimeframe, replayCount: number, historyDays: 0 | 7, imported = false,
 ) {
-  // Preserve the original playback window so saved position indices keep referring to the same candles.
+  // Split a short archive between visible and hidden candles for the new sizes.
+  // Keep the legacy split unchanged so saved position indices stay valid.
+  if (replayCount > LEGACY_REPLAY_SIZE) replayCount = Math.min(replayCount, Math.floor(candles.length / 2));
   const playback = candles.slice(-(replayCount + replayHistoryLimit(timeframe, historyDays)));
   const count = imported && playback.length <= replayCount
     ? playback.length - Math.min(80, Math.floor(playback.length / 4))

@@ -1,4 +1,5 @@
 "use client";
+import {LocalTime} from "@/components/LocalTime";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
@@ -327,9 +328,8 @@ export function BacktestReportsWorkspace() {
   const summary = history?.summary;
   const timeframeBreakdown = history?.breakdown.filter((item) => item.type === "timeframe") ?? [];
   const playbookBreakdown = history?.breakdown.filter((item) => item.type === "playbook") ?? [];
-  const locale = language === "fa" ? "fa-IR" : "en-US";
   const formatDate = (value: string | null) => value
-    ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value))
+    ? <LocalTime value={value}/>
     : "—";
   const metricCards: Array<{ label: string; value: string | number; icon: LucideIcon; color: string }> = [
     { label: t.sessions, value: summary?.sessions ?? 0, icon: BarChart3, color: "text-blue-600 bg-blue-50 dark:bg-blue-500/10" },

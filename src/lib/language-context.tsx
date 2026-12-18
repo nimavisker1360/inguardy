@@ -113,6 +113,37 @@ function translationsMatchLanguage(
   return lang === "fa" ? direction === "rtl" : direction === "ltr";
 }
 
+function translateFrom(source: Record<string, unknown>, key: string): string | null {
+  if (!key) return "";
+  let value: unknown = source;
+  for (const part of key.split(".")) {
+    if (!value || typeof value !== "object" || !(part in value)) return null;
+    value = (value as Record<string, unknown>)[part];
+  }
+  return typeof value === "string" ? value : null;
+}
+
+export function translateFor(language: Language, key: string) {
+  return translateFrom(bundledTranslations[language], key) ?? key;
+}
+
+const englishContext: LanguageContextType = {
+  language: "en",
+  setLanguage: () => {},
+  t: (key) => translateFrom(bundledTranslations.en, key) ?? key,
+};
+
+export function EnglishLanguageScope({ children }: { children: React.ReactNode }) {
+  return <LanguageContext.Provider value={englishContext}>{children}</LanguageContext.Provider>;
+}
+
+export function LearningLanguageScope({ language, children }: { language: Language; children: React.ReactNode }) {
+  const parent = useLanguage();
+  return <LanguageContext.Provider value={{ ...parent, language, t: key => translateFor(language, key) }}>
+    {children}
+  </LanguageContext.Provider>;
+}
+
 export function LanguageProvider({
   children,
   initialLanguage = DEFAULT_LANGUAGE,
@@ -162,28 +193,6 @@ export function LanguageProvider({
     );
     persistLanguage(language);
   }, [language]);
-
-  const translateFrom = (
-    source: Record<string, unknown>,
-    key: string
-  ): string | null => {
-    if (typeof key !== "string" || key.length === 0) {
-      return "";
-    }
-
-    const keys = key.split(".");
-    let result: unknown = source;
-
-    for (const k of keys) {
-      if (result && typeof result === "object" && k in result) {
-        result = (result as Record<string, unknown>)[k];
-      } else {
-        return null;
-      }
-    }
-
-    return typeof result === "string" ? result : null;
-  };
 
   // Translation function that handles nested keys.
   const t = (key: string): string => {

@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { analyticsTradeInclude, buildTradeAnalytics } from "@/lib/analytics/tradeAnalytics";
 import prisma from "@/lib/prisma";
-import { generateGeminiText, type GeminiTextMessage } from "@/server/ai/gemini-client";
+import { generateOpenAiText, type OpenAiTextMessage } from "@/server/ai/openai-client";
 
 export type JournalChatMessage = {
   role: "user" | "assistant";
@@ -295,11 +295,11 @@ Prefer a short direct answer, then 2-5 actionable bullets. Do not mention intern
 
 PRIVATE JOURNAL CONTEXT:
 ${JSON.stringify(context)}`;
-  const messages: GeminiTextMessage[] = input.messages.map((message) => ({
-    role: message.role === "assistant" ? "model" : "user",
+  const messages: OpenAiTextMessage[] = input.messages.map((message) => ({
+    role: message.role,
     text: message.content,
   }));
-  const answer = await generateGeminiText(messages, {
+  const answer = await generateOpenAiText(messages, { feature:"AI Assistant",
     userId: input.userId,
     language: input.language,
     systemInstruction,

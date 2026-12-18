@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { CandlestickSeries, ColorType, CrosshairMode, createChart, createSeriesMarkers, LineSeries, type AutoscaleInfoProvider, type IChartApi, type ISeriesApi, type ISeriesMarkersPluginApi, type Time, type UTCTimestamp } from "lightweight-charts";
 import type { Candle } from "@/lib/market-intelligence/types";
 
@@ -13,8 +13,8 @@ const theme = (dark: boolean) => ({
   rightPriceScale: { borderColor: dark ? "#303c4c" : "#dce5ef", scaleMargins: { top: 0.09, bottom: 0.09 } },
 });
 
-export function MarketChart({ candles, bands = [], line = false, precision = 5, fitKey, follow = false, scalePrices = [], height = "h-[350px] sm:h-[465px]", empty, badge, highlightedTime }:
-  { candles: Candle[]; bands?: PriceBand[]; line?: boolean; precision?: number; fitKey: string; follow?: boolean; scalePrices?: number[]; height?: string; empty?: string; badge?: string; highlightedTime?: number }) {
+export function MarketChart({ candles, bands = [], line = false, precision = 5, fitKey, follow = false, scalePrices = [], height = "h-[350px] sm:h-[465px]", empty, badge, highlightedTime, highlightRequest, heatmapHelp }:
+  { candles: Candle[]; bands?: PriceBand[]; line?: boolean; precision?: number; fitKey: string; follow?: boolean; scalePrices?: number[]; height?: string; empty?: string; badge?: string; highlightedTime?: number; highlightRequest?: number; heatmapHelp?: string }) {
   const host = useRef<HTMLDivElement>(null);
   const overlay = useRef<HTMLCanvasElement>(null);
   const chart = useRef<Chart | null>(null);
@@ -23,6 +23,7 @@ export function MarketChart({ candles, bands = [], line = false, precision = 5, 
   const lastFit = useRef("");
   const [tooltip, setTooltip] = useState<string>();
   const [ready, setReady] = useState(false);
+  const helpId = useId();
 
   useEffect(() => {
     if (!host.current || !overlay.current) return;
@@ -45,6 +46,7 @@ export function MarketChart({ candles, bands = [], line = false, precision = 5, 
     chart.current = { api, candles: candleSeries, line: lineSeries, markers: createSeriesMarkers(candleSeries) };
     setReady(true);
     let frame = 0;
+    let keyboardZone = -1;
     let zones: { x: number; y: number; w: number; h: number; detail: string }[] = [];
 
     function draw() {
@@ -114,10 +116,26 @@ export function MarketChart({ candles, bands = [], line = false, precision = 5, 
       const zone = point && zones.findLast(region => point.x >= region.x && point.x <= region.x + region.w && point.y >= region.y && point.y <= region.y + region.h);
       setTooltip(zone ? zone.detail : undefined);
     };
+    function focusHeatmap() {
+      keyboardZone = zones.length - 1;
+      setTooltip(zones[keyboardZone]?.detail);
+    }
+    function browseHeatmap(event: KeyboardEvent) {
+      if (event.key === "Escape") setTooltip(undefined);
+      if (!zones.length || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+      event.preventDefault();
+      keyboardZone = (keyboardZone + (event.key === "ArrowUp" ? 1 : -1) + zones.length) % zones.length;
+      setTooltip(zones[keyboardZone]?.detail);
+    }
+    const hideTooltip = () => setTooltip(undefined);
     const observer = new ResizeObserver(requestDraw);
     observer.observe(element);
     api.timeScale().subscribeVisibleLogicalRangeChange(requestDraw);
     api.subscribeCrosshairMove(crosshair);
+    api.subscribeClick(crosshair);
+    element.addEventListener("focus", focusHeatmap);
+    element.addEventListener("blur", hideTooltip);
+    element.addEventListener("keydown", browseHeatmap);
     element.addEventListener("pointermove", requestDraw);
     element.addEventListener("wheel", requestDraw, { passive: true });
     const themeObserver = new MutationObserver(() => {
@@ -132,7 +150,11 @@ export function MarketChart({ candles, bands = [], line = false, precision = 5, 
       themeObserver.disconnect();
       element.removeEventListener("pointermove", requestDraw);
       element.removeEventListener("wheel", requestDraw);
+      element.removeEventListener("focus", focusHeatmap);
+      element.removeEventListener("blur", hideTooltip);
+      element.removeEventListener("keydown", browseHeatmap);
       api.unsubscribeCrosshairMove(crosshair);
+      api.unsubscribeClick(crosshair);
       api.remove();
       chart.current = null;
       lastFit.current = "";
@@ -141,6 +163,7 @@ export function MarketChart({ candles, bands = [], line = false, precision = 5, 
 
   useEffect(() => {
     mode.current = { line, bands, candles, scalePrices };
+    if (!bands.length) setTooltip(undefined);
     updateOverlay.current();
   }, [line, bands, candles, scalePrices]);
 
@@ -156,7 +179,9 @@ export function MarketChart({ candles, bands = [], line = false, precision = 5, 
       lastFit.current = fitKey;
       item.api.timeScale().fitContent();
     } else if (follow && candles.length) {
-      item.api.timeScale().scrollToRealTime();
+      const scale = item.api.timeScale();
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) scale.scrollToPosition(scale.options().rightOffset, false);
+      else scale.scrollToRealTime();
     }
     updateOverlay.current();
   }, [candles, fitKey, follow, line, precision, ready]);
@@ -174,11 +199,13 @@ export function MarketChart({ candles, bands = [], line = false, precision = 5, 
     if (!range || (selectedIndex >= range.from + 1 && selectedIndex <= range.to - 1)) return;
     const half = Math.max(4, (range.to - range.from) / 2);
     scale.setVisibleLogicalRange({ from: selectedIndex - half, to: selectedIndex + half });
-  }, [highlightedTime, selectedIndex, ready]);
+  }, [highlightedTime, selectedIndex, ready, highlightRequest]);
 
   return (
     <div dir="ltr" className={`relative isolate overflow-hidden bg-[var(--mi-chart)] ${height}`}>
-      <div aria-label="Interactive market chart" data-highlighted-time={selectedIndex < 0 ? undefined : highlightedTime} className="absolute inset-0" ref={host} />
+      <div aria-label="Interactive market chart" aria-describedby={heatmapHelp ? helpId : undefined} tabIndex={heatmapHelp ? 0 : undefined}
+        data-highlighted-time={selectedIndex < 0 ? undefined : highlightedTime} className="absolute inset-0 focus-visible:outline-offset-[-3px]" ref={host} />
+      {heatmapHelp && <p id={helpId} className="sr-only">{heatmapHelp}</p>}
       <canvas ref={overlay} className="pointer-events-none absolute left-0 top-0" aria-hidden="true" />
       {badge && <span className="pointer-events-none absolute left-3 top-3 max-w-[85%] rounded bg-[var(--mi-card)] px-2 py-1 text-[10px] font-semibold text-[var(--mi-text)] shadow-sm">{badge}</span>}
       {!candles.length && <div className="pointer-events-none absolute inset-0 grid place-items-center p-5"><span className="rounded-lg border border-[var(--mi-border)] bg-[var(--mi-card)] p-3 text-center text-sm text-[var(--mi-muted)]">{empty ?? "Waiting for observations"}</span></div>}

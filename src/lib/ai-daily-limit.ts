@@ -17,8 +17,8 @@ export function aiDailyLimitLabel(limit: number, language: "en" | "fa") {
 }
 
 export const aiDailyResetLabel = {
-  en: "The shared AI allowance for paid plans resets at midnight Tehran time.",
-  fa: "سهمیه مشترک هوش مصنوعی در اشتراک پولی هر شب ساعت ۰۰:۰۰ به وقت تهران تازه می‌شود.",
+  en: "Paid plans share AI credits across features. See AI Analysis Credits for the next reset in your time zone.",
+  fa: "اعتبار امکانات هوش مصنوعی مشترک است. زمان تمدید را به وقت محلی در بخش اعتبار تحلیل ببینید.",
 };
 
 export const aiTrialLimitLabel = {

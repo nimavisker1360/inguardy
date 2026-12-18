@@ -1,0 +1,31 @@
+{
+  "redirect": "/assessment",
+  "points": [
+    {
+      "w": 390,
+      "i": 20,
+      "top": 82,
+      "front": true
+    },
+    {
+      "w": 390,
+      "i": 52,
+      "top": 82,
+      "front": true
+    },
+    {
+      "w": 1440,
+      "i": 20,
+      "top": 82,
+      "front": true
+    },
+    {
+      "w": 1440,
+      "i": 52,
+      "top": 82,
+      "front": true
+    }
+  ],
+  "catalogSame": true,
+  "includesMethods": true
+}

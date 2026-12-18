@@ -1,4 +1,5 @@
 "use client";
+import {LocalTime} from "@/components/LocalTime";
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -41,17 +42,14 @@ function formatTrialPlanTitle(subscription: SubscriptionDashboardState, language
   return `${remainingDays} ${subscription.daysRemaining === 1 ? "day" : "days"} left from your ${totalDays}-day plan`;
 }
 
-function formatSubscriptionDate(value: string, language: "en" | "fa") {
+function formatSubscriptionDate(value: string) {
   const date = new Date(value);
 
   if (Number.isNaN(date.getTime())) {
     return "";
   }
 
-  return new Intl.DateTimeFormat(language === "fa" ? "fa-IR-u-ca-gregory" : "en-US", {
-    month: "short",
-    day: "numeric",
-  }).format(date);
+  return <LocalTime value={date} part="date"/>;
 }
 
 export function SubscriptionStatusBanner({
@@ -88,7 +86,7 @@ export function SubscriptionStatusBanner({
     ? formatSubscriptionDays(subscription.daysRemaining, language)
     : "";
   const dateLabel = showSubscriptionDetails
-    ? formatSubscriptionDate(subscription.expiresAt, language)
+    ? formatSubscriptionDate(subscription.expiresAt)
     : "";
   const detailTitle = showSubscriptionDetails
     ? subscription.isTrial
@@ -96,8 +94,8 @@ export function SubscriptionStatusBanner({
         ? "زمان باقی مانده دوره آزمایشی"
         : "Trial time left"
       : language === "fa"
-        ? "تمدید اشتراک"
-        : "Subscription renewal"
+        ? "انقضای اشتراک"
+        : "Subscription expiration"
     : "";
   const datePrefix = showSubscriptionDetails
     ? subscription.isTrial
@@ -105,8 +103,8 @@ export function SubscriptionStatusBanner({
         ? "پایان"
         : "Ends"
       : language === "fa"
-        ? "تمدید"
-        : "Renews"
+        ? "انقضا"
+        : "Expires on"
     : "";
 
   useEffect(() => {

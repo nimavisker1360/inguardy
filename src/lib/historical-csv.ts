@@ -1,10 +1,12 @@
 import type { Candle, MarketTimeframe } from "@/server/market/market-data-service";
 
-export const historicalFrameMs: Record<MarketTimeframe, number> = {
+type HistoricalFrame = MarketTimeframe | "M1" | "M30" | "W1";
+export const historicalFrameMs: Record<HistoricalFrame, number> = {
+  M1: 60_000, M30: 1_800_000, W1: 604_800_000,
   M5: 300_000, M15: 900_000, H1: 3_600_000, H4: 14_400_000, D1: 86_400_000,
 };
 
-export function historicalCandlesFitFrame(candles: Candle[], frame: MarketTimeframe) {
+export function historicalCandlesFitFrame(candles: Candle[], frame: HistoricalFrame) {
   const interval = historicalFrameMs[frame];
   let matching = false;
   for (let index = 1; index < candles.length; index++) {
@@ -21,9 +23,9 @@ type HistoricalCsvOptions = {
   skipFormingCandle?: boolean;
 };
 
-function readCandleTime(source: string, frame: MarketTimeframe, offsetMs: number) {
+function readCandleTime(source: string, frame: HistoricalFrame, offsetMs: number) {
   let stamp = source.replace(/^(\d{4})\.(\d{2})\.(\d{2})/, "$1-$2-$3").replace(/\s+/, "T");
-  if (frame === "D1" && /^\d{4}-\d{2}-\d{2}$/.test(stamp)) stamp += "T00:00:00";
+  if ((frame === "D1" || frame === "W1") && /^\d{4}-\d{2}-\d{2}$/.test(stamp)) stamp += "T00:00:00";
   const parts = /^(\d{4}-\d{2}-\d{2})T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})?$/i.exec(stamp);
   if (!parts) return NaN;
   const calendar = new Date(`${parts[1]}T00:00:00Z`);
@@ -31,7 +33,7 @@ function readCandleTime(source: string, frame: MarketTimeframe, offsetMs: number
   return parts[2] ? Date.parse(stamp) : Date.parse(stamp + "Z") - offsetMs;
 }
 
-export function parseHistoricalCsv(content: string, frame: MarketTimeframe, options: HistoricalCsvOptions = {}) {
+export function parseHistoricalCsv(content: string, frame: HistoricalFrame, options: HistoricalCsvOptions = {}) {
   const lines = content.replace(/^\uFEFF/, "").trim().split(/\r?\n/).filter(line => line.trim());
   const header = lines.shift() ?? "";
   const delimiter = header.includes("\t") ? "\t" : header.includes(";") ? ";" : ",";
@@ -41,6 +43,7 @@ export function parseHistoricalCsv(content: string, frame: MarketTimeframe, opti
   const dateIndex = columns.indexOf("date");
   const clockIndex = columns.indexOf("time");
   const [openIndex, highIndex, lowIndex, closeIndex] = ["open", "high", "low", "close"].map(col => columns.indexOf(col));
+  const spreadIndex = columns.findIndex(cell => ["spread", "spread_points"].includes(cell));
   const volumeIndex = columns.findIndex(cell => ["volume", "tickvol", "tick_volume"].includes(cell));
   if (Math.min(timeIndex, openIndex, highIndex, lowIndex, closeIndex) < 0) throw new Error("Use a CSV with time, open, high, low and close columns. Volume is optional.");
   const maxCandles = options.maxCandles ?? 5_000;
@@ -56,13 +59,15 @@ export function parseHistoricalCsv(content: string, frame: MarketTimeframe, opti
     const timestamp = readCandleTime(source, frame, offset);
     const [open, high, low, close] = [openIndex, highIndex, lowIndex, closeIndex].map(column => Number(cells[column]));
     const volume = cells[volumeIndex] ? Number(cells[volumeIndex]) : undefined;
+    const spreadPoints = cells[spreadIndex] ? Number(cells[spreadIndex]) : undefined;
+    if (spreadPoints !== undefined && (!Number.isFinite(spreadPoints) || spreadPoints < 0)) throw new Error("Invalid spread on CSV row " + (index + 2));
     if (!Number.isFinite(timestamp) || timestamp > now || (!options.skipFormingCandle && timestamp + interval > now) ||
       ![open, high, low, close].every(value => Number.isFinite(value) && value > 0) ||
       high < Math.max(open, close) || low > Math.min(open, close) ||
       (volume !== undefined && (!Number.isFinite(volume) || volume < 0))) {
       throw new Error("Invalid historical candle on CSV row " + (index + 2) + ".");
     }
-    return { time: new Date(timestamp).toISOString(), open, high, low, close, ...(volume === undefined ? {} : { volume }) };
+    return { time: new Date(timestamp).toISOString(), open, high, low, close, ...(spreadPoints === undefined ? {} : { spreadPoints }), ...(volume === undefined ? {} : { volume }) };
   }).sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
   if (!historicalCandlesFitFrame(candles, frame)) throw new Error("The candles must be unique and match the selected timeframe.");
   const last = candles.at(-1);
@@ -71,7 +76,7 @@ export function parseHistoricalCsv(content: string, frame: MarketTimeframe, opti
   return candles;
 }
 
-export async function readHistoricalCsv(file: File, frame: MarketTimeframe, options?: HistoricalCsvOptions) {
+export async function readHistoricalCsv(file: File, frame: HistoricalFrame, options?: HistoricalCsvOptions) {
   const maxMegabytes = options?.maxCandles ? 10 : 2;
   if (file.size > maxMegabytes * 1_000_000) throw new Error(`Choose a CSV no larger than ${maxMegabytes} MB.`);
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -81,7 +86,7 @@ export async function readHistoricalCsv(file: File, frame: MarketTimeframe, opti
   return parseHistoricalCsv(new TextDecoder(encoding).decode(bytes), frame, options);
 }
 
-export function aggregateHistoricalCandles(candles: Candle[], frame: MarketTimeframe) {
+export function aggregateHistoricalCandles(candles: Candle[], frame: HistoricalFrame) {
   const interval = historicalFrameMs[frame];
   const buckets = new Map<number, Candle>();
   for (const bar of candles) {

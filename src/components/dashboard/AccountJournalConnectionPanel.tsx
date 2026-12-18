@@ -1,4 +1,5 @@
 "use client";
+import {LocalTime} from "@/components/LocalTime";
 
 import { useEffect, useState } from "react";
 import { Check, Copy, Eye, EyeOff, KeyRound, Power, RefreshCw } from "lucide-react";
@@ -38,10 +39,7 @@ function formatDate(
     return neverLabel;
   }
 
-  return new Intl.DateTimeFormat(language === "fa" ? "fa-IR" : "en-US", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(value));
+  return <LocalTime value={value}/>;
 }
 
 function toEaBaseUrl(value: string) {

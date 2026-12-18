@@ -1,199 +1,243 @@
 "use client";
-
-import { useCallback, useEffect, useState } from "react";
-import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import {
-  AdminCard,
-  EmptyState,
-  ErrorState,
-  LoadingState,
-  StatusBadge,
-  inputClass,
-} from "@/components/admin/AdminUI";
-
-const blankPlan = {
-  name: "",
-  slug: "",
-  description: "",
-  priceUSDT: "0",
-  durationDays: 30,
-  maxTrades: "",
-  maxScreenshots: "",
-  maxPlaybooks: "",
-  maxChecklists: "",
-  aiAnalysis: false,
-  advancedAnalytics: false,
-  exportEnabled: false,
-  isTrial: false,
-  isFree: false,
-  isActive: true,
+import { useEffect, useState } from "react";
+import { AdminCard, inputClass } from "@/components/admin/AdminUI";
+import { pricing } from "@/lib/billing";
+import type { Rules } from "@/server/ai/feature-rules";
+import { LocalTime } from "@/components/LocalTime";
+import { useLanguage } from "@/lib/language-context";
+type Plan = {
+  id: string;
+  name: string;
+  slug: string;
+  tier: string;
+  whopProduct: string;
+  whopVariant: string;
+  priceUSDT: string;
+  durationDays: number;
+  popular: boolean;
+  isActive: boolean;
+  aiRules: Rules;
+  aiAnalysis: boolean;
+  advancedAnalytics: boolean;
+  exportEnabled: boolean;
+  aiUnlimited: boolean;
+  displayOrder: number;
+  updatedAt: string;
+  syncAt: string;
+  syncError: string | null;
+  methods: string[];
 };
-
-function sortPlans(plans: any[]) {
-  return [...plans].sort((first, second) => {
-    if (Number(first.isTrial) !== Number(second.isTrial)) {
-      return Number(second.isTrial) - Number(first.isTrial);
-    }
-
-    if (Number(first.isFree) !== Number(second.isFree)) {
-      return Number(second.isFree) - Number(first.isFree);
-    }
-
-    return Number(first.priceUSDT || 0) - Number(second.priceUSDT || 0);
-  });
-}
-
-export default function AdminPlansPage() {
-  const [plans, setPlans] = useState<any[]>([]);
-  const [selected, setSelected] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [updatingPlanId, setUpdatingPlanId] = useState("");
-  const [error, setError] = useState("");
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
-
+const url = "/api/admin/billing/plans";
+export default function Plans() {
+  const fa = useLanguage().language === "fa",
+    t = (a: string, b: string) => (fa ? b : a);
+  const [plans, set] = useState<Plan[]>([]),
+    [selected, pick] = useState(""),
+    [busy, wait] = useState(false),
+    [error, fail] = useState(false),
+    [enabled, flag] = useState(false);
+  async function load(body?: unknown) {
+    wait(true);
+    fail(false);
     try {
-      const response = await fetch("/api/admin/plans", { cache: "no-store" });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.message || "Failed to load plans");
-      setPlans(payload.plans || []);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load plans");
+      if (
+        body &&
+        !(
+          await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          })
+        ).ok
+      )
+        throw Error();
+      const r = await fetch(url, { cache: "no-store" });
+      if (!r.ok) throw Error();
+      const data = await r.json();
+      set(data.plans);
+      flag(data.enabled);
+    } catch {
+      fail(true);
     } finally {
-      setLoading(false);
+      wait(false);
     }
-  }, []);
-
+  }
   useEffect(() => {
-    load().catch(() => undefined);
-  }, [load]);
-
-  async function save() {
-    if (!selected || saving) return;
-
-    const creating = !selected.id;
-    setSaving(true);
-
-    try {
-      const response = await fetch(creating ? "/api/admin/plans" : `/api/admin/plans/${selected.id}`, {
-        method: creating ? "POST" : "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(selected),
-      });
-      const payload = await response.json();
-      if (!response.ok) return toast.error(payload.message || "Failed to save plan");
-
-      const savedPlan = payload.plan;
-      setPlans((current) =>
-        sortPlans(
-          creating
-            ? [savedPlan, ...current]
-            : current.map((plan) => (plan.id === savedPlan.id ? savedPlan : plan))
-        )
-      );
-      toast.success("Plan saved");
-      setSelected(null);
-    } finally {
-      setSaving(false);
-    }
+    void load();
+  }, []);
+  const p = plans.find((p) => p.id === selected) ?? plans[0];
+  function patch(change: Partial<Plan>) {
+    set(plans.map((x) => (x.id === p.id ? { ...x, ...change } : x)));
   }
-
-  async function togglePlan(plan: any) {
-    if (updatingPlanId) return;
-
-    setUpdatingPlanId(plan.id);
-
-    try {
-      const response = await fetch(`/api/admin/plans/${plan.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ isActive: !plan.isActive }),
-      });
-      const payload = await response.json();
-      if (!response.ok) return toast.error(payload.message || "Failed to update plan");
-
-      setPlans((current) =>
-        current.map((item) => (item.id === payload.plan.id ? payload.plan : item))
-      );
-      toast.success(plan.isActive ? "Plan deactivated" : "Plan activated");
-    } finally {
-      setUpdatingPlanId("");
-    }
-  }
-
-  if (loading) return <LoadingState label="Loading plans" />;
-  if (error) return <ErrorState message={error} onRetry={() => load().catch(() => undefined)} />;
-
+  const discount =
+    p &&
+    pricing(
+      Number(p.priceUSDT),
+      p.durationDays,
+      Number(
+        plans.find((x) => x.tier === p.tier && x.durationDays === 30)
+          ?.priceUSDT,
+      ),
+    );
+  const btn =
+    "rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50";
   return (
-    <div className="space-y-4">
-      <div className="flex justify-end"><Button type="button" onClick={() => setSelected(blankPlan)}>Create Plan</Button></div>
-      {!plans.length ? <EmptyState label="No plans found." /> : (
-        <div className="grid gap-4 lg:grid-cols-2">
-          {plans.map((plan) => (
-            <AdminCard key={plan.id}>
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <h2 className="text-base font-semibold text-white">{plan.name}</h2>
-                  <p className="text-sm text-slate-400">{plan.slug}</p>
-                </div>
-                <div className="flex gap-2"><StatusBadge value={plan.isActive ? "ACTIVE" : "INACTIVE"} />{plan.isTrial && <StatusBadge value="TRIAL" />}{plan.isFree && <StatusBadge value="FREE" />}</div>
-              </div>
-              <div className="mt-4 grid gap-3 text-sm text-slate-300 sm:grid-cols-2">
-                <div>Price: {plan.priceUSDT} USDT</div>
-                {!plan.isFree && !plan.isTrial && plan.durationDays >= 360 && plan.durationDays <= 366 && (
-                  <div>Monthly equivalent: {(Number(plan.priceUSDT) / 12).toLocaleString("en-US", { maximumFractionDigits: 2 })} USD/month (billed yearly)</div>
-                )}
-                <div>Duration: {plan.durationDays} days</div>
-                <div>Trades: {plan.maxTrades ?? "Unlimited"}</div>
-                <div>Screenshots: {plan.maxScreenshots ?? "Unlimited"}</div>
-                <div>Playbooks: {plan.maxPlaybooks ?? "Unlimited"}</div>
-                <div>Checklists: {plan.maxChecklists ?? "Unlimited"}</div>
-                <div>AI Analysis: {plan.aiAnalysis ? "Enabled" : "Disabled"}</div>
-                <div>Advanced Analytics: {plan.advancedAnalytics ? "Enabled" : "Disabled"}</div>
-                <div>Export: {plan.exportEnabled ? "Enabled" : "Disabled"}</div>
-              </div>
-              <div className="mt-4 flex gap-2">
-                <Button type="button" size="sm" onClick={() => setSelected({ ...plan })}>Edit Plan</Button>
-                <Button type="button" size="sm" variant="outline" className="border-slate-700 text-slate-100 hover:bg-slate-800" disabled={updatingPlanId === plan.id} onClick={() => togglePlan(plan)}>{updatingPlanId === plan.id ? "Saving..." : plan.isActive ? "Deactivate" : "Activate"}</Button>
-              </div>
-            </AdminCard>
-          ))}
-        </div>
+    <div className="grid gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-bold">
+          Whop · {enabled ? t("Active", "فعال") : t("Standby", "آماده")} · USD
+        </h2>
+        <button
+          className={btn}
+          disabled={busy}
+          onClick={() => load({ sync: true })}
+        >
+          {busy
+            ? t("Checking…", "در حال بررسی…")
+            : t("Sync with Whop", "همگام‌سازی با Whop")}
+        </button>
+      </div>
+      {error && (
+        <button role="alert" onClick={() => load()}>
+          {t(
+            "Could not save or load. Check limits and time zone, then reload.",
+            "ثبت یا بارگذاری ناموفق بود. محدودیت و منطقه زمانی را بررسی و بازخوانی کنید.",
+          )}
+        </button>
       )}
-
-      {selected && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-          <AdminCard className="max-h-[90vh] w-full max-w-3xl overflow-y-auto">
-            <h2 className="mb-4 text-sm font-semibold text-white">{selected.id ? "Edit Plan" : "Create Plan"}</h2>
-            <div className="grid gap-3 md:grid-cols-2">
-              <input className={inputClass} placeholder="Name" value={selected.name} onChange={(event) => setSelected({ ...selected, name: event.target.value })} />
-              <input className={inputClass} placeholder="Slug" value={selected.slug} disabled={Boolean(selected.id)} onChange={(event) => setSelected({ ...selected, slug: event.target.value })} />
-              <label className="space-y-1 text-xs text-slate-400">Total price for the full billing period (USDT)
-                <input className={inputClass} type="number" min="0" step="0.01" placeholder="Price USDT" value={selected.priceUSDT} onChange={(event) => setSelected({ ...selected, priceUSDT: event.target.value })} />
-              </label>
-              <input className={inputClass} type="number" placeholder="Duration Days" value={selected.durationDays} onChange={(event) => setSelected({ ...selected, durationDays: Number(event.target.value) })} />
-              {["maxTrades", "maxScreenshots", "maxPlaybooks", "maxChecklists"].map((field) => (
-                <input key={field} className={inputClass} type="number" placeholder={`${field} blank means unlimited`} value={selected[field] ?? ""} onChange={(event) => setSelected({ ...selected, [field]: event.target.value })} />
-              ))}
+      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+        {plans.map((x) => (
+          <button
+            className={
+              "rounded-xl border p-3 text-start text-sm " +
+              (p.id === x.id
+                ? "border-blue-500 bg-blue-500/10"
+                : "border-slate-600")
+            }
+            key={x.id}
+            onClick={() => pick(x.id)}
+          >
+            <b>{x.slug}</b> · ${x.priceUSDT}
+            <div
+              className={x.syncError ? "text-amber-500" : "text-emerald-500"}
+            >
+              {x.syncError ||
+                (!x.isActive
+                  ? t("Disabled", "غیرفعال")
+                  : t("Matched", "تأیید شد"))}
             </div>
-            <div className="mt-4 grid gap-3 text-sm text-slate-200 sm:grid-cols-3">
-              {["aiAnalysis", "advancedAnalytics", "exportEnabled", "isActive"].map((field) => (
-                <label key={field} className="flex items-center gap-2"><input type="checkbox" checked={Boolean(selected[field])} onChange={(event) => setSelected({ ...selected, [field]: event.target.checked })} /> {field}</label>
-              ))}
-              <label className="flex items-center gap-2"><input type="checkbox" checked={Boolean(selected.isTrial)} onChange={(event) => setSelected({ ...selected, isTrial: event.target.checked })} /> isTrial</label>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={Boolean(selected.isFree)} onChange={(event) => setSelected({ ...selected, isFree: event.target.checked })} /> isFree</label>
-            </div>
-            <div className="mt-5 flex justify-end gap-2">
-              <Button type="button" variant="outline" className="border-slate-700 text-slate-100 hover:bg-slate-800" disabled={saving} onClick={() => setSelected(null)}>Cancel</Button>
-              <Button type="button" disabled={saving} onClick={save}>{saving ? "Saving..." : "Save"}</Button>
-            </div>
-          </AdminCard>
-        </div>
+          </button>
+        ))}
+      </div>
+      {p && (
+        <AdminCard>
+          <form
+            className="grid gap-5 text-sm"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void load({
+                id: p.id,
+                name: p.name,
+                price: Number(p.priceUSDT),
+                displayOrder: p.displayOrder,
+                popular: p.popular,
+                isActive: p.isActive,
+                advancedAnalytics: p.advancedAnalytics,
+                exportEnabled: p.exportEnabled,
+                aiAnalysis: p.aiAnalysis,
+                aiUnlimited: p.aiUnlimited,
+                aiRules: p.aiRules,
+                updatedAt: p.updatedAt,
+              });
+            }}
+          >
+            <fieldset disabled={busy} className="grid min-w-0 gap-4">
+              <p className="break-all">
+                {p.id} · {p.whopProduct} · {p.whopVariant} · {p.durationDays}{" "}
+                {t("days · One-time", "روز · یک‌باره")} ·{" "}
+                {p.syncAt && <LocalTime value={p.syncAt} />}
+              </p>
+              <p>{p.methods.join(" · ")}</p>
+              <div className="flex flex-wrap gap-3">
+                <label>
+                  {t("Name", "نام")}{" "}
+                  <input
+                    className={inputClass}
+                    value={p.name}
+                    onChange={(e) => patch({ name: e.target.value })}
+                  />
+                </label>
+                <label>
+                  USD{" "}
+                  <input
+                    type="number"
+                    min=".01"
+                    step=".01"
+                    className={inputClass + " w-28"}
+                    value={p.priceUSDT}
+                    onChange={(e) => patch({ priceUSDT: e.target.value })}
+                  />
+                </label>
+                <label>
+                  {t("Order", "ترتیب")}{" "}
+                  <input
+                    className={inputClass + " w-20"}
+                    type="number"
+                    value={p.displayOrder}
+                    onChange={(e) => patch({ displayOrder: +e.target.value })}
+                  />
+                </label>
+              </div>
+              <p>
+                {discount.percent > 0 && discount.savings > 0 && `$${discount.savings} (${discount.percent}%) · `}
+                {t(
+                  "Savings follow the 30-day price. Local edits never change Whop. A mismatch blocks checkout.",
+                  "تخفیف از قیمت ۳۰ روزه محاسبه می‌شود. ویرایش داخلی قیمت Whop را تغییر نمی‌دهد. اختلاف قیمت خرید را متوقف می‌کند.",
+                )}
+              </p>
+              <div className="flex flex-wrap gap-4">
+                {(
+                  [
+                    "isActive",
+                    "popular",
+                  ] as const
+                ).map((k, i) => (
+                  <label key={k}>
+                    <input
+                      type="checkbox"
+                      checked={p[k]}
+                      onChange={(e) => patch({ [k]: e.target.checked })}
+                    />{" "}
+                    {t(
+                      [
+                        "Active",
+                        "Most popular",
+                        "Analytics",
+                        "Export",
+                        "AI",
+                        "Unlimited shared AI",
+                      ][i],
+                      [
+                        "فعال",
+                        "محبوب‌ترین",
+                        "تحلیل",
+                        "خروجی",
+                        "هوش مصنوعی",
+                        "مصرف مشترک نامحدود",
+                      ][i],
+                    )}
+                  </label>
+                ))}
+              </div>
+              <a className="font-semibold text-blue-600 underline" href="/admin/subscriptions/features">Feature Matrix →</a>
+              <button className={btn}>
+                {t("Save and verify", "ثبت و بررسی")}
+              </button>
+            </fieldset>
+          </form>
+        </AdminCard>
       )}
     </div>
   );
 }
+

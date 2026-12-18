@@ -1,4 +1,5 @@
 "use client";
+import {AIUsageIndicator,useAiAccess,refreshCredits} from "@/components/AIUsageIndicator";
 
 import {
   Activity,
@@ -516,7 +517,7 @@ export function AIMarketRadar({
   hasUsedFreeAnalysis: boolean;
   providerAnalysisAvailable: boolean;
 }) {
-  const { language } = useLanguage();
+  const { language } = useLanguage();const allowed=useAiAccess(false, "Market Radar");
   const copy = COPY[language];
   const [selectedSymbol, setSelectedSymbol] = useState("OANDA:XAUUSD");
   const [selectedTimeframe, setSelectedTimeframe] = useState("60");
@@ -650,7 +651,7 @@ export function AIMarketRadar({
     } catch (error) {
       setStatus("error");
       setMessage(error instanceof Error ? error.message : "AI zones analysis failed. Please try again.");
-    }
+    }finally{refreshCredits()}
   }
 
   async function copyToJournal() {
@@ -762,6 +763,7 @@ export function AIMarketRadar({
         </div>
       </section>
 
+      <AIUsageIndicator feature="Market Radar"/>
       <section className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_440px] xl:items-start">
         <div className="min-w-0 rounded-lg border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-[#0F172A]">
           <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -865,7 +867,7 @@ export function AIMarketRadar({
                   type="button"
                   variant={action.key === "full" ? "default" : "outline"}
                   onClick={() => requestZones(action.key)}
-                  disabled={status === "loading" || !canRequestAnalysis || (historicalFile ? !historyAuthorized : !providerAnalysisAvailable)}
+                  disabled={status === "loading" || !allowed|| !canRequestAnalysis || (historicalFile ? !historyAuthorized : !providerAnalysisAvailable)}
                   className={cn(
                     "h-auto min-h-9 justify-center gap-1.5 rounded-lg px-2 py-2 text-[11px] font-bold leading-4",
                     activeAction === action.key && action.key !== "full"

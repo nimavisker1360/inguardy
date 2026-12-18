@@ -1,0 +1,26 @@
+﻿Scenario,Result,ms,Environment
+"Successful Payment",PASS,5,Isolated simulator
+"Declined Payment",PASS,7,Isolated simulator
+"Cancelled Payment",PASS,17,Isolated simulator
+"Expired Checkout",PASS,14,Isolated simulator
+"Delayed Webhook",PASS,7,Isolated simulator
+"Duplicate Webhook",PASS,10,Isolated simulator
+"Full Refund",PASS,9,Isolated simulator
+"Partial Refund",PASS,8,Isolated simulator
+"Subscription Expiration",PASS,10,Isolated simulator
+"Plan Upgrade",PASS,10,Isolated simulator
+"Early Renewal",PASS,10,Isolated simulator
+"Payment Dispute",PASS,7,Isolated simulator
+"Insufficient Funds",PASS,6,Isolated simulator
+"Payment Retry",PASS,8,Isolated simulator
+"Concurrent Checkout",PASS,7,Isolated simulator
+"Refund future renewal",PASS,13,Isolated simulator
+"Refund after upgrade",PASS,16,Isolated simulator
+"Refund expired term",PASS,11,Isolated simulator
+"Duplicate Refund",PASS,10,Isolated simulator
+"Dispute Won",PASS,11,Isolated simulator
+"Dispute Lost",PASS,8,Isolated simulator
+"Credit reset chain",PASS,19,Isolated simulator
+"Replay upgrade ×10",PASS,13,Isolated simulator
+"Failed upgrade",PASS,11,Isolated simulator
+"Expiry gap",PASS,10,Isolated simulator

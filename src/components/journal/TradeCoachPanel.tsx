@@ -1,4 +1,5 @@
 "use client";
+import {AIUsageIndicator,useAiAccess,refreshCredits} from "@/components/AIUsageIndicator";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { CheckCircle2, CircleHelp, Loader2, Sparkles, Target } from "lucide-react";
@@ -54,6 +55,7 @@ const missingHelp: Record<CoachRow["id"], { fa: string; en: string }> = {
 };
 
 export function TradeCoachPanel({ trade, enabled }: { trade: PrismaTradeDto; enabled: boolean }) {
+  const allowed=useAiAccess(false, "AI Coach");
   const { language } = useLanguage();
   const fa = language === "fa";
   const [data, setData] = useState<CoachResponse | null>(null);
@@ -92,7 +94,7 @@ export function TradeCoachPanel({ trade, enabled }: { trade: PrismaTradeDto; ena
       setData(result);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not update coach review.");
-    } finally {
+    } finally {refreshCredits();
       busyRef.current = false;
       setBusy("");
     }
@@ -180,7 +182,7 @@ export function TradeCoachPanel({ trade, enabled }: { trade: PrismaTradeDto; ena
             {data.ownCommitment.status === "CANCELLED" ? <p className="mt-2 text-xs text-slate-500">{fa ? "این اقدام کنار گذاشته شد." : "This action was dismissed."}</p> : null}
           </>
         ) : data ? (
-          enabled ? <button type="button" onClick={() => void run("suggest")} disabled={Boolean(busy)} className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">{busy === "suggest" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}{fa ? "پیشنهاد AI را بساز" : "Generate AI action"}</button>
+          enabled ? <><AIUsageIndicator feature="AI Coach"/><button type="button" onClick={() => void run("suggest")} disabled={!allowed||Boolean(busy)} className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">{busy === "suggest" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}{fa ? "پیشنهاد AI را بساز" : "Generate AI action"}</button></>
             : <p className="mt-2 text-xs text-slate-500">{fa ? "برای پیشنهاد AI، دسترسی تحلیل AI لازم است." : "AI analysis access is required for a suggested action."}</p>
         ) : null}
       </div>

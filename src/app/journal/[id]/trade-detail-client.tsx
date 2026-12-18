@@ -1,4 +1,6 @@
 "use client";
+import { displayRR } from "@/lib/risk-reward";
+import {LocalTime} from "@/components/LocalTime";
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -32,6 +34,7 @@ import type {
 import { JournalReviewForms } from "@/app/journal/[id]/journal-review-forms";
 import { TradeAIReviewPanel } from "@/components/dashboard/TradeAIReviewPanel";
 import type { TradeDto } from "@/components/dashboard/types";
+import {DisciplinePanel} from "@/components/journal/DisciplinePanel"
 import { TradeChecklistPanel } from "@/components/journal/TradeChecklistPanel";
 import { TradeAIConversation } from "@/components/journal/TradeAIConversation";
 import { TradeCoachPanel } from "@/components/journal/TradeCoachPanel";
@@ -92,13 +95,7 @@ function formatDate(value: string | null | undefined) {
     return value;
   }
 
-  return date.toLocaleString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return <LocalTime value={value}/>;
 }
 
 function dateTimeLocalValue(value: string | null | undefined) {
@@ -219,7 +216,7 @@ function Metric({
   tone = "default",
 }: {
   label: string;
-  value: string;
+  value: React.ReactNode;
   className?: string;
   tone?: "default" | "blue" | "cyan" | "violet" | "rose" | "amber";
 }) {
@@ -598,9 +595,9 @@ export function TradeDetailClient({
   const checklistTotalCount = trade.checklistTotalCount || trade.checklistResult?.totalCount || 0;
   const checklistCompletedCount = trade.checklistCompletedCount || trade.checklistResult?.completedCount || 0;
   const checklistComplete =
-    checklistTotalCount > 0 && checklistCompletedCount >= checklistTotalCount;
+    trade.checklistRun?!!trade.reviewRequirements?.steps.find(s=>s.id==="complete-checklist")?.complete:checklistTotalCount > 0 && checklistCompletedCount >= checklistTotalCount;
   const strategyReviewed = Boolean(
-    trade.strategyReview && trade.strategyReview.followedPlan !== "NOT_REVIEWED"
+    trade.checklistRun?.playbookId&&trade.checklistRun.completed||trade.strategyReview && trade.strategyReview.followedPlan !== "NOT_REVIEWED"
   );
   const reviewItems = [
     {
@@ -633,7 +630,7 @@ export function TradeDetailClient({
     {
       label: copy.playbookSelected,
       missingLabel: language === "fa" ? "انتخاب پلی‌بوک" : "a selected playbook",
-      complete: Boolean(trade.strategyReview?.strategyId || trade.strategyReview?.strategyNameSnapshot),
+      complete: Boolean(trade.checklistRun?.playbookId||trade.strategyReview?.strategyId || trade.strategyReview?.strategyNameSnapshot),
       importance: copy.recommended,
       optional: false,
     },
@@ -1051,6 +1048,7 @@ export function TradeDetailClient({
         </div>
       </div>
 
+      <DisciplinePanel tradeId={trade.id} accountId={trade.accountId} symbol={trade.symbol} direction={trade.direction} stamp={trade.updatedAt+JSON.stringify([trade.checklistCompletedCount,trade.strategyReview])}/>
       <div className="grid min-h-[690px] gap-3 xl:grid-cols-[440px_minmax(0,1fr)]">
         <aside className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#0F172A]">
           <nav className="grid shrink-0 grid-cols-3 gap-1 border-b border-slate-200 p-2 dark:border-slate-800" aria-label="Trade detail categories">
@@ -1228,10 +1226,12 @@ export function TradeDetailClient({
               </div>
             ) : workspaceTab === "checklist" ? (
               <div id="trade-checklist-panel" className="space-y-4">
-                <div className="flex items-center gap-3"><div className="grid h-11 w-11 place-items-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-500/10"><ListChecks className="h-5 w-5" /></div><div><h2 className="font-semibold text-slate-950 dark:text-white">Trade Checklist</h2><p className="text-xs text-slate-500">{checklistCompletedCount} of {checklistTotalCount} complete</p></div></div>
-                <div className="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"><div className="h-full rounded-full bg-blue-500" style={{ width: `${checklistTotalCount ? Math.round((checklistCompletedCount / checklistTotalCount) * 100) : 0}%` }} /></div>
+                <div className="flex items-center gap-3"><div className="grid h-11 w-11 place-items-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-500/10"><ListChecks className="h-5 w-5" /></div><div><h2 className="font-semibold text-slate-950 dark:text-white">Trade Checklist</h2><p className="text-xs text-slate-500">{trade.checklistRun?t("journal.checks."+trade.checklistRun.status):checklistCompletedCount+" of "+checklistTotalCount+" complete"}</p></div></div>
+                <div className="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"><div className="h-full rounded-full bg-blue-500" style={{ width: `${trade.checklistRun?.completion??(checklistTotalCount ? Math.round((checklistCompletedCount / checklistTotalCount) * 100) : 0)}%` }} /></div>
                 <TradeChecklistPanel tradeId={trade.id} onTradeUpdated={showReviewProgress} compact />
               </div>
+            ) : workspaceTab==="playbook"&&trade.checklistRun?.playbookId ? (
+            <div className="space-y-3"><strong>{trade.checklistRun.playbookName}</strong><p>{t("journal.checks."+trade.checklistRun.status)}</p><a href="#discipline" className="text-blue-500">{t("journal.checks.discipline")}</a></div>
             ) : workspaceTab === "playbook" ? (
               <div id="playbook-review-panel" className="space-y-4">
                 <div className="flex items-center gap-3"><div className="grid h-11 w-11 place-items-center rounded-xl bg-violet-50 text-violet-600 dark:bg-violet-500/10"><BookOpenCheck className="h-5 w-5" /></div><div><h2 className="font-semibold text-slate-950 dark:text-white">Playbook</h2><p className="text-xs text-slate-500">{trade.strategyReview?.strategyNameSnapshot || "Not selected"}</p></div></div>
@@ -1551,7 +1551,7 @@ export function TradeDetailClient({
             value={formatPnl(pnlValue)}
             className={pnlValue === null ? undefined : pnlValue >= 0 ? "text-emerald-300" : "text-red-300"}
           />
-          <Metric label={copy.rr} value={formatNumber(trade.rr, 2)} />
+          <Metric label={copy.rr} value={displayRR(trade.rr)} />
           <Metric label={t("journal.tradeDetail.entryTime")} value={formatDate(trade.openedAt || trade.entryTime)} />
           <Metric label={t("journal.tradeDetail.exitTime")} value={formatDate(trade.closedAt || trade.exitTime)} />
         </div>

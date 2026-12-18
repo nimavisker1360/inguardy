@@ -13,12 +13,12 @@ export class AcademyError extends Error {
   }
 }
 
-const catalogLock = 87152941008261;
+export const catalogLock = 87152941008261;
 const lessonOrder = { position: "asc" } as const;
 
 async function loadCatalog(db: Prisma.TransactionClient, userId: string) {
   return db.academyLesson.findMany({
-    where: { OR: [{ published: true }, { progress: { some: { userId, passedAt: { not: null } } } }] },
+    where: { courseId: null, OR: [{ published: true }, { progress: { some: { userId, passedAt: { not: null } } } }] },
     orderBy: lessonOrder,
     include: { progress: { where: { userId } } },
   });
@@ -238,7 +238,7 @@ async function adminLessonWithReadiness(lesson: AcademyLesson) {
 }
 
 export async function listAdminLessons() {
-  return Promise.all((await prisma.academyLesson.findMany({ orderBy: lessonOrder })).map(adminLessonWithReadiness));
+  return Promise.all((await prisma.academyLesson.findMany({ where: { courseId: null }, orderBy: lessonOrder })).map(adminLessonWithReadiness));
 }
 
 export async function saveAdminLesson(input: LessonInput) {
@@ -257,7 +257,7 @@ export async function saveAdminLesson(input: LessonInput) {
     };
     if (!input.id) return tx.academyLesson.create({ data });
     const existing = await tx.academyLesson.findUnique({ where: { id: input.id } });
-    if (!existing) throw new AcademyError(404, "notFound");
+    if (!existing || existing.courseId) throw new AcademyError(404, "notFound");
     if (existing.revision !== input.revision) throw new AcademyError(409, "contentChanged");
     return tx.academyLesson.update({ where: { id: input.id }, data: { ...data, revision: { increment: 1 } } });
   });

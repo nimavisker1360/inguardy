@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Activity, ArrowUpRight, BarChart3, CandlestickChart, ChartNoAxesCombined, Clock3, Grid3X3, Layers2, ListFilter, Star } from "lucide-react";
 import { density, sessionDefinitions, sessionSummary, sessionWindows, volatility, type SessionHours } from "@/lib/market-intelligence/analytics";
 import { frameMinutes, marketPath, type Candle, type Frame, type Instrument, type MarketView, type Source, type VerifiedQuote, type VerifiedSeries } from "@/lib/market-intelligence/types";
+import type { Mt5RadarSource } from "@/lib/market-intelligence/mt5-market";
 import { LiquidityRadar } from "./LiquidityRadar";
 import { MarketChart, type PriceBand } from "./MarketChart";
 import { MarketEducation } from "./MarketEducation";
@@ -98,9 +99,9 @@ function Unavailable({ error, offerDemo = true }: { error?: string; offerDemo?: 
     {offerDemo && <div><ExploreEducationalDemo /></div>}
   </Empty>;
 }
-export function MarketWorkspace({ view, access, radar, simulation, demo, hours, catalog, timeframes, twelveDataChart, educationalDemo, initialSymbol, preferenceKey }:
+export function MarketWorkspace({ view, access, radar, simulation, demo, hours, catalog, timeframes, twelveDataChart, educationalDemo, initialSymbol, preferenceKey, mt5Sources }:
   { view: MarketView; access: boolean; radar: boolean; simulation: boolean; demo: boolean; hours: SessionHours; catalog: Instrument[]; timeframes: Frame[];
-    twelveDataChart: "internal" | "licensed" | null; educationalDemo: boolean; initialSymbol?: string; preferenceKey: string }) {
+    twelveDataChart: "internal" | "licensed" | null; educationalDemo: boolean; initialSymbol?: string; preferenceKey: string; mt5Sources: Mt5RadarSource[] }) {
   const { tr } = useMarketLanguage();
   const navigation = useRef<HTMLElement>(null);
   const section = sections.find(item => item.view === view)!;
@@ -114,12 +115,16 @@ export function MarketWorkspace({ view, access, radar, simulation, demo, hours, 
     if (item.left < visible.left) nav.scrollLeft += item.left - visible.left;
     else if (item.right > visible.right) nav.scrollLeft += item.right - visible.right;
   }, [view, access]);
+  if (view === "liquidity-radar" && access && radar) {
+    return <div className="mx-auto w-full max-w-[1600px]">
+      <LiquidityRadar simulation={simulation} demo={demo} preferenceKey={preferenceKey} initialSymbol={initialSymbol} mt5Sources={mt5Sources} />
+    </div>;
+  }
   const content = view === "overview" ? <Overview hours={hours} timeframes={timeframes} />
     : view === "volatility" ? <Volatility timeframes={timeframes} />
     : view === "chart" ? <LiveChart key={initialSymbol ?? ""} catalog={catalog} frames={timeframes} hours={hours} twelveData={twelveDataChart} initialSymbol={initialSymbol} preferenceKey={preferenceKey} />
-    : view === "liquidity-radar" ? simulation || demo ? <LiquidityRadar simulation={simulation} demo={demo} preferenceKey={preferenceKey} initialSymbol={initialSymbol} />
-      : <Panel><Empty title={tr("No order-book source available", "منبع دفتر سفارش در دسترس نیست")}>
-        <p>{tr("Liquidity Radar needs order-book data to show spread, depth and imbalance. You can view prices on the market chart.", "رادار نقدینگی برای نمایش اسپرد، عمق و عدم تعادل به دادهٔ دفتر سفارش نیاز دارد. قیمت‌ها در نمودار بازار قابل مشاهده‌اند.")}</p>
+    : view === "liquidity-radar" ? <Panel><Empty title={tr("Liquidity Radar is unavailable for this account", "رادار نقدینگی برای این حساب در دسترس نیست")}>
+        <p>{tr("Use the market chart to explore prices.", "برای بررسی قیمت‌ها از نمودار بازار استفاده کنید.")}</p>
         <Link href={marketPath + "/chart"} className={control + " " + activeControl + " mt-3"}>{tr("Open market chart", "باز کردن نمودار بازار")}<ArrowUpRight size={14} aria-hidden="true" /></Link>
       </Empty></Panel>
     : <InstrumentView key={view + (initialSymbol ?? "")} view={view} catalog={catalog} frames={timeframes} hours={hours} initialSymbol={initialSymbol} />;
@@ -146,7 +151,9 @@ export function MarketWorkspace({ view, access, radar, simulation, demo, hours, 
       <div className="flex flex-wrap items-center justify-between gap-3 p-4">
         <div className="space-y-1">
           <h2 className="text-sm font-semibold">{tr("Liquidity Radar", "رادار نقدینگی")}</h2>
-          <p className={`text-xs ${muted}`}>{tr("Inspect changes in spread and order-book depth, then save what you notice to your journal.", "تغییرات اسپرد و عمق دفتر سفارش را بررسی و مشاهدهٔ خود را در دفتر روزانه ثبت کنید.")}</p>
+          <p className={`text-xs ${muted}`}>{simulation
+            ? tr("See how the gap between buy and sell quotes changes in a guided example. No connection required.", "تغییر فاصلهٔ مظنه‌های خرید و فروش را در یک نمونهٔ راهنمادار ببینید. اتصال لازم نیست.")
+            : tr("Check the sources available for spread and displayed order-book depth.", "منابع موجود برای اسپرد و عمق نمایش‌داده‌شدهٔ دفتر سفارش را بررسی کنید.")}</p>
         </div>
         <Link href={marketPath + "/liquidity-radar"} className={control + " " + activeControl}>{tr("Open Liquidity Radar", "باز کردن رادار نقدینگی")}<ArrowUpRight size={14} aria-hidden="true" /></Link>
       </div>

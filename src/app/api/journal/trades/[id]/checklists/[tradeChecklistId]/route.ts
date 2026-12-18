@@ -50,10 +50,7 @@ function optionalBoolean(value: unknown, fallback: boolean) {
 }
 
 function validationResponse(errors: string[]) {
-  return NextResponse.json(
-    { success: false, message: "Validation failed", errors },
-    { status: 400 }
-  );
+  return NextResponse.json({ success: false, message: "Validation failed", errors }, { status: 400 });
 }
 
 async function loadSerializedTrade(userId: string, id: string) {
@@ -88,6 +85,7 @@ export async function PATCH(request: Request, context: RouteContext) {
           select: {
             id: true,
             checklistTemplateId: true,
+            stage: true,
           },
         });
 
@@ -95,13 +93,14 @@ export async function PATCH(request: Request, context: RouteContext) {
           throw new Error("Trade checklist not found");
         }
 
-        if (!existing.checklistTemplateId) {
+        if (!existing.checklistTemplateId || existing.stage) {
           throw new Error("Checklist template is not available");
         }
 
         const template = await tx.checklistTemplate.findFirst({
           where: {
             id: existing.checklistTemplateId,
+            OR: [{ userId }, { userId: null }],
           },
           include: {
             items: {
@@ -119,7 +118,7 @@ export async function PATCH(request: Request, context: RouteContext) {
             checked: false,
             isRequiredSnapshot: item.isRequired,
             isCriticalSnapshot: item.isCritical,
-          }))
+          })),
         );
 
         await tx.tradeChecklistAnswer.deleteMany({
@@ -130,15 +129,16 @@ export async function PATCH(request: Request, context: RouteContext) {
           where: { id: tradeChecklistId },
           data: {
             titleSnapshot: template.title,
+            templateVersion: template.version,
             categorySnapshot: template.category,
             ...progress,
             answers: {
               create: template.items.map((item) => ({
                 checklistItemId: item.id,
                 titleSnapshot: item.title,
+                expectedAnswerSnapshot: item.expectedAnswer,
                 descriptionSnapshot: item.description,
-                sectionSnapshot:
-                  item.section || inferChecklistItemSection(item.title, template.category),
+                sectionSnapshot: item.section || inferChecklistItemSection(item.title, template.category),
                 isRequiredSnapshot: item.isRequired,
                 isCriticalSnapshot: item.isCritical,
                 sortOrder: item.sortOrder,
@@ -178,18 +178,25 @@ export async function PATCH(request: Request, context: RouteContext) {
 
       for (const rawAnswer of answers) {
         const answer =
-          rawAnswer && typeof rawAnswer === "object"
-            ? (rawAnswer as Record<string, unknown>)
-            : {};
+          rawAnswer && typeof rawAnswer === "object" ? (rawAnswer as Record<string, unknown>) : {};
         const answerId = optionalString(answer.id);
 
         if (!answerId) {
           continue;
         }
 
-        const data: { checked?: boolean; note?: string | null; answeredAt?: Date } = {};
+        const data: { checked?: boolean; note?: string | null; answeredAt?: Date | null; recordedAnswer?: string | null } = {};
 
-        if (answer.checked !== undefined) {
+        if (answer.recordedAnswer === null || answer.recordedAnswer === "YES" || answer.recordedAnswer === "NO") {
+          const item = await tx.tradeChecklistAnswer.findFirst({
+            where: { id: answerId, tradeChecklistId }, select: { expectedAnswerSnapshot: true },
+          });
+          if (!item) continue;
+          data.recordedAnswer = answer.recordedAnswer;
+          data.checked = answer.recordedAnswer === item.expectedAnswerSnapshot;
+          data.answeredAt = answer.recordedAnswer ? new Date() : null;
+        } else if (answer.checked !== undefined) {
+          data.recordedAnswer = null;
           data.checked = optionalBoolean(answer.checked, false);
           data.answeredAt = new Date();
         }
@@ -230,24 +237,22 @@ export async function PATCH(request: Request, context: RouteContext) {
       trade: await loadSerializedTrade(userId, id),
     });
   } catch (error) {
-
     const message = error instanceof Error ? error.message : "";
 
     if (
       message === "Trade checklist not found" ||
       message === "Checklist template is not available" ||
-      (error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === "P2025")
+      (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025")
     ) {
       return NextResponse.json(
         { success: false, message },
-        { status: message === "Trade checklist not found" ? 404 : 400 }
+        { status: message === "Trade checklist not found" ? 404 : 400 },
       );
     }
 
     return NextResponse.json(
       { success: false, message: "Failed to update trade checklist" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }
@@ -262,18 +267,11 @@ export async function DELETE(_request: Request, context: RouteContext) {
 
     const { id, tradeChecklistId } = await context.params;
     const deleted = await prisma.tradeChecklist.deleteMany({
-      where: {
-        id: tradeChecklistId,
-        tradeId: id,
-        trade: { userId },
-      },
+      where: { stage: null, id: tradeChecklistId, tradeId: id, trade: { userId } },
     });
 
     if (deleted.count === 0) {
-      return NextResponse.json(
-        { success: false, message: "Trade checklist not found" },
-        { status: 404 }
-      );
+      return NextResponse.json({ success: false, message: "Trade checklist not found" }, { status: 404 });
     }
 
     return NextResponse.json({
@@ -282,10 +280,9 @@ export async function DELETE(_request: Request, context: RouteContext) {
       trade: await loadSerializedTrade(userId, id),
     });
   } catch {
-
     return NextResponse.json(
       { success: false, message: "Failed to remove trade checklist" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

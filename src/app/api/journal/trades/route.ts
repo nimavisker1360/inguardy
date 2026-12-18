@@ -1,3 +1,5 @@
+import { startRun } from "@/lib/checklists/repository";
+import { linkTrade, LinkConflict } from "@/lib/checklists/link-trade";
 import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
@@ -24,7 +26,7 @@ function validationResponse(errors: string[]) {
       message: "Validation failed",
       errors,
     },
-    { status: 400 }
+    { status: 400 },
   );
 }
 
@@ -69,11 +71,7 @@ export async function GET(request: Request) {
       },
     });
   } catch {
-
-    return NextResponse.json(
-      { success: false, message: "Failed to load journal trades" },
-      { status: 500 }
-    );
+    return NextResponse.json({ success: false, message: "Failed to load journal trades" }, { status: 500 });
   }
 }
 
@@ -85,9 +83,21 @@ export async function POST(request: Request) {
       return unauthorizedResponse();
     }
 
-    await requireFeatureAccess(userId, "trades");
-
     const body = (await request.json()) as Record<string, unknown>;
+    const journalRequestId =
+      typeof body.journalRequestId === "string" &&
+      body.journalRequestId.length <= 100 &&
+      body.journalRequestId
+        ? body.journalRequestId
+        : undefined;
+    if (journalRequestId) {
+      const previous = await prisma.trade.findFirst({
+        where: { userId, journalRequestId },
+        include: journalTradeInclude,
+      });
+      if (previous) return NextResponse.json({ success: true, trade: serializeJournalTrade(previous) });
+    }
+    await requireFeatureAccess(userId, "trades");
     const built = buildManualTradeCreateData({ ...body, userId });
 
     if (built.errors) {
@@ -105,18 +115,45 @@ export async function POST(request: Request) {
       }
     }
 
-    const accountId =
-      built.data.accountId || (await ensureManualTradingAccount(userId));
     const trade = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id=${userId} FOR UPDATE`;
+      if (journalRequestId) {
+        const previous = await tx.trade.findFirst({
+          where: { userId, journalRequestId },
+          include: journalTradeInclude,
+        });
+        if (previous) return previous;
+      }
+      const accountId = built.data.accountId || (await ensureManualTradingAccount(userId, tx));
+      const timeframe =
+        typeof body.timeframe === "string" ? body.timeframe.trim().slice(0, 80) || null : null;
+      let checkId = body.checkId,
+        revision = body.checkRevision;
+      if (!checkId && body.playbookId) {
+        if (typeof body.playbookId !== "string") throw new LinkConflict("Invalid playbook");
+        const run = await startRun(
+          userId,
+          {
+            accountId,
+            playbookId: body.playbookId,
+            playbookVersion: body.playbookVersion,
+            symbol: built.data.symbol,
+            direction: built.data.direction,
+            session: built.data.session || "Other",
+            timeframe: timeframe || "N/A",
+          },
+          tx,
+        );
+        if (!run) throw new LinkConflict("Playbook changed or unavailable. Reload before saving.");
+        checkId = run.id;
+        revision = run.revision;
+      }
       const createdTrade = await tx.trade.create({
-        data: {
-          ...built.data,
-          accountId,
-        },
+        data: { ...built.data, journalRequestId, timeframe, accountId },
       });
-
-      await attachDefaultChecklistsToTrade(tx, createdTrade.id);
-
+      if (typeof checkId === "string" && checkId)
+        await linkTrade(tx, userId, createdTrade.id, checkId, revision, body.decisionReason, true);
+      else await attachDefaultChecklistsToTrade(tx, createdTrade.id, userId);
       return tx.trade.findUniqueOrThrow({
         where: { id: createdTrade.id },
         include: journalTradeInclude,
@@ -124,7 +161,7 @@ export async function POST(request: Request) {
     });
 
     if (trade.status === "CLOSED") {
-      await closeTriggeredPropFirmChallenges(userId, { accountId });
+      await closeTriggeredPropFirmChallenges(userId, { accountId: trade.accountId });
     }
 
     return NextResponse.json(
@@ -132,27 +169,21 @@ export async function POST(request: Request) {
         success: true,
         trade: serializeJournalTrade(trade),
       },
-      { status: 201 }
+      { status: 201 },
     );
   } catch (error) {
+    if (error instanceof LinkConflict) return validationResponse([error.message]);
     const accessResponse = subscriptionAccessResponse(error);
 
     if (accessResponse) {
       return accessResponse;
     }
 
-
-    if (
-      error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === "P2003"
-    ) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
       return validationResponse(["accountId does not match an existing trading account"]);
     }
 
-    return NextResponse.json(
-      { success: false, message: "Failed to create journal trade" },
-      { status: 500 }
-    );
+    return NextResponse.json({ success: false, message: "Failed to create journal trade" }, { status: 500 });
   }
 }
 
@@ -171,10 +202,9 @@ export async function DELETE() {
       ...result,
     });
   } catch {
-
     return NextResponse.json(
       { success: false, message: "Failed to delete all journal trades" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

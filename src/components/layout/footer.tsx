@@ -71,6 +71,8 @@ export function Footer() {
   if (
     pathname?.startsWith("/dashboard") ||
     pathname?.startsWith("/journal") ||
+    pathname?.startsWith("/admin/academy/assessment") ||
+    pathname?.startsWith("/assessment") ||
     pathname?.startsWith("/premium")
   ) {
     return null;

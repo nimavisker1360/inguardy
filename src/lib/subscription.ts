@@ -1,7 +1,14 @@
+import { entitlement,personalSandbox } from "@/server/payments/whop-sandbox/personal";
+import { whopEnabled } from "@/lib/billing";
+import {getUserEntitlements} from "@/server/entitlements"
+import {allowed, type Key} from "@/lib/entitlements"
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { isAdminUser, requireUser } from "@/lib/server-auth";
 import { activeSubscriptionWhere } from "@/lib/subscription-policy";
+import { getActiveSubscription } from "@/lib/active-subscription";
+
+export { getActiveSubscription };
 
 export type FeatureName =
   | "trades"
@@ -26,27 +33,27 @@ export class SubscriptionAccessError extends Error {
 
 function getSubscriptionAccessMessageFa(message: string) {
   if (message === SUBSCRIPTION_REQUIRED_MESSAGE) {
-    return "?????? ??? ???? ????. ???? ?????? ?????? ?? ??????? ? ??????? ?????????? ?????? ??? ?? ????? ????.";
+    return "اشتراک شما فعال نیست. برای ادامهٔ استفاده از داشبورد، اشتراک خود را تمدید کنید.";
   }
 
   if (message === "Upgrade required to use this feature") {
     return "برای استفاده از این قابلیت باید پلن خود را ارتقا دهید.";
   }
 
-  if (message === "AI analysis is not available on your current plan. Upgrade to Pro.") {
-    return "تحلیل AI در پلن فعلی شما فعال نیست. برای دسترسی، به پرو ارتقا دهید.";
+  if (message === "AI analysis is not available on your current plan. View plans.") {
+    return "تحلیل AI در پلن فعلی شما فعال نیست. برای دسترسی، پلن مناسب را انتخاب کنید.";
   }
 
-  if (message === "Advanced analytics is not available on your current plan. Upgrade to Pro.") {
-    return "تحلیل پیشرفته در پلن فعلی شما فعال نیست. برای دسترسی، به پرو ارتقا دهید.";
+  if (message === "Advanced analytics is not available on your current plan. View plans.") {
+    return "تحلیل پیشرفته در پلن فعلی شما فعال نیست. برای دسترسی، پلن مناسب را انتخاب کنید.";
   }
 
-  if (message === "Export is not available on your current plan. Upgrade to Pro.") {
-    return "خروجی گرفتن در پلن فعلی شما فعال نیست. برای دسترسی، به پرو ارتقا دهید.";
+  if (message === "Export is not available on your current plan. View plans.") {
+    return "خروجی گرفتن در پلن فعلی شما فعال نیست. برای دسترسی، پلن مناسب را انتخاب کنید.";
   }
 
   const limitedFeatureMatch = message.match(
-    /^You have reached your (.+) limit for the current plan\. Upgrade to Pro for unlimited access\.$/
+    /^You have reached your (.+) limit for the current plan\. View plans for unlimited access\.$/
   );
 
   if (limitedFeatureMatch) {
@@ -58,7 +65,7 @@ function getSubscriptionAccessMessageFa(message: string) {
     };
     const featureLabel = featureLabels[limitedFeatureMatch[1]] || limitedFeatureMatch[1];
 
-    return `به سقف تعداد ${featureLabel} در پلن فعلی رسیده‌اید. برای دسترسی نامحدود، به پرو ارتقا دهید.`;
+    return `به سقف تعداد ${featureLabel} در پلن فعلی رسیده‌اید. برای دسترسی نامحدود، پلن مناسب را انتخاب کنید.`;
   }
 
   return message;
@@ -170,17 +177,9 @@ export async function expireOldSubscriptions(userId?: string) {
   });
 }
 
-export async function getActiveSubscription(userId: string) {
-  return prisma.subscription.findFirst({
-    where: { userId, ...activeSubscriptionWhere() },
-    include: { plan: true },
-    orderBy: [{ plan: { isTrial: "asc" } }, { expiresAt: "desc" }],
-  });
-}
-
 export async function ensureSubscriptionForUser(userId: string) {
   const active = await getActiveSubscription(userId);
-  if (active) return active;
+  if (active || whopEnabled() || personalSandbox(userId)) return active;
 
   const history = { userId, plan: { isFree: false } };
   const previous = await prisma.subscription.findFirst({ where: history, select: { id: true } });
@@ -225,7 +224,7 @@ export function subscriptionRequiredResponse() {
 export async function requireActiveSubscription() {
   const user = await requireUser();
 
-  if (isAdminUser(user)) {
+  if (isAdminUser(user) && !personalSandbox(user.id)) {
     return null;
   }
 
@@ -255,7 +254,7 @@ export async function getUserPlanLimits(userId: string) {
       db.tradeChecklist.count({ where: { trade: { userId } } }),
     ]);
 
-  if (user && isAdminUser(user)) {
+  if (user && isAdminUser(user) && !personalSandbox(userId)) {
     return {
       subscription,
       plan,
@@ -277,17 +276,18 @@ export async function getUserPlanLimits(userId: string) {
     };
   }
 
+  const {rights}=await getUserEntitlements(userId,subscription)
   return {
     subscription,
     plan,
     limits: {
-      maxTrades: isActiveTrialSubscription(subscription) ? null : plan?.maxTrades ?? null,
+      maxTrades: plan?.tier || isActiveTrialSubscription(subscription) ? null : plan?.maxTrades ?? null,
       maxScreenshots: isActiveTrialSubscription(subscription) ? null : plan?.maxScreenshots ?? null,
-      maxPlaybooks: isActiveTrialSubscription(subscription) ? null : plan?.maxPlaybooks ?? null,
-      maxChecklists: isActiveTrialSubscription(subscription) ? null : plan?.maxChecklists ?? null,
-      aiAnalysis: Boolean(plan?.aiAnalysis),
-      advancedAnalytics: Boolean(plan?.advancedAnalytics),
-      exportEnabled: Boolean(plan?.exportEnabled),
+      maxPlaybooks: plan?.tier || isActiveTrialSubscription(subscription) ? null : plan?.maxPlaybooks ?? null,
+      maxChecklists: plan?.tier || isActiveTrialSubscription(subscription) ? null : plan?.maxChecklists ?? null,
+      aiAnalysis: allowed(rights,"credits"),
+      advancedAnalytics: allowed(rights,"analytics"),
+      exportEnabled: allowed(rights,"export"),
     },
     usage: {
       tradesCount,
@@ -305,7 +305,7 @@ export async function requireFeatureAccess(userId: string, featureName: FeatureN
     select: { id: true, email: true, role: true },
   });
 
-  if (isAdminUser(user)) {
+  if (isAdminUser(user) && !personalSandbox(user.id)) {
     return getUserPlanLimits(userId);
   }
 
@@ -317,17 +317,19 @@ export async function requireFeatureAccess(userId: string, featureName: FeatureN
   }
 
   if (featureName === "aiAnalysis" && !limits.aiAnalysis) {
-    throw new SubscriptionAccessError("AI analysis is not available on your current plan. Upgrade to Pro.", 403);
+    throw new SubscriptionAccessError("AI analysis is not available on your current plan. View plans.", 403);
   }
 
   if (featureName === "advancedAnalytics" && !limits.advancedAnalytics) {
-    throw new SubscriptionAccessError("Advanced analytics is not available on your current plan. Upgrade to Pro.", 403);
+    throw new SubscriptionAccessError("Advanced analytics is not available on your current plan. View plans.", 403);
   }
 
   if (featureName === "export" && !limits.exportEnabled) {
-    throw new SubscriptionAccessError("Export is not available on your current plan. Upgrade to Pro.", 403);
+    throw new SubscriptionAccessError("Export is not available on your current plan. View plans.", 403);
   }
 
+  const names:Record<FeatureName,Key>={trades:'journal',screenshots:'images',playbooks:'playbooks',checklists:'checklists',aiAnalysis:'credits',advancedAnalytics:'analytics',export:'export'}
+  if(!allowed((await getUserEntitlements(userId,access.subscription)).rights,names[featureName]))throw new SubscriptionAccessError("Upgrade required to use this feature")
   const checks = {
     trades: {
       limit: limits.maxTrades,
@@ -356,7 +358,7 @@ export async function requireFeatureAccess(userId: string, featureName: FeatureN
 
     if (check.limit !== null && check.usage >= check.limit) {
       throw new SubscriptionAccessError(
-        `You have reached your ${check.label} limit for the current plan. Upgrade to Pro for unlimited access.`,
+        `You have reached your ${check.label} limit for the current plan. View plans for unlimited access.`,
         403
       );
     }
@@ -369,13 +371,13 @@ function buildSubscriptionBannerState(subscription: ActiveSubscriptionRecord) {
   const remaining =
     subscription.status === "TRIAL"
       ? trialDaysRemaining(subscription)
-      : daysRemaining(subscription.expiresAt);
+      : (entitlement(subscription.userId)?.summary.remainingDays ?? daysRemaining(subscription.expiresAt));
 
   if (subscription.status === "TRIAL") {
     return {
       tone: "trial",
       title: `Your trial plan has ${remaining} days remaining.`,
-      titleFa: `دوره آزمایشی شما تا ${remaining} روز دیگر تمام می‌شود. برای حفظ دسترسی کامل به Pro ارتقا دهید.`,
+      titleFa: `دوره آزمایشی شما تا ${remaining} روز دیگر تمام می‌شود. برای حفظ دسترسی کامل پلن مناسب را انتخاب کنید.`,
       href: "/pricing",
       buttonText: "Upgrade plan",
       buttonTextFa: "ارتقا پلن",
@@ -409,7 +411,7 @@ function buildSubscriptionDashboardState(
   const isTrial = subscription.status === "TRIAL" || Boolean(subscription.plan.isTrial);
   const remaining = isTrial
     ? trialDaysRemaining(subscription)
-    : daysRemaining(subscription.expiresAt);
+    : (entitlement(subscription.userId)?.summary.remainingDays ?? daysRemaining(subscription.expiresAt));
   const totalDays = isTrial
     ? trialDurationDays(subscription)
     : calendarDaysBetween(subscription.startedAt, subscription.expiresAt);

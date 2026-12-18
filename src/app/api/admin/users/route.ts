@@ -1,5 +1,7 @@
+import { entitlement,personalSandbox } from "@/server/payments/whop-sandbox/personal";
 import { prisma } from "@/lib/prisma";
-import { requireAdmin } from "@/lib/server-auth";
+import { normalizeLogin } from "@/lib/login-policy";
+import { isAdminUser, isAdminPanelOnlyUser, requireAdmin } from "@/lib/server-auth";
 import {
   apiError,
   apiJson,
@@ -37,6 +39,7 @@ export async function GET(request: Request) {
     const { page, limit, skip } = parsePageLimit(searchParams);
     const now = new Date();
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const whop = { provider: "whop", environment: "production" };
 
     if (role && !isValidRole(role)) {
       return apiError("Invalid role filter", 400);
@@ -54,12 +57,19 @@ export async function GET(request: Request) {
     }
 
     const where: Record<string, unknown> = {
+      loginDeletedAt: null,
       ...(role ? { role } : filter === "admins" ? { role: "ADMIN" } : {}),
       ...(search
         ? {
             OR: [
               { email: { contains: search, mode: "insensitive" } },
               { name: { contains: search, mode: "insensitive" } },
+              { checkoutOrders: { some: { attempts: { some: {
+                ...whop, OR: [
+                  { accountEmail: { contains: search, mode: "insensitive" } },
+                  { whopEmail: { contains: search, mode: "insensitive" } },
+                ],
+              } } } } },
             ],
           }
         : {}),
@@ -91,7 +101,10 @@ export async function GET(request: Request) {
         ? { subscriptions: { some: { OR: [{ status: "EXPIRED" }, { expiresAt: { lt: now } }] } } }
         : {}),
       ...(filter === "payment-under-review"
-        ? { payments: { some: { status: "UNDER_REVIEW" } } }
+        ? { AND: [{ OR: [
+            { payments: { some: { status: "UNDER_REVIEW" } } },
+            { checkoutOrders: { some: { attempts: { some: { ...whop, review: { not: null } } } } } },
+          ] }] }
         : {}),
     };
     const orderBy =
@@ -137,6 +150,7 @@ export async function GET(request: Request) {
           _count: {
             select: {
               payments: true,
+              checkoutOrders: { where: { attempts: { some: whop } } },
               trades: true,
               tradeScreenshots: true,
             },
@@ -145,18 +159,28 @@ export async function GET(request: Request) {
       }),
     ]);
 
+    const blockedEmails = await prisma.blockedEmail.findMany({
+      select: { email: true, userId: true },
+      orderBy: { createdAt: "desc" },
+    });
+    const blocked = new Set(blockedEmails.map((item) => item.email));
     return apiJson({
+      blockedEmails,
       success: true,
       users: users.map((user: any) => ({
         id: user.id,
+        sandboxTester: !!personalSandbox(user.id),sandboxAccess: entitlement(user.id)?.summary,
         name: user.name,
         email: user.email,
         role: user.role,
+        protectedLogin: isAdminUser(user) || isAdminPanelOnlyUser(user),
+        blocked: blocked.has(normalizeLogin(user.email)),
         createdAt: user.createdAt,
         lastLogin: user.sessions[0]?.createdAt ?? null,
         authProvider: user.accounts[0]?.providerId ?? null,
         latestSubscription: serializeSubscription(user.subscriptions[0]),
         paymentCount: user._count.payments,
+        whopOrders: user._count.checkoutOrders,
         tradeCount: user._count.trades,
         screenshotsCount: user._count.tradeScreenshots,
       })),

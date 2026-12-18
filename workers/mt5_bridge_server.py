@@ -1,4 +1,6 @@
 import ctypes
+import hashlib
+import hmac
 import json
 import os
 import threading
@@ -9,8 +11,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import MetaTrader5 as mt5
 from mt5_chart import render_mt5_chart
+from mt5_backtest import read_backtest
 from mt5_candles import CandleHistoryError, read_mt5_candles
 from mt5_bridge_contract import collect_symbol_infos, reconcile_position_history
+from mt5_market_data import VERSION as MARKET_DATA_VERSION, SESSION_ID as MARKET_SESSION_ID, read_market_symbol, visible_symbols
 from mt4_bridge import Mt4Error, run_mt4_bridge, terminal_source
 from mt_broker_discovery import BrokerDiscoveryError, managed_broker_path, prepare_broker, prepared_mt5_terminal
 
@@ -39,6 +43,20 @@ BRIDGE_SECRET = os.environ.get("MT5_BRIDGE_SECRET", "")
 SYNC_TERMINAL_PATH = os.environ.get("MT5_SYNC_TERMINAL_PATH", "").strip()
 MT5_TIME_OFFSET_HOURS = float(os.environ.get("MT5_TIME_OFFSET_HOURS", "0"))
 MT5_TIME_OFFSET_SECONDS = int(MT5_TIME_OFFSET_HOURS * 60 * 60)
+
+
+def market_clock_offsets():
+    try:
+        values = json.loads(os.environ.get("MT5_MARKET_CLOCK_OFFSETS", "{}"))
+    except ValueError:
+        return {}
+    if not isinstance(values, dict):
+        return {}
+    return {name.casefold(): minutes * 60 for name, minutes in values.items()
+            if name and type(minutes) is int and -14 * 60 <= minutes <= 14 * 60}
+
+
+MARKET_CLOCK_OFFSETS = market_clock_offsets()
 SECOND_TIME_FIELDS = {
     "time",
     "time_update",
@@ -384,8 +402,51 @@ class TerminalSession:
 
         return self.wait_for_connection(numeric_login, server, timeout=5)
 
+    def market_data(self, request):
+        login, server = request.get("login"), request.get("server")
+        if not isinstance(login, str) or not login.isascii() or not login.isdigit() or len(login) > 20 or not isinstance(server, str) or not 0 < len(server) <= 160:
+            return failure("INVALID_INPUT", "The broker account is required.")
+        paths = sorted(running_terminal_paths(), key=lambda path: path != self.terminal_path)
+        for path in paths[:3]:
+            initialized, _ = self.ensure_initialized(path, timeout=1800)
+            if not initialized or not self.replay_terminal_info(path):
+                continue
+            account = self.connected_account(int(login), server)
+            if account is None:
+                continue
+            terminal = mt5.terminal_info()
+            if terminal is None:
+                break
+            source = hashlib.sha256(normalized_windows_path(terminal.data_path).encode()).hexdigest()[:24]
+            if request.get("operation") == "backtest_history":
+                try:
+                    result = read_backtest(mt5, request, account)
+                except CandleHistoryError as error:
+                    return failure(error.code, str(error))
+                except (ValueError, TypeError, KeyError, OverflowError):
+                    return failure("MT5_CANDLE_INPUT", "Invalid history request.")
+            elif request.get("symbol") is None:
+                symbols = visible_symbols(mt5)
+                if symbols is None:
+                    return failure("MT5_MARKET_READ_FAILED", "Could not read Market Watch.")
+                result = {"symbols": symbols}
+            else:
+                offset = MARKET_CLOCK_OFFSETS.get(str(account.server).casefold(), MT5_TIME_OFFSET_SECONDS)
+                snapshot = read_market_symbol(mt5, request["symbol"], offset)
+                if snapshot is None:
+                    return failure("MT5_SYMBOL_UNAVAILABLE", "Choose an exact symbol visible in Market Watch.")
+                result = {"snapshot": snapshot}
+            after = self.replay_terminal_info(path)
+            if after is None or after.data_path != terminal.data_path or self.connected_account(int(login), server) is None:
+                break
+            return {"ok": True, "version": MARKET_DATA_VERSION, "session": MARKET_SESSION_ID, "source": source,
+                    "capturedAt": time.time_ns() // 1_000_000, "login": str(account.login), "server": str(account.server), **result}
+        return failure("MT5_ACCOUNT_NOT_ACTIVE" if paths else "MT5_TERMINAL_CLOSED", "The connected broker account must be open on the bridge computer.")
+
     def execute(self, request):
         operation = str(request.get("operation") or "snapshot")
+        if operation in ("market_data", "backtest_history"):
+            return self.market_data(request)
         if operation == "replay_accounts":
             return self.open_replay_accounts()
         terminal_path = str(request.get("terminalPath") or "").strip()
@@ -554,7 +615,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/health":
             if not MT5_LOCK.acquire(blocking=False):
-                self.send_json(200, {"ok": True, "busy": True})
+                self.send_json(200, {"ok": True, "busy": True, "historyVersion": 2, "marketDataVersion": MARKET_DATA_VERSION})
                 return
             try:
                 SESSION.refresh_process_state()
@@ -562,6 +623,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 state = {
                     "ok": True, "initialized": SESSION.initialized,
                     "connected": bool(terminal and terminal.connected),
+                    "historyVersion": 2, "marketDataVersion": MARKET_DATA_VERSION,
                 }
             finally:
                 MT5_LOCK.release()
@@ -570,15 +632,16 @@ class BridgeHandler(BaseHTTPRequestHandler):
         self.send_json(404, failure("NOT_FOUND", "Not found"))
 
     def do_POST(self):
-        if self.path != "/bridge":
+        market_route = self.path == "/bridge/market-data"
+        if self.path != "/bridge" and not market_route:
             self.send_json(404, failure("NOT_FOUND", "Not found"))
             return
-        if BRIDGE_SECRET and self.headers.get("X-MT5-Bridge-Secret") != BRIDGE_SECRET:
+        if (market_route and not BRIDGE_SECRET) or (BRIDGE_SECRET and not hmac.compare_digest(self.headers.get("X-MT5-Bridge-Secret", "").encode(), BRIDGE_SECRET.encode())):
             self.send_json(401, failure("UNAUTHORIZED", "Unauthorized"))
             return
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            if length <= 0 or length > 50 * 1024 * 1024:
+            if length <= 0 or length > (1024 if market_route else 50 * 1024 * 1024):
                 self.send_json(400, failure("INVALID_INPUT", "Invalid request size"))
                 return
             request = json.loads(self.rfile.read(length).decode("utf-8"))
@@ -586,6 +649,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 self.send_json(400, failure("INVALID_INPUT", "A connection request is required."))
                 return
             operation = request.get("operation") or "snapshot"
+            if (operation in ("market_data", "backtest_history")) != market_route or (market_route and request.get("platform") == "MT4"):
+                self.send_json(400, failure("INVALID_INPUT", "Market-data request rejected."))
+                return
             server = str(request.get("server") or "").strip()
             if operation == "lookup_broker":
                 try:
@@ -609,7 +675,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                             self.send_json(200, failure(error.code, str(error)))
                             return
                         lookup_error = error
-                if not MT5_LOCK.acquire(timeout=4):
+                if not MT5_LOCK.acquire(timeout=0.15 if operation in ("market_data", "backtest_history") else 4):
                     self.send_json(200, failure("MT5_TERMINAL_BUSY", "The MetaTrader 5 service is busy. Try again in a moment."))
                     return
                 try:
@@ -635,3 +701,4 @@ if __name__ == "__main__":
         server.serve_forever()
     finally:
         mt5.shutdown()
+

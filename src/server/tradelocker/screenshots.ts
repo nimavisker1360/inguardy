@@ -162,7 +162,7 @@ export async function captureTradeLockerTradeScreenshots(
           capturedAt: stage.capturedAt,
           status: trade.status.toLowerCase(),
           imageBase64,
-        });
+        }, trade.userId);
         await upsertTradeScreenshot(prisma as any, {
           tradeId: trade.id,
           userId: trade.userId,

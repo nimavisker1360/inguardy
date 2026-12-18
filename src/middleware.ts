@@ -1,3 +1,6 @@
+import {getUserEntitlements} from "@/server/entitlements"
+import {routeFeatures} from "@/server/entitlements/routes"
+import {allowed} from "@/lib/entitlements"
 import { NextResponse, type NextRequest } from "next/server";
 import { auth } from "@/lib/auth";
 import { getConfiguredSiteUrl } from "@/lib/deployment-url";
@@ -5,6 +8,7 @@ import prisma from "@/lib/prisma";
 import { unauthorizedResponse } from "@/lib/server-auth";
 import { ensureSubscriptionForUser, subscriptionRequiredResponse } from "@/lib/subscription";
 import { subscribedUserWhere } from "@/lib/subscription-policy";
+import { personalSandbox } from "@/server/payments/whop-sandbox/personal";
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -13,7 +17,7 @@ export async function middleware(request: NextRequest) {
     if (source?.startsWith("/")) {
       try {
         const imagePath = decodeURIComponent(new URL(source, request.url).pathname);
-        if (imagePath.startsWith("/journal_screenshots/") || imagePath.startsWith("/api/journal/screenshot-file/") ||
+        if (imagePath.startsWith("/api/journal/charts/") || imagePath.startsWith("/journal_screenshots/") || imagePath.startsWith("/api/journal/screenshot-file/") ||
             imagePath.startsWith("/api/dashboard/academy/")) {
           return new NextResponse(null, { status: 404 });
         }
@@ -49,8 +53,15 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // Managed resources authorize the course and current subscription on every request.
+  if(pathname.startsWith("/api/dashboard/academy/managed/"))return NextResponse.next();
+  if(pathname==="/dashboard/academy"){
+    const headers=new Headers(request.headers);
+    headers.set("x-inguardy-academy","1");
+    return NextResponse.next({request:{headers}});
+  }
   const userId = session.user.id;
-  const eligible = await prisma.user.findFirst({
+  const eligible = !personalSandbox(userId) && await prisma.user.findFirst({
     where: { id: userId, ...subscribedUserWhere() },
     select: { id: true },
   });
@@ -59,6 +70,14 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL("/premium?reason=subscription-required", origin));
   }
 
+  const required=routeFeatures(pathname,request.nextUrl.searchParams)
+  if(required.length){
+    const {rights}=await getUserEntitlements(userId)
+    if(!required.every(k=>allowed(rights,k))){
+      if(isAPI||isScreenshot)return NextResponse.json({error:"Feature unavailable",upgradeRequired:true},{status:403,headers:{"Cache-Control":"private, no-store"}})
+      return NextResponse.redirect(new URL('/premium?reason=feature',origin))
+    }
+  }
   return NextResponse.next();
 }
 

@@ -1,3 +1,5 @@
+import { entitlement } from "@/server/payments/whop-sandbox/personal";
+import { SandboxBadge } from "@/components/subscription/SandboxBadge";
 import type { ReactNode } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -59,9 +61,9 @@ export default async function JournalLayout({ children }: { children: ReactNode 
       showAdmin={isAdminUser(user)}
       showMarket={market?.market}
       showRadar={Boolean(market?.simulation || market?.demo)}
-      topContent={subscriptionBanner}
+      topContent={<><SandboxBadge />{subscriptionBanner}</>}
     >
-      {activeSubscription && <SubscriptionExpiryRefresh remainingMs={activeSubscription.expiresAt.getTime() - Date.now()} />}
+      {activeSubscription && <SubscriptionExpiryRefresh remainingMs={activeSubscription.expiresAt.getTime() - (entitlement(session.user.id)?.now??Date.now())} />}
       {children}
     </JournalShell>
   );

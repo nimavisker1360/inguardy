@@ -1047,7 +1047,7 @@ export async function importTradesForUser(input: {
           result.updated += 1;
         } else {
           const trade = await tx.trade.create({ data });
-          await attachDefaultChecklistsToTrade(tx, trade.id);
+          await attachDefaultChecklistsToTrade(tx, trade.id, input.userId);
           result.created += 1;
         }
 

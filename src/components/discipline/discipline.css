@@ -1,0 +1,136 @@
+.sd-work {
+  min-width: 0;
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
+}
+.sd-work summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+.sd-work h3 {
+  font-size: 15px;
+}
+.sd-work .sd-link,
+.sd-work td button {
+  color: var(--accent);
+  font-weight: 600;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.sd-scroll {
+  overflow: auto;
+  max-height: 580px;
+}
+.sd-work table {
+  width: 100%;
+  border-spacing: 0;
+  font-size: 13px;
+  white-space: nowrap;
+  text-align: end;
+}
+.sd-work :is(td, th) {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+  text-align: end;
+}
+.sd-work :is(td, th):first-child {
+  text-align: start;
+  min-width: 150px;
+  max-width: 290px;
+  white-space: normal;
+  position: sticky;
+  left: 0;
+  background: var(--panel);
+  z-index: 1;
+}
+.sd-work th,
+.sd-work th:first-child {
+  position: sticky;
+  top: 0;
+  background: var(--inset);
+  color: var(--muted);
+  font-weight: 500;
+  z-index: 2;
+}
+.sd-work th:first-child {
+  z-index: 3;
+}
+.sd-fields,
+.sd-grid,
+.sd-kpis,
+.sd-hero {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.sd-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(168px, 100%), 1fr));
+}
+.sd-kpis {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+.sd-kpis dd {
+  font-size: clamp(15px, 1.6cqw, 20px);
+  margin-top: 5px;
+}
+.sd-hero {
+  align-items: center;
+  gap: 24px;
+}
+.sd-ring {
+  width: 92px;
+  height: 92px;
+  flex-shrink: 0;
+  padding: 7px;
+  border-radius: 100%;
+}
+.sd-ring b {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  border-radius: 100%;
+  background: var(--panel);
+  font-size: 20px;
+}
+.sd-track {
+  background: var(--line);
+  border-radius: 5px;
+  margin-top: 5px;
+}
+.sd-track div {
+  height: 5px;
+  border-radius: 5px;
+  background: #3b82f6;
+}
+.sd-chart {
+  height: 220px;
+  font-size: 11px;
+  direction: ltr;
+}
+.sd-empty {
+  display: grid;
+  place-items: center;
+  min-height: 100px;
+  color: var(--muted);
+  font-size: 13px;
+}
+@container (min-width:730px) {
+  .sd-grid,
+  .sd-hero {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sd-kpis {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+@container (max-width:480px) {
+  .sd-work :is(td, th):first-child {
+    position: static;
+    min-width: 115px;
+  }
+  .sd-work :is(td, th) {
+    padding: 10px 6px;
+  }
+}

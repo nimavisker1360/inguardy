@@ -1,5 +1,6 @@
 "use client";
 
+import type {Run} from "@/lib/checklists/run"
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, ArrowRight, Check, ChevronDown, Layers3, Link2, ListChecks, RefreshCw, Save, Trash2 } from "lucide-react";
@@ -17,8 +18,11 @@ type ChecklistTemplate = {
 };
 
 type TradeChecklistAnswer = {
+  recordedAnswer?: string | null;
+  changed?: boolean;
   id: string;
   titleSnapshot: string;
+  expectedAnswerSnapshot?:string;
   descriptionSnapshot: string | null;
   sectionSnapshot: string | null;
   isRequiredSnapshot: boolean;
@@ -30,6 +34,7 @@ type TradeChecklistAnswer = {
 };
 
 type TradeChecklist = {
+  stage?:string|null;templateVersion?:number|null;fromDefault?:boolean;
   id: string;
   checklistTemplateId: string | null;
   checklistTemplate: {
@@ -165,6 +170,12 @@ function checklistProgress(checklist: TradeChecklist) {
 export function TradeChecklistPanel({ tradeId, onTradeUpdated, compact = false }: TradeChecklistPanelProps) {
   const { t, language } = useLanguage();
   const isRtl = language === "fa";
+  const [pre,setPre]=useState<Run|null>(null)
+  useEffect(()=>{
+    let current=true
+    fetch("/api/journal/checklists/runs?tradeId="+encodeURIComponent(tradeId)).then(r=>r.json()).then(data=>{if(current)setPre(data.run??null)}).catch(()=>{if(current)setPre(null)})
+    return ()=>{current=false}
+  },[tradeId])
   const [templates, setTemplates] = useState<ChecklistTemplate[]>([]);
   const [checklists, setChecklists] = useState<TradeChecklist[]>([]);
   const [selectedTemplateId, setSelectedTemplateId] = useState("");
@@ -322,7 +333,7 @@ export function TradeChecklistPanel({ tradeId, onTradeUpdated, compact = false }
           body: JSON.stringify({
             answers: checklist.answers.map((answer) => ({
               id: answer.id,
-              checked: answer.checked,
+              recordedAnswer: answer.changed ? answer.recordedAnswer : undefined,
               note: answer.note,
             })),
           }),
@@ -454,6 +465,11 @@ export function TradeChecklistPanel({ tradeId, onTradeUpdated, compact = false }
         : "rounded-lg border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0F172A]",
       isRtl && "text-right"
     )}>
+      {pre&&<div className="mb-4 grid gap-1 rounded-lg border border-blue-500/30 p-3 text-sm">
+        <Link className="font-semibold text-blue-500" href={"/journal/checklists/run?id="+pre.id}>{t("journal.checks."+(pre.reviewType||"pre"))} · {pre.templateName} · {t("journal.checks."+pre.status)}</Link>
+        {pre.failures.length>0&&<p className="text-amber-600 dark:text-amber-300">{t("journal.checks.failed")} · {pre.failures.join(" · ")}</p>}
+        {pre.reason&&<p>{t("journal.checks.reason")} · {pre.reason}</p>}
+      </div>}
       <div className={cn("mb-4 flex flex-col gap-3", !compact && "lg:flex-row lg:items-center lg:justify-between")}>
         {!compact ? <div className="min-w-0">
           <h2 className="text-lg font-semibold text-slate-950 dark:text-white">{t("journal.checklistPanel.title")}</h2>
@@ -500,7 +516,7 @@ export function TradeChecklistPanel({ tradeId, onTradeUpdated, compact = false }
         </div>
       ) : null}
 
-      {!loading && checklists.length === 0 ? (
+      {!loading && !pre && checklists.length === 0 ? (
         <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50 px-4 py-10 text-center dark:border-slate-800 dark:bg-[#111827]">
           <ListChecks className="mx-auto h-8 w-8 text-slate-500" />
           <h3 className="mt-3 text-base font-semibold text-slate-950 dark:text-white">{t("journal.checklistPanel.emptyTitle")}</h3>
@@ -519,15 +535,15 @@ export function TradeChecklistPanel({ tradeId, onTradeUpdated, compact = false }
       ) : null}
 
       <div className="space-y-4">
-        {checklists.map((checklist) => {
+        {checklists.filter(t=>!pre||!t.fromDefault||t.answers.some(a=>a.checked||a.note||a.answeredAt)).map((checklist) => {
           const progress = checklistProgress(checklist);
           const currentTemplate = checklist.checklistTemplate;
           const checklistTitle = displaySnapshot(
-            currentTemplate?.title || checklist.titleSnapshot,
+            checklist.titleSnapshot,
             isRtl
           );
           const checklistCategory = displaySnapshot(
-            categoryLabel(currentTemplate?.category || checklist.categorySnapshot),
+            categoryLabel(checklist.categorySnapshot),
             isRtl
           );
           const templateChanged = Boolean(
@@ -560,7 +576,7 @@ export function TradeChecklistPanel({ tradeId, onTradeUpdated, compact = false }
                     <span className="min-w-0 flex-1">
                       <span className="flex flex-wrap items-center gap-2">
                         <span className="text-base font-semibold text-slate-950 dark:text-white">
-                          {checklistTitle}
+                          {checklistTitle} {checklist.templateVersion&&" · v"+checklist.templateVersion} {checklist.stage&&t("journal.checks."+checklist.stage)}
                         </span>
                         <Badge>{checklistCategory || t("journal.checklistPanel.custom")}</Badge>
                         {templateChanged ? (
@@ -637,16 +653,22 @@ export function TradeChecklistPanel({ tradeId, onTradeUpdated, compact = false }
                         )}
                       >
                         <label className="flex cursor-pointer items-start gap-3">
-                          <input
-                            type="checkbox"
-                            checked={answer.checked}
-                            onChange={(event) =>
+                          <select
+                            aria-label={answer.titleSnapshot}
+                            className="rounded border border-slate-400 bg-transparent p-1 text-xs dark:bg-slate-900"
+                            value={answer.recordedAnswer ?? (answer.checked ? "YES" : "")}
+                            onChange={(event) => {
+                              const value = event.target.value;
                               updateAnswer(checklist.id, answer.id, {
-                                checked: event.target.checked,
-                              })
-                            }
-                            className="mt-0.5 h-5 w-5 shrink-0 rounded border-slate-300 accent-[#2563EB] dark:border-slate-700"
-                          />
+                                changed: true, recordedAnswer: value || null,
+                                checked: value === (answer.expectedAnswerSnapshot || "YES"),
+                              });
+                            }}
+                          >
+                            <option value="">—</option>
+                            <option value="YES">{t("journal.checks.YES")}</option>
+                            <option value="NO">{t("journal.checks.NO")}</option>
+                          </select>
                           <span className="min-w-0 flex-1">
                             <span
                               className={cn(
@@ -654,7 +676,7 @@ export function TradeChecklistPanel({ tradeId, onTradeUpdated, compact = false }
                                 answer.checked && "text-slate-500 dark:text-slate-400"
                               )}
                             >
-                              {displaySnapshot(answer.titleSnapshot, isRtl)}
+                              {displaySnapshot(answer.titleSnapshot, isRtl)} {answer.expectedAnswerSnapshot==="NO"&&<strong>({t("journal.checks.expected")} · {t("journal.checks.NO")})</strong>}
                               {answer.isRequiredSnapshot ? (
                                 <span className="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
                                   {t("journal.checklistPanel.required")}
@@ -692,7 +714,7 @@ export function TradeChecklistPanel({ tradeId, onTradeUpdated, compact = false }
 
               {isExpanded ? (
               <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#0F172A]">
-                {currentTemplate ? (
+                {currentTemplate&&!checklist.stage ? (
                   <button
                     type="button"
                     onClick={() => refreshChecklistFromTemplate(checklist)}
@@ -705,7 +727,7 @@ export function TradeChecklistPanel({ tradeId, onTradeUpdated, compact = false }
                       : t("journal.checklistPanel.refreshFromTemplate")}
                   </button>
                 ) : null}
-                <button
+                {!checklist.stage&&<button
                   type="button"
                   onClick={() => removeChecklist(checklist)}
                   className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-red-500/30 text-[#EF4444] hover:bg-red-500/10"
@@ -713,7 +735,7 @@ export function TradeChecklistPanel({ tradeId, onTradeUpdated, compact = false }
                   title={t("journal.checklistPanel.removeChecklist")}
                 >
                   <Trash2 className="h-4 w-4" />
-                </button>
+                </button>}
                 <button
                   type="button"
                   onClick={() => saveChecklist(checklist)}

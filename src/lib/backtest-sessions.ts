@@ -1,5 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
+import { replayReference } from "@/lib/replay-reference";
+import { MAX_REPLAY_SIZE } from "./backtest-replay";
 
 export const backtestPositionSchema = z.object({
   id: z.string().trim().min(1).max(128),
@@ -26,8 +28,9 @@ export const createBacktestSessionSchema = z.object({
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .refine((value) => !Number.isNaN(Date.parse(`${value}T23:59:59.000Z`))),
-  historySize: z.number().int().min(120).max(1000),
+  historySize: z.number().int().min(120).max(MAX_REPLAY_SIZE),
   historyDays: z.union([z.literal(0), z.literal(7)]).default(7),
+  referenceDataset: z.literal(replayReference.id).optional(),
   speed: z.number().int().min(100).max(5000).default(700),
   replayStartTime: z.string().datetime().optional(),
   currentCandleTime: z.string().datetime().nullable().optional(),
@@ -48,6 +51,7 @@ export const updateBacktestSessionSchema = createBacktestSessionSchema
     }).optional(),
   })
   .refine((value) => Object.keys(value).length > 0, "No session changes were provided")
+  .refine((value) => value.referenceDataset === undefined || value.startReplay === true, "The reference dataset can only be set when a replay starts")
   .refine((value) => !value.startReplay || Boolean(value.currentCandleTime), "A candle time is required to start a replay");
 
 export const backtestSessionInclude = {
@@ -91,6 +95,7 @@ export function serializeBacktestSession(session: BacktestSessionRecord) {
     endDate: session.endDate.toISOString().slice(0, 10),
     historySize: session.historySize,
     historyDays: session.historyDays,
+    referenceDataset: session.referenceDataset,
     speed: session.speed,
     status: session.status,
     replayStartTime: session.replayStartTime?.toISOString() ?? null,

@@ -1,3 +1,4 @@
+import {billedRequest} from "@/server/ai/meter"
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { claimMarketRadarAnalysis } from "@/lib/market-radar-access";
@@ -5,7 +6,7 @@ import { authErrorResponse, requireUser } from "@/lib/server-auth";
 import { subscriptionAccessResponse } from "@/lib/subscription";
 import { aiQuotaResponse } from "@/server/ai/daily-quota";
 import { analyzeMarketZones } from "@/server/ai/market-zones-service";
-import { GeminiClientError } from "@/server/ai/gemini-client";
+import { OpenAiClientError } from "@/server/ai/openai-client";
 import { MarketDataProviderError, normalizeMarketTimeframe } from "@/server/market/market-data-service";
 import { twelveDataLicensed } from "@/server/market/twelve-data-access";
 import { historicalCandlesFitFrame, historicalFrameMs } from "@/lib/historical-csv";
@@ -30,7 +31,10 @@ function jsonError(error: string, status: number, extra: Record<string, unknown>
   return NextResponse.json({ ok: false, error, ...extra }, { status, headers: { "Cache-Control": "private, no-store" } });
 }
 
-export async function POST(request: Request) {
+export async function POST(request: Request){
+ return billedRequest(request,()=>runPost(request))
+}
+async function runPost(request: Request) {
   try {
     const user = await requireUser();
     const body = requestSchema.safeParse(await request.json().catch(() => null));
@@ -74,8 +78,8 @@ export async function POST(request: Request) {
       return jsonError(error.message, error.status);
     }
 
-    if (error instanceof GeminiClientError) {
-      const status = error.message.includes("GEMINI_API_KEY") ? 500 : 502;
+    if (error instanceof OpenAiClientError) {
+      const status = error.status;
       return jsonError(error.message, status);
     }
 

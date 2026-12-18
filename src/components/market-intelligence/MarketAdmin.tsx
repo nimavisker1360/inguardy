@@ -1,5 +1,6 @@
 "use client";
 
+import {HistoryAdmin} from "./HistoryAdmin";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { sessionDefinitions } from "@/lib/market-intelligence/analytics";
@@ -241,5 +242,7 @@ export function MarketAdmin() {
         <p role={failed ? "alert" : "status"} className="text-sm">{notice}</p>
       </div>
     </form>}
+    <HistoryAdmin />
   </div>;
 }
+

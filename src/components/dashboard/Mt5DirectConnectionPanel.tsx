@@ -1,4 +1,5 @@
 "use client";
+import {LocalTime} from "@/components/LocalTime";
 
 import { AlertCircle, CheckCircle2, Clock3, RefreshCw, Server, Unplug } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -11,13 +12,9 @@ function maskedLogin(login: string) {
   return `${"*".repeat(Math.min(login.length - 4, 6))}${login.slice(-4)}`;
 }
 
-function formatSyncDate(value: string | null, language: string, timeZone: string) {
+function formatSyncDate(value: string | null, language: string) {
   if (!value) return language === "fa" ? "هنوز انجام نشده" : "Not synced yet";
-  return new Intl.DateTimeFormat(language === "fa" ? "fa-IR" : "en-US", {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone,
-  }).format(new Date(value));
+  return <LocalTime value={value}/>;
 }
 
 export function Mt5DirectConnectionPanel({
@@ -32,11 +29,9 @@ export function Mt5DirectConnectionPanel({
   const [connection, setConnection] = useState(account.directConnection);
   const [busy, setBusy] = useState<"sync" | "disconnect" | null>(null);
   const [message, setMessage] = useState("");
-  const [timeZone, setTimeZone] = useState("UTC");
   const monitorConnection = connection?.enabled && connection.status !== "DISCONNECTED";
 
   useEffect(() => setConnection(account.directConnection), [account.directConnection]);
-  useEffect(() => setTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone), []);
 
   useEffect(() => {
     if (!monitorConnection || busy) return;
@@ -182,7 +177,7 @@ export function Mt5DirectConnectionPanel({
         <div className="flex items-center gap-2 rounded-lg border border-slate-800 bg-[#111827] px-3 py-2 text-slate-300">
           <Server className="h-4 w-4 shrink-0 text-slate-500" />
           <span>{isFa ? "آخرین همگام‌سازی:" : "Last sync:"}</span>
-          <span className="ms-auto text-slate-100">{formatSyncDate(connection.lastSyncAt, language, timeZone)}</span>
+          <span className="ms-auto text-slate-100">{formatSyncDate(connection.lastSyncAt, language)}</span>
         </div>
         <div className="flex items-center gap-2 rounded-lg border border-slate-800 bg-[#111827] px-3 py-2 text-slate-300">
           <span>{isFa ? "رکوردهای بروکر" : "Broker deals"}</span>

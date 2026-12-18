@@ -13,9 +13,9 @@ export const scenarios = [
 ] as const;
 
 export const simulationInstruments = {
-  "EUR/USD": { base: 108000, scale: 100000 },
-  "USD/JPY": { base: 148500, scale: 1000 },
-  "XAU/USD": { base: 265000, scale: 100 },
+  "EUR/USD": { base: 108000, scale: 100000, pipSize: 0.0001 },
+  "USD/JPY": { base: 148500, scale: 1000, pipSize: 0.01 },
+  "XAU/USD": { base: 265000, scale: 100, pipSize: null },
 };
 export type SimulationInstrument = keyof typeof simulationInstruments;
 export const replayLength = 144;

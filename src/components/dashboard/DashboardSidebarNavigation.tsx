@@ -27,7 +27,9 @@ import {
   PlaySquare,
   Settings,
   ShieldCheck,
+  Sprout,
   Sparkles,
+  Trophy,
   type LucideIcon,
 } from "lucide-react";
 import { useLanguage } from "@/lib/language-context";
@@ -50,7 +52,7 @@ type SidebarGroup = {
 };
 
 // Keep the existing information architecture intact; only its visual treatment changes.
-const primaryItems: SidebarItem[] = [
+const defaultItems: SidebarItem[] = [
   { labelKey: "dashboard.nav.home", labelEn: "Home", labelFa: "خانه", href: "/dashboard/home", icon: Home },
   { labelKey: "dashboard.nav.dashboard", labelEn: "Dashboard", labelFa: "داشبورد", href: "/dashboard", icon: Gauge },
   { labelKey: "academy.title", labelEn: "Learning Path", labelFa: "مسیر یادگیری", href: "/dashboard/academy", icon: BookOpenCheck },
@@ -78,6 +80,8 @@ const sidebarGroups: SidebarGroup[] = [
       { labelKey: "dashboard.nav.positionSizing", labelEn: "Position Sizing", labelFa: "محاسبه حجم", href: "/dashboard/position-sizing", icon: Calculator },
       { labelKey: "dashboard.nav.propFirmTracker", labelEn: "Prop Firm Tracker", labelFa: "پراپ‌فرم‌ها", href: "/dashboard/prop-firms", icon: ShieldCheck },
       { labelKey: "dashboard.nav.riskGuardian", labelEn: "Risk Guardian", labelFa: "نگهبان ریسک", href: "/dashboard/risk-guardian", icon: ShieldCheck },
+      { labelKey: "dashboard.nav.tiltCheck", labelEn: "Tilt Check", labelFa: "بررسی هیجان", href: "/dashboard/tilt-check", icon: BrainCircuit },
+      { labelKey: "dashboard.nav.challenges", labelEn: "Challenge & leaderboard", labelFa: "چالش و رتبه‌بندی", href: "/dashboard/challenges", icon: Trophy },
     ],
   },
   {
@@ -171,17 +175,21 @@ type SidebarTooltip = {
 function NavigationList({
   showAdmin,
   showMarket,
+  showGrowth,
   showRadar,
   pathname,
   collapsed,
 }: {
   showAdmin: boolean;
   showMarket: boolean;
+  showGrowth: boolean;
   showRadar: boolean;
   pathname: string;
   collapsed: boolean;
 }) {
   const { language, t } = useLanguage();
+  const primaryItems=defaultItems.slice()
+  if(showGrowth)primaryItems.splice(2,0,{ labelKey:"dashboard.nav.growth",labelEn:"My Growth Plan",labelFa:"برنامه رشد من",href:"/dashboard/growth-plan",icon:Sprout })
   const groups = sidebarGroups.flatMap(group => group.labelEn === "Market" && showMarket ? [
     group, { ...marketGroup, items: marketGroup.items.filter(item => item.href !== marketPath + "/liquidity-radar" || showRadar) }
   ] : [group]);
@@ -299,6 +307,7 @@ function NavigationList({
 export function DashboardSidebarNavigation({
   showAdmin = false,
   showMarket = false,
+  showGrowth = false,
   showRadar = false,
   mobileDrawer = false,
   collapsed = false,
@@ -306,6 +315,7 @@ export function DashboardSidebarNavigation({
   isDark: boolean;
   showAdmin?: boolean;
   showMarket?: boolean;
+  showGrowth?: boolean;
   showRadar?: boolean;
   mobileDrawer?: boolean;
   collapsed?: boolean;
@@ -323,7 +333,7 @@ export function DashboardSidebarNavigation({
         mobileDrawer && "pb-8"
       )}
     >
-      <NavigationList showAdmin={showAdmin} showMarket={showMarket} showRadar={showRadar} pathname={pathname} collapsed={collapsed} />
+      <NavigationList showAdmin={showAdmin} showMarket={showMarket} showGrowth={showGrowth} showRadar={showRadar} pathname={pathname} collapsed={collapsed} />
     </nav>
   );
 }

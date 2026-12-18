@@ -1,4 +1,5 @@
 "use client";
+import {AIUsageIndicator,useAiAccess,refreshCredits} from "@/components/AIUsageIndicator";
 
 import { useState } from "react";
 import { Brain, CheckCircle2, CircleDashed, Loader2, RefreshCw, Sparkles } from "lucide-react";
@@ -159,7 +160,8 @@ export function TradeAIReviewPanel({
   const hasReview = Boolean(review);
   const missingRequirements = trade.reviewRequirements?.missingRequirements || [];
   const requirementsReady = trade.reviewRequirements?.readyForAIReview ?? true;
-  const canGenerate = (aiAnalysisEnabled || hasReview) && requirementsReady;
+  const allowed=useAiAccess(false, "Trade Review");
+  const canGenerate = ((aiAnalysisEnabled&&allowed) || hasReview) && requirementsReady;
   const tradeWithReviewInputs = trade as TradeDto & { mistakes?: string | null };
   const inputLabels =
     language === "fa"
@@ -224,11 +226,12 @@ export function TradeAIReviewPanel({
     } catch (error) {
       setStatus("error");
       setMessage(error instanceof Error ? error.message : t("dashboard.aiReview.failed"));
-    }
+    }finally{refreshCredits()}
   }
 
   return (
     <section className="space-y-4 rounded-lg border border-slate-800 bg-[#0B1220] p-4">
+      <AIUsageIndicator feature="Trade Review"/>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <div className="flex items-center gap-2 text-sm font-semibold uppercase text-slate-200">
@@ -258,7 +261,7 @@ export function TradeAIReviewPanel({
             <button
               type="button"
               onClick={() => requestReview(true)}
-              disabled={status === "loading" || !aiAnalysisEnabled}
+              disabled={status === "loading" || !aiAnalysisEnabled||!allowed}
               className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-violet-500/30 px-3 text-xs font-semibold text-violet-200 hover:bg-violet-500/10 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {status === "loading" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}

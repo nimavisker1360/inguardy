@@ -1,3 +1,4 @@
+import { averageRR } from "@/lib/risk-reward";
 import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
@@ -228,7 +229,7 @@ function buildStats(date: Date, trades: DailyJournalTrade[]) {
     breakeven: breakeven.length,
     netPnl: round(netPnl),
     winRate: closedTrades.length > 0 ? round((wins.length / closedTrades.length) * 100, 1) : 0,
-    averageRR: rrValues.length > 0 ? round(rrValues.reduce((total, value) => total + value, 0) / rrValues.length, 2) : 0,
+    averageRR: rrValues.length ? round(averageRR(rrValues)!, 2) : null,
     bestTradePnl: pnlValues.length > 0 ? round(Math.max(...pnlValues)) : 0,
     worstTradePnl: pnlValues.length > 0 ? round(Math.min(...pnlValues)) : 0,
     bestTrade: bestTrade ? { id: bestTrade.id, symbol: bestTrade.symbol, pnl: toNumber(bestTrade.profitLoss) } : null,

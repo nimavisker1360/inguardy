@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { generateGeminiJson } from "@/server/ai/gemini-client";
+import { generateOpenAiJson } from "@/server/ai/openai-client";
 import {
   buildMarketRadarPrompt,
   MARKET_RADAR_SYSTEM_INSTRUCTION,
@@ -70,7 +70,7 @@ export function parseMarketRadarJson(text: string) {
   }
 }
 
-export async function analyzeMarketWithGemini({
+export async function analyzeMarket({
   userId,
   symbol,
   timeframe,
@@ -105,7 +105,7 @@ export async function analyzeMarketWithGemini({
     indicators,
     candles,
   });
-  const responseText = await generateGeminiJson(prompt, {
+  const responseText = await generateOpenAiJson(prompt, { feature:"Market Radar",
     userId,
     systemInstruction: MARKET_RADAR_SYSTEM_INSTRUCTION,
     timeoutMs: 30_000,

@@ -1,3 +1,4 @@
+import {accessWindow,liveDetails,receiptEvents} from "@/server/payments/receipt-details";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/server-auth";
 import {
@@ -74,6 +75,17 @@ export async function GET(_request: Request, context: RouteContext) {
       return apiError("User not found", 404);
     }
 
+    const whopOrders = await prisma.checkoutAttempt.findMany({
+      where: { provider: "whop", environment: "production", order: { userId: id } },
+      orderBy: { createdAt: "desc" },
+      select: {
+        orderId: true, providerId: true, whopReceiptId: true, method: true,
+        accountEmail: true, whopEmail: true, createdAt: true, status: true,
+        events:receiptEvents, confirmedAt:true,paid: true, refunded: true, review: true,
+        order: { select: { planName: true,original:true,currency:true,discount:true,subscription:{select:{startedAt:true,expiresAt:true}},total: true, subscriptionId: true } },
+      },
+    });
+
     const [
       trades,
       tradesThisMonth,
@@ -124,6 +136,7 @@ export async function GET(_request: Request, context: RouteContext) {
       },
       subscriptions: user.subscriptions.map(serializeSubscription),
       payments: user.payments.map(serializePayment),
+      whopOrders:whopOrders.map(a=>({...a,events:undefined,details:liveDetails(a,accessWindow(user.subscriptions.filter((s:{status:string})=>["ACTIVE","MANUAL"].includes(s.status))))})),
       usage: {
         trades,
         screenshots,

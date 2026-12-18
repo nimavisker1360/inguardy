@@ -1,3 +1,4 @@
+import {sharedSeries} from "@/server/market/shared-series"
 import { localToUtc } from "@/lib/market-intelligence/analytics";
 import { frameMinutes, type Frame, type Instrument, type Source, type VerifiedQuote, type VerifiedSeries } from "@/lib/market-intelligence/types";
 import { marketLicense, type MarketSettings } from "./settings";
@@ -78,7 +79,15 @@ function requestQuote(consumer: PriceConsumer, symbol: Instrument, ttl: number) 
   }, ttl / 1000);
 }
 
-function requestSeries(consumer: PriceConsumer, symbol: Instrument, frame: Frame, limit: number, ttl: number, start?: number, end?: number) {
+async function requestSeries(consumer: PriceConsumer, symbol: Instrument, frame: Frame, limit: number, ttl: number, start?: number, end?: number) {
+  if(start!==undefined&&end!==undefined){
+    const frameId=({"1m":"M1","5m":"M5","15m":"M15","30m":"M30","1h":"H1","4h":"H4","1D":"D1"} as const)[frame]
+    const cached=await sharedSeries(consumer,symbol,frameId,start*1000,end*1000)
+    if(cached){
+      const candles=cached.slice(-limit).map(({time,open,high,low,close})=>({time:Date.parse(time)/1000,open,high,low,close}))
+      return {data:{candles,source:source(symbol,candles[candles.length-1].time*1000,2*frameMinutes[frame]*60000+ttl+expectedDelay())}}
+    }
+  }
   const dates: Record<string, string> = {};
   const format = (seconds: number) => new Date(seconds * 1000).toISOString().slice(0, 19);
   if (start !== undefined) dates.start_date = format(start);

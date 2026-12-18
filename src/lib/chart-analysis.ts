@@ -3,8 +3,23 @@ import { z } from "zod";
 export const CHART_TIMEFRAMES = ["M5", "M15", "H1", "H4", "D1"] as const;
 export type ChartTimeframe = (typeof CHART_TIMEFRAMES)[number];
 export const DRAWINGS_PER_TIMEFRAME = 200;
-export const drawingToolSchema = z.enum(["trend", "horizontal", "vertical", "ray", "channel", "fib", "rectangle", "brush", "text", "ruler"]);
+export const drawingToolSchema = z.enum([
+  "trend", "ray", "extended", "horizontal", "horizontalRay", "vertical", "cross", "channel",
+  "fib", "fibExtension", "fibTime", "xabcd", "abcd", "headShoulders", "impulse", "correction",
+  "long", "short", "priceRange", "dateRange", "ruler", "brush", "marker", "arrow",
+  "rectangle", "ellipse", "triangle", "text", "callout", "priceLabel", "symbol",
+]);
 export type DrawingTool = z.infer<typeof drawingToolSchema>;
+export const PATTERN_LABELS: Partial<Record<DrawingTool, string[]>> = {
+  xabcd: ["X", "A", "B", "C", "D"], abcd: ["A", "B", "C", "D"],
+  headShoulders: ["", "LS", "", "H", "", "RS", ""],
+  impulse: ["0", "1", "2", "3", "4", "5"], correction: ["0", "A", "B", "C"],
+};
+export function drawingPointCount(type: DrawingTool) {
+  if (["horizontal", "horizontalRay", "vertical", "cross", "text", "priceLabel", "symbol"].includes(type)) return 1;
+  if (["channel", "fibExtension", "triangle", "long", "short"].includes(type)) return 3;
+  return PATTERN_LABELS[type]?.length ?? 2;
+}
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 const anchor = z.object({ time: z.number().finite().min(0).max(1e11), price: z.number().finite().min(-1e12).max(1e12) });
 export type ChartAnchor = z.infer<typeof anchor>;
@@ -17,7 +32,7 @@ export const chartDrawingSchema = z.object({
   style: z.enum(["solid", "dashed", "dotted"]),
   text: z.string().max(500).optional(),
 }).superRefine((drawing, ctx) => {
-  const required = ["horizontal", "vertical", "text"].includes(drawing.type) ? 1 : drawing.type === "channel" ? 3 : 2;
+  const required = drawingPointCount(drawing.type);
   if (drawing.points.length < required) ctx.addIssue({ code: "custom", message: "Drawing needs more anchor points", path: ["points"] });
 });
 export type ChartDrawing = z.infer<typeof chartDrawingSchema>;

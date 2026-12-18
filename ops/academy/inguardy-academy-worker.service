@@ -1,0 +1,31 @@
+[Unit]
+Description=Inguardy Academy private video processing
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+User=tradivix
+Group=tradivix
+WorkingDirectory=/opt/tradivix/app
+EnvironmentFile=/opt/tradivix/app/.env
+Environment=NODE_ENV=production
+Environment=ACADEMY_MEDIA_DIR=/opt/tradivix/academy-media
+Environment=ACADEMY_FFMPEG=/opt/tradivix/academy-direct-upload-20261212/bin/ffmpeg
+Environment=ACADEMY_FFPROBE=/opt/tradivix/academy-direct-upload-20261212/bin/ffprobe
+ExecStart=/usr/local/bin/node node_modules/tsx/dist/cli.mjs src/workers/academy-video-worker.ts
+Restart=on-failure
+RestartSec=10
+Nice=10
+CPUQuota=200%
+MemoryMax=2200M
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/tradivix/academy-media/managed
+TimeoutStopSec=120
+KillMode=mixed
+
+[Install]
+WantedBy=multi-user.target

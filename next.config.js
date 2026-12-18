@@ -1,5 +1,6 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  serverExternalPackages: ["@whop/sdk","standardwebhooks"],
   distDir: process.env.NEXT_BUILD_DIR || ".next",
   async rewrites() {
     return {

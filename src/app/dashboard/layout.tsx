@@ -1,5 +1,9 @@
+import Link from "next/link";
+import {growthNav} from "@/server/growth";
+import { entitlement } from "@/server/payments/whop-sandbox/personal";
+import { SandboxBadge } from "@/components/subscription/SandboxBadge";
 import type { ReactNode } from "react";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { SubscriptionExpiryRefresh } from "@/components/subscription/SubscriptionExpiryRefresh";
@@ -32,13 +36,14 @@ export default async function DashboardLayout({ children }: { children: ReactNod
     activeSubscription = await requireActiveSubscription();
   } catch (error) {
     if (error instanceof SubscriptionAccessError) {
-      redirect("/premium?reason=subscription-required");
+      if((await headers()).get("x-inguardy-academy")!=="1")redirect("/premium?reason=subscription-required");
     }
 
-    throw error;
+    else throw error;
   }
-  const { banner, subscription } = await getSubscriptionShellState(session.user.id, activeSubscription);
+  const { banner, subscription } = activeSubscription ? await getSubscriptionShellState(session.user.id, activeSubscription):{banner:null,subscription:null};
   const [cookieStore, market] = await Promise.all([cookies(), user ? marketAccess(user).catch(() => null) : null]);
+  const growth=activeSubscription?await growthNav(session.user.id).catch(()=>null):null
   const initialTheme = parseDashboardTheme(cookieStore.get(DASHBOARD_THEME_COOKIE_KEY)?.value);
   const subscriptionBanner = banner ? (
     <SubscriptionStatusBanner
@@ -56,6 +61,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
   return (
     <DashboardShell
       showAdmin={isAdminUser(user)}
+      showGrowth={!!growth}
       showMarket={market?.market}
       showRadar={Boolean(market?.simulation || market?.demo)}
       initialTheme={initialTheme}
@@ -63,9 +69,9 @@ export default async function DashboardLayout({ children }: { children: ReactNod
       userName={user?.name}
       userEmail={user?.email}
       userImage={user?.image}
-      topContent={subscriptionBanner}
+      topContent={<><SandboxBadge />{subscriptionBanner}{!!growth?.day && <Link href="/dashboard/growth-plan" className="mb-4 block rounded-xl border border-teal-500/30 bg-teal-500/10 p-3 text-sm font-semibold text-teal-800 dark:text-teal-200">My Growth Plan · Day {growth.day} is ready. Open today’s practice →</Link>}</>}
     >
-      {activeSubscription && <SubscriptionExpiryRefresh remainingMs={activeSubscription.expiresAt.getTime() - Date.now()} />}
+      {activeSubscription && <SubscriptionExpiryRefresh remainingMs={activeSubscription.expiresAt.getTime() - (entitlement(session.user.id)?.now??Date.now())} />}
       {children}
     </DashboardShell>
   );

@@ -1,4 +1,6 @@
 "use client";
+import { displayRR } from "@/lib/risk-reward";
+import {LocalTime} from "@/components/LocalTime";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -65,7 +67,7 @@ type DailyJournalStats = {
   breakeven: number;
   netPnl: number;
   winRate: number;
-  averageRR: number;
+  averageRR: number | null;
   bestTradePnl: number;
   worstTradePnl: number;
   bestTrade: { id: string; symbol: string; pnl: number } | null;
@@ -407,10 +409,7 @@ function formatTime(value: string | null) {
     return "-";
   }
 
-  return date.toLocaleTimeString("en-GB", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return <LocalTime value={value} part="time"/>;
 }
 
 function isPositiveNumber(value: number | null | undefined) {
@@ -1293,7 +1292,7 @@ export function DailyJournalClient() {
         />
         <StatTile label={text.totalTrades} value={formatNumber(stats?.totalTrades, 0)} tone="blue" />
         <StatTile label={text.winRate} value={`${formatNumber(stats?.winRate, 1)}%`} tone="profit" />
-        <StatTile label={text.averageRr} value={formatNumber(stats?.averageRR, 2)} tone="amber" />
+        <StatTile label={text.averageRr} value={displayRR(stats?.averageRR)} tone="amber" />
         <StatTile label={text.bestTrade} value={stats?.bestTrade ? `${stats.bestTrade.symbol} ${formatMoney(stats.bestTrade.pnl)}` : formatMoney(stats?.bestTradePnl)} tone="profit" />
         <StatTile label={text.worstTrade} value={stats?.worstTrade ? `${stats.worstTrade.symbol} ${formatMoney(stats.worstTrade.pnl)}` : formatMoney(stats?.worstTradePnl)} tone="loss" />
         <StatTile label="Checklist Completion" value={`${formatNumber(stats?.checklistCompletionRate, 1)}%`} tone="blue" />
@@ -1393,7 +1392,7 @@ export function DailyJournalClient() {
                       <td className={["px-3 py-3 font-semibold", Number(trade.pnl || 0) > 0 ? "text-emerald-300" : "", Number(trade.pnl || 0) < 0 ? "text-red-300" : ""].join(" ")}>
                         {formatMoney(trade.pnl)}
                       </td>
-                      <td className="px-3 py-3">{formatNumber(trade.rMultiple, 2)}</td>
+                      <td className="px-3 py-3">{displayRR(trade.rMultiple)}</td>
                       <td className="px-3 py-3">
                         {trade.checklistCompletionPercent === null
                           ? text.missingLabel
@@ -1561,6 +1560,12 @@ export function DailyJournalClient() {
                   <time dir="ltr" dateTime={timestamp}>{timestamp.slice(0, 19).replace("T", " ")} UTC</time>
                   {observation.event?.side && " · " + (observation.event.side === "bid" ? (isFa ? "عمق خرید" : "Bid depth") : (isFa ? "عمق فروش" : "Ask depth"))}
                 </p>
+                {observation.market && <p className="text-xs text-slate-600 dark:text-slate-300">
+                  {[observation.market.accountName, observation.market.broker, observation.market.server].filter(Boolean).join(" · ")}
+                  {observation.market.spread !== null && <> · {isFa ? "اسپرد" : "Spread"} <bdi>{observation.market.spread}</bdi> {isFa ? "واحد قیمت مظنه" : "quote price units"}</>}
+                  {observation.market.depthUnit ? <> · {isFa ? "عمق خرید / فروش" : "Buy / sell depth"} <bdi>{observation.market.buyDepth ?? "—"} / {observation.market.sellDepth ?? "—"}</bdi> {isFa ? "لات" : "lots"}</>
+                    : <> · {isFa ? "نمای بدون عمق معتبر" : "Snapshot without usable depth"}</>}
+                </p>}
                 <p className="whitespace-pre-wrap break-words">{observation.note}</p>
               </li>;
             })}

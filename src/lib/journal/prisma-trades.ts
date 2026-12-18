@@ -38,6 +38,7 @@ export const journalTradeInclude = {
       tag: true,
     },
   },
+  checklistRun:{select:{completed:true,criticalFailures:true,playbookId:true,playbookName:true,status:true,id:true,completion:true,compliance:true,checkedAt:true}},
   strategyReview: {
     include: {
       ruleReviews: true,
@@ -53,7 +54,7 @@ export const journalTradeInclude = {
   checklists: {
     select: {
       id: true,
-      checklistTemplateId: true,
+      checklistTemplateId: true,fromDefault:true,
       titleSnapshot: true,
       completedCount: true,
       totalCount: true,
@@ -349,7 +350,8 @@ function parseOptionalDate(value: unknown, fieldName: string, errors: string[]) 
 
 export function serializeJournalTrade(trade: JournalTradeWithRelations) {
   const screenshots = latestTradeScreenshots(trade.screenshots);
-  const checklistProgress = calculateChecklistCollectionProgress(trade.checklists);
+  const checklists=trade.checklists.filter(t=>!trade.checklistRun||!t.fromDefault||t.answers.some(a=>a.answeredAt||a.note||a.checked))
+  const checklistProgress = calculateChecklistCollectionProgress(checklists);
   const screenshotUrl = (type: string) =>
     screenshots.find(
       (screenshot) => screenshot.type.toLowerCase() === type.toLowerCase()
@@ -371,20 +373,20 @@ export function serializeJournalTrade(trade: JournalTradeWithRelations) {
     checklistCompletionPercent: checklistProgress.completionPercent,
     checklistCompletedCount: checklistProgress.completedCount,
     checklistTotalCount: checklistProgress.totalCount,
-    checklistResult: trade.checklists[0] || null,
+    checklists,checklistResult: checklists[0] || null,
     reviewRequirements: calculateTradeRequirements(trade),
     aiReview: trade.aiReviews[0] || null,
     journalMetadata: trade.journalMetadata,
     entryScreenshotUrl: screenshotUrl("ENTRY"),
     exitScreenshotUrl: screenshotUrl("EXIT"),
     session: derivedSession || trade.session,
-    strategy: trade.strategyReview?.strategyNameSnapshot || trade.setup,
+    strategy: trade.checklistRun?.playbookName||trade.strategyReview?.strategyNameSnapshot || trade.setup,
     mistakes: trade.mistake,
   };
 }
 
-export async function ensureManualTradingAccount(userId: string) {
-  const existing = await prisma.tradingAccount.findFirst({
+export async function ensureManualTradingAccount(userId: string,db:Prisma.TransactionClient=prisma) {
+  const existing = await db.tradingAccount.findFirst({
     where: { userId },
     orderBy: { createdAt: "asc" },
   });
@@ -393,7 +395,7 @@ export async function ensureManualTradingAccount(userId: string) {
     return existing.id;
   }
 
-  const account = await prisma.tradingAccount.create({
+  const account = await db.tradingAccount.create({
     data: {
       userId,
       name: "Manual Journal",
@@ -515,6 +517,7 @@ export async function processJournalEventPrisma(
   const baseData = {
     userId,
     accountId: account.id,
+    timeframe: event.timeframe?.trim().toUpperCase().slice(0,80) || undefined,
     source: MT5_TRADE_SOURCE,
     mt5Ticket,
     symbol,
@@ -535,6 +538,10 @@ export async function processJournalEventPrisma(
     const existing = await findMt5Trade(account.id, sourceKey);
 
     if (existing) {
+      // A replayed open must not reopen a position that already has a final close.
+      if(existing.status===TradeStatus.CLOSED && existing.closedAt && event.eventTime<=existing.closedAt){
+        return {success:true,duplicate:true,tradeId:existing.id}
+      }
       const trade = await prisma.trade.update({
         where: { id: existing.id },
         data: {
@@ -546,7 +553,7 @@ export async function processJournalEventPrisma(
           exitPrice: null,
           profitLoss: null,
           rr: null,
-          openedAt: event.eventTime,
+          openedAt: event.openTime ?? existing.openedAt ?? (event.eventType==="sync_recovered"?null:event.eventTime),
           closedAt: null,
         },
       });
@@ -559,7 +566,7 @@ export async function processJournalEventPrisma(
         ...baseData,
         status: TradeStatus.OPEN,
         reviewStatus: TradeReviewStatus.NEEDS_REVIEW,
-        openedAt: event.eventTime,
+        openedAt: event.openTime ?? (event.eventType==="sync_recovered"?null:event.eventTime),
       },
     });
 

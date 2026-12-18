@@ -1,3 +1,4 @@
+import { whopEnabled } from "@/lib/billing";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/server-auth";
 import { parsePlanPayload } from "@/lib/admin-plan-payload";
@@ -11,6 +12,7 @@ export async function GET() {
 
     const db = prisma as any;
     const plans = await db.plan.findMany({
+      where: {tier: whopEnabled()? {not:null}:null},
       orderBy: [{ isTrial: "desc" }, { isFree: "desc" }, { priceUSDT: "asc" }],
     });
 
@@ -24,6 +26,7 @@ export async function POST(request: Request) {
   try {
     await requireAdmin();
 
+    if (whopEnabled()) return apiError("Use plan management",409);
     const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
     const parsed = parsePlanPayload(body, true);
 

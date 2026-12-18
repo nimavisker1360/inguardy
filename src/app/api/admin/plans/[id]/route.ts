@@ -1,3 +1,4 @@
+import { whopEnabled } from "@/lib/billing";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/server-auth";
 import { parsePlanPayload } from "@/lib/admin-plan-payload";
@@ -13,6 +14,7 @@ export async function PATCH(request: Request, context: RouteContext) {
   try {
     await requireAdmin();
 
+    if (whopEnabled()) return apiError("Use plan management",409);
     const { id } = await context.params;
     const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
     const parsed = parsePlanPayload(body, false);
