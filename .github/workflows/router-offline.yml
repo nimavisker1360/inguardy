@@ -50,6 +50,8 @@ jobs:
           node --import tsx --test scripts/ai-router.test.ts scripts/ai-cost.test.ts scripts/subscription-v2-tools.test.ts scripts/whop-sandbox.test.ts
           node --import tsx scripts/ai-router-integration.ts
           node --import tsx scripts/router-scenarios.ts
+          node --import tsx scripts/router-reproduction.ts
+          node --import tsx scripts/router-accuracy.ts
           NEXT_TELEMETRY_DISABLED=1 node node_modules/next/dist/bin/next typegen
           node node_modules/typescript/bin/tsc --noEmit
           OFFLINE

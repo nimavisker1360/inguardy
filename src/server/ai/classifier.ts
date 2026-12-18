@@ -122,19 +122,19 @@ const behavior =
   /psych|behavio|روان|رفتار|نفسي|سلوك|psikolo|davranış|psicol|conduct|псих|поведен|心理|行为/u;
 const localMetrics = [
   [
-    /win ?rate|نرخ برد|درصد برد|نسبة الفوز|kazanma oran|tasa de (?:aciert|éxito|victoria)|porcentaje de (?:acierto|victoria)|процент (?:побед|выигрыш)|винрейт|胜率/u,
+    /win ?rate|نرخ برد|درصد برد|نسبة الفوز|kazanma oran(?:ım|ı)?|tasa de (?:aciertos?|éxito|victorias?)|porcentaje de (?:acierto|victoria)|процент (?:побед|выигрыш)|винрейт|胜率/u,
     "winRate",
   ],
   [
-    /profit factor|ضریب سود|(?:عامل|معامل) الربح|k[âa]r faktör|factor de beneficio|профит.фактор|盈利因子/u,
+    /profit factor|ضریب سود|(?:عامل|معامل) الربح|k[âa]r faktörü?|factor de beneficio|профит.фактор|盈利因子/u,
     "profitFactor",
   ],
   [
-    /drawdown|افت سرمایه|افت حساب|تراجع|düşüş|caída máxima|просадк|回撤/u,
+    /drawdown|افت سرمایه|افت حساب|تراجع|düşüş|caída máxima|просадк[аиу]?|(?:最大)?回撤/u,
     "drawdown",
   ],
   [
-    /risk.?reward|\brr\b|ریسک به (?:ریوارد|بازده)|ریسک به سود|المخاطرة.*العائد|risk.getiri|riesgo.beneficio|риск.*прибыл|风险回报/u,
+    /risk.?reward|\brr\b|ریسک به (?:ریوارد|بازده)|ریسک به سود|المخاطرة (?:إلى )?العائد|risk.getiri|riesgo.beneficio|риск[ /-]+прибыль|风险回报/u,
     "riskReward",
   ],
   [
@@ -146,7 +146,7 @@ const localMetrics = [
     "netPnl",
   ],
   [
-    /expectancy|امید ریاضی|امید معاملاتی|التوقع الرياضي|التوقع|beklenti|esperanza|ожидани|期望/u,
+    /expectancy|امید ریاضی|امید معاملاتی|التوقع الرياضي|التوقع|beklenti|esperanza|(?:мат)?ожидани[ея]|期望/u,
     "expectancy",
   ],
   [
@@ -154,7 +154,7 @@ const localMetrics = [
     "averageWin",
   ],
   [
-    /average (?:loss|win[s]? ?[\/&] ?loss|wins? and loss)|میانگین (?:ضرر|زیان|باخت|سود و زیان|سود و ضرر|برد و باخت)|متوسط الخسارة|ortalama zarar|pérdida media|средн[а-я]+ убыт|平均亏损/u,
+    /average (?:loss|win[s]? ?[\/&] ?loss|wins? and loss)|میانگین (?:ضرر|زیان|باخت|سود و زیان|سود و ضرر|برد و باخت)|متوسط الخسارة|ortalama zarar|pérdida media|средн[а-я]+ убыток|平均亏损/u,
     "averageLoss",
   ],
   [
@@ -162,7 +162,7 @@ const localMetrics = [
     "consecutiveWins",
   ],
   [
-    /consecutive (?:loss|wins? ?[\/&] ?loss|wins? and loss)|los(?:s|ing) streak|(?:باخت|ضرر|زیان)(?:های)? (?:پیاپی|متوالی)|خسائر متتالية|üst üste zarar|pérdidas consecutivas|убытк[а-я]* подряд|поражений подряд|连亏|连败/u,
+    /consecutive (?:loss(?:es)?|wins? ?[\/&] ?loss|wins? and loss)|los(?:s|ing) streak|(?:باخت|ضرر|زیان)(?:های)? (?:پیاپی|متوالی)|خسائر متتالية|üst üste zarar|pérdidas consecutivas|убытк[а-я]* подряд|поражений подряд|连亏|连败/u,
     "consecutiveLosses",
   ],
   [
@@ -182,14 +182,32 @@ export function requestedMetrics(s: string): Metric[] {
       /how many|چند معامله|كم صفقة|kaç işlem|cuántas|сколько|多少/u.test(s))
   )
     keys.add("tradingStatistics");
+  if (plainProfit.test(stripMetrics(s))) keys.add("netPnl");
   return [...keys];
+}
+const plainProfit =
+  /(?<!\p{L})(?:profit|profits|سود|ربح|kâr|beneficio|ganancia|прибыль)(?!\p{L})|利润/u;
+export const performanceWords =
+  /performance|عملکرد|أداء|performans|rendimiento|результативность|表现/u;
+export const unsupportedMetric =
+  /\b(?:sharpe|sortino|median|volatility|roi|fees?|commission|volume)\b|شارپ|سورتینو|کارمزد|میانه|تقلبات|oynaklık|volatilidad|шарп|夏普/u;
+export function stripMetrics(s: string) {
+  for (const [pattern, key] of localMetrics)
+    if (key !== "positionSize")
+      s = s.replace(new RegExp(pattern.source, "gu"), " ");
+  return s;
+}
+export function withoutMetrics(s: string) {
+  return stripMetrics(s)
+    .replace(plainProfit, " ")
+    .replace(performanceWords, " ");
 }
 export const compareSeparator =
   /\s+(?:vs\.?|versus|compared (?:with|to)|with|against|با|مقابل|مقارنة مع|ile|con|contra|против|с)\s+|对比|相比|比起|和/u;
 export const compareCommand =
   /compar(?:e|ison|a)|مقایسه|قارن|karşılaştır|сравн|比较|对比/u;
 export const recentTrades =
-  /(?:last|previous|past|son|önceki|últim[oa]s|anteriores|[آا]خر|последн[а-я]+|предыдущ[а-я]+|最近|过去|近|之前)\s*\d+\s*(?:(?:winning|losing|profitable|kârlı|zararlı|прибыльных|убыточных|برنده|بازنده)\s+)?(?:trade|معامل|ترید|صفق|işlem|operaci|сдел|笔)|\d+\s*(?:معامله|ترید|صفقة|صفقات)(?:\s+(?:سودده|زیانده|برنده|بازنده|رابحة|خاسرة))?\s*(?:آخر|اخیر|قبل|قبلی|گذشته|الأخيرة|السابقة)/u;
+  /(?:last|previous|past|son|önceki|últim[oa]s|anteriores|[آا]خر|последн[а-я]+|предыдущ[а-я]+|最近|过去|近|之前)\s*\d+\s*(?:(?:winning|losing|profitable|kârlı|zararlı|прибыльных|убыточных|برنده|بازنده)\s+)?(?:trades?|معاملات|معامله|ترید|صفقات|صفقة|işlem|operaciones|сделок|笔)|\d+\s*(?:معامله|ترید|صفقة|صفقات)(?:\s+(?:سودده|زیانده|برنده|بازنده|رابحة|خاسرة))?\s*(?:آخر|اخیر|قبل|قبلی|گذشته|الأخيرة|السابقة)/u;
 export const digits = (s: string) =>
   s.replace(/[۰-۹٠-٩]/g, (c) => String(c.charCodeAt(0) % 16));
 export const languages = ["en", "fa", "ar", "tr", "es", "ru", "zh"] as const;
@@ -204,7 +222,7 @@ export function detectLanguage(text: string, hint?: string): Language {
   if (/[а-яё]/u.test(s)) return "ru";
   if (/[\u0620-\u06d3]/u.test(s)) {
     if (
-      /[پچژگکی]|امروز|معاملاتم|هفته|دیروز|نرخ برد|ضریب|افت سرمایه|خلاصه|سلام به|ماه گذشته|را حساب/u.test(
+      /[پچژگکی]|عملکرد|سود معاملات|امروز|معاملاتم|هفته|دیروز|نرخ برد|ضریب|افت سرمایه|خلاصه|سلام به|ماه گذشته|را حساب/u.test(
         s,
       )
     )
@@ -224,13 +242,13 @@ export function detectLanguage(text: string, hint?: string): Language {
   )
     return "tr";
   if (
-    /[áéíóúñ¿]|ganancia|esperanza|victorias|londres|resum|mi diario|operacion|hola|ayer|hoy|semana|informe|explica(?:r|\b)|beneficio|riesgo|operar|acierto|calcula\b|traduc|estrategia|por que|este mes|mes pasado/u.test(
+    /[áéíóúñ¿]|rendimiento|ganancia|esperanza|victorias|londres|resum|mi diario|operacion|hola|ayer|hoy|semana|informe|explica(?:r|\b)|beneficio|riesgo|operar|acierto|calcula\b|traduc|estrategia|por que|este mes|mes pasado/u.test(
       s,
     )
   )
     return "es";
   if (
-    /\b(?:i|my|how|what|why|show|please|win rate|profit factor|drawdown|risk|trades|today|yesterday|this|last|summari[sz]e|explain|hello|review|report)\b/u.test(
+    /\b(?:i|my|how|what|why|show|please|performance|profit|win rate|profit factor|drawdown|risk|trades|today|yesterday|this|last|summari[sz]e|explain|hello|review|report)\b/u.test(
       s,
     )
   )
@@ -359,6 +377,14 @@ function intent(s: string, n: number, images: number, frames: number): Task {
         metric === "profitFactor"
         ? metric
         : "tradingStatistics";
+    if (
+      performanceWords.test(s) ||
+      unsupportedMetric.test(s) ||
+      /^(?:q[1-4]|h[12]) \d{4}$|^(?:سال )?\d{4}$|^(?:سه ماهه|فصل|نیمه) .*\d{4}/u.test(
+        s,
+      )
+    )
+      return "tradingStatistics";
     if (
       trade.test(s) &&
       /today|yesterday|last (?:week|year|month|quarter)|this quarter|امروز|دیروز|ال(?:يوم|أمس)|bugün|dün|hoy|ayer|сегодня|вчера|今天|昨天|session|سشن|last \d|اخیر|تمام معاملات|همه معاملات|all trades|\bgold\b|طلا|\b[a-z]{3}(?:usd|eur|jpy|gbp|chf)\b|this (?:week|month|year)|هفته|این ماه|استراتژی .* و |statistics|آمار|performance|عملکرد/u.test(

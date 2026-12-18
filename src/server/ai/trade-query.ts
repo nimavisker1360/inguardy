@@ -6,17 +6,25 @@ export class JournalChatAccountError extends Error {
 import { Prisma } from "@prisma/client";
 import db from "@/lib/prisma";
 import {
-  compareCommand,
-  compareSeparator,
-  digits,
   languages,
-  recentTrades,
   requestedMetrics,
   type Language,
   type Metric,
 } from "./classifier";
 import { chatText, labels } from "./journal-language";
-import { InvalidJournalPeriod, journalPeriod } from "./journal-period";
+import { InvalidJournalPeriod } from "./journal-period";
+import { displayClock } from "./journal-clock";
+import {
+  fail,
+  normalize,
+  parseScope,
+  split,
+  resolveSymbol,
+  strategy,
+  playbook,
+  sessions,
+  type Inventory,
+} from "./journal-scope";
 
 const names = {
   netPnl: [
@@ -145,86 +153,6 @@ export function calculate(rows: Row[]) {
             : n;
   return { values, samples, closed: closed.length };
 }
-const normalize = (s: string) =>
-  digits(s.normalize("NFKC").toLowerCase())
-    .replace(/\u0307/g, "")
-    .replace(/[\s\u200c]+/g, " ")
-    .trim();
-const sessions = [
-  [/london|لندن|londra|londres|лондон|伦敦/u, "London"],
-  [
-    /new[ _-]?york|نیویورک|نیو یورک|نيويورك|نيو يورك|nueva york|нью[ -]йорк|纽约/u,
-    "New York",
-  ],
-  [
-    /asia|tokyo|آسیا|توکیو|آسيا|طوكيو|asya|tokio|азиат|токио|亚洲|东京/u,
-    "Asia",
-  ],
-  [/sydney|سیدنی|سيدني|sidney|сидней|悉尼/u, "Sydney"],
-] as const;
-const account =
-  /(?<!افت )(\baccounts?\b|حساب(?! (?:کن|شود|کرد))|hesap(?!la)|cuenta|сч[её]т|账户)/u;
-const strategy =
-  /strateg(?:y|ies)|استراتژی|استراتيجي|strateji|estrategia|стратег|策略/u;
-const playbook = /playbook|پلی ?بوک|دليل التداول|плейбук|交易手册/u;
-const gold = /\bgold\b|طلا|الذهب|altın|\boro\b|золот|黄金/u;
-const fail = () => {
-  throw new InvalidJournalPeriod();
-};
-function one<T>(xs: T[]) {
-  if (xs.length > 1) fail();
-  return xs[0] as T | undefined;
-}
-type Named = { id: string; name: string };
-function lookup(s: string, list: Named[]) {
-  const found = list
-    .filter((x) => {
-      const name = normalize(x.name);
-      if (!name) return false;
-      const i = s.indexOf(name);
-      return (
-        i >= 0 &&
-        (/[\u4e00-\u9fff]/u.test(name) ||
-          (!/[\p{L}\d]/u.test(s[i - 1] ?? "") &&
-            !/[\p{L}\d]/u.test(s[i + name.length] ?? "")))
-      );
-    })
-    .sort((a, b) => b.name.length - a.name.length);
-  return one(found.filter((x) => x.name.length === found[0].name.length));
-}
-function windowSize(s: string) {
-  const match = s.match(recentTrades);
-  if (match && /(?:[-.]\s*)$/u.test(s.slice(0, match.index))) fail();
-  if (!match) return;
-  const size = Number(match[0].match(/\d+/)?.[0]);
-  if (size < 1 || size > 10000) fail();
-  return {
-    size,
-    previous: /previous|قبل|السابقة|önceki|anteriores|предыдущ|之前/u.test(
-      match[0],
-    ),
-  };
-}
-const all =
-  /all (?:my )?(?:history|time|trades)|تمام (?:سوابق|تاریخچه|معاملات)|همه معاملات|كل الصفقات|tüm işlemler|todas las operaciones|все сделки|全部交易/u;
-function split(s: string) {
-  // Weak conjunctions can also join metrics or qualify a group.
-  const explicit =
-    compareCommand.test(s) || /\bvs\b|versus|مقابل|对比/u.test(s);
-  const paired =
-    /(?:today|yesterday|week|month|امروز|دیروز|هفته|ماه|روز|لندن|نیویورک|طلا|معامله|london|gold|trades?|今天|本周|伦敦|黄金).*(?: with | با |和).*(?:yesterday|today|week|month|دیروز|امروز|هفته|ماه|روز|نیویورک|لندن|طلا|معامله|new york|eurusd|trades?|昨天|上周|纽约)/u.test(
-      s,
-    );
-  if (!explicit && !paired) return [s];
-  let parts = s.split(compareSeparator);
-  if (parts.length > 1 && parts[0] === "")
-    parts = s.slice(2).split(/和|与|、/u);
-  if (parts.length === 1 && explicit)
-    parts = s.split(/\s+(?:and|و|y|ve|и)\s+|与|、/u);
-  if (parts.length > 4 || parts.some((x) => !x.trim())) fail();
-  if (parts.length === 1 && explicit) fail();
-  return parts;
-}
 export async function tradeQuery(
   userId: string,
   accountId: string | null | undefined,
@@ -267,146 +195,201 @@ export async function tradeQuery(
     const legacy = playbook.test(s)
       ? await db.playbook.findMany({ where: { userId }, select })
       : [];
-    const specs = parts.map((part) => {
-      const period = journalPeriod(part, zone, now);
-      if (
-        (part.match(/\d{4}[-/]/g)?.length ?? 0) !==
-        (part.match(/\d{4}[-/]\d{1,2}[-/]\d{1,2}(?!\d)/g)?.length ?? 0)
-      )
-        fail();
-      const window = windowSize(part);
-      const session = one(sessions.filter(([re]) => re.test(part)))?.[1];
-      const ticker = one(
-        [
-          ...part.matchAll(
-            /\b(?:[a-z]{3}\/?(?:usd|eur|jpy|gbp|chf|aud|cad|nzd|try|cny|btc|usdt)|us30|nas100|spx500|us500|dax40|btc|eth)\b/gu,
-          ),
-        ].map((x) => x[0].replace("/", "").toUpperCase()),
-      );
-      const custom = part.match(
-        /(?:symbol|ticker|نماد|رمز|sembol|símbolo|символ|品种)\s*[:=]?\s*([a-z][a-z0-9._-]{0,19})/u,
-      )?.[1];
-      if (gold.test(part) && ticker && ticker !== "XAUUSD") fail();
-      if (
-        !period &&
-        /(?:\b(?:january|february|march|april|june|july|august|september|october|november|december|since|between|during|recently)\b|پارماه|اخیراً|از تاریخ|از اول|از ابتدای|سال گذشته|ماه پیش)/u.test(
-          part,
-        )
-      )
-        fail();
-      const symbol = gold.test(part)
-        ? "XAUUSD"
-        : (ticker ?? custom?.toUpperCase());
-      const acc = account.test(s) ? lookup(part, accounts) : undefined;
-      const strat = strategy.test(s) ? lookup(part, books) : undefined;
-      const book = playbook.test(s)
-        ? lookup(part, [...books, ...legacy])
-        : undefined;
-      const direction = one(
-        [
-          /\bbuy\b|\blong\b|خرید|شراء|alış|compra|покуп|买入/u.test(part)
-            ? "BUY"
-            : null,
-          /\bsell\b|\bshort\b|فروش|بيع|satış|venta|продаж|卖出/u.test(part)
-            ? "SELL"
-            : null,
-        ].filter(Boolean),
-      );
-      const status = one(
-        [
-          /\bopen\b|(?:^| )باز(?: |$)|مفتوح|açık|abiert|открыт|未平仓/u.test(
-            part,
-          )
-            ? "OPEN"
-            : null,
-          /\bclosed\b|بسته|مغلق|kapalı|cerrad|закрыт|已平仓/u.test(part)
-            ? "CLOSED"
-            : null,
-        ].filter(Boolean),
-      );
-      const outcome = one(
-        [
-          /(?:winning|profitable) (?:trade|position)|برنده|سودده|رابح|kârlı|ganadoras|прибыльн|盈利交易/u.test(
-            part,
-          )
-            ? "win"
-            : null,
-          /losing (?:trade|position)|بازنده|زیان ?ده|خاسر|zararlı|perdedoras|убыточн|亏损交易/u.test(
-            part,
-          )
-            ? "loss"
-            : null,
-        ].filter(Boolean),
-      );
-      if (
-        /(?:\b(?:last|past|previous) +(?!week\b|year\b|month\b|quarter\b|seven days|thirty days|two weeks|\d+\s*(?:days?|weeks?|months?|hours?|hrs?|(?:winning |losing |profitable )?trades?))|next (?:week|month|year)|tomorrow|فردا|هفته بعد|ماه بعد|سال بعد|به زودی|\bq(?:[05-9]|\d{2}))/u.test(
-          part,
-        )
-      )
-        fail();
-      if (
-        (account.test(part) && !acc) ||
-        (strategy.test(part) && !strat) ||
-        (playbook.test(part) && !book) ||
-        (/(?:session|سشن|جلسة|seans|sesión|сесси|时段)/u.test(part) &&
-          !session) ||
-        (/(?:symbol|ticker|نماد|رمز|sembol|símbolo|символ|品种)/u.test(part) &&
-          !symbol) ||
-        (!period &&
-          !window &&
-          /last |past |previous |this |recent|اخیر|گذشته|قبلی|هفته|ماه|دیروز|دیگر|الماضي|últim|прошл|最近|\d{4}[-/]|quarter|\bq\d/u.test(
-            part,
-          )) ||
-        (/\d+\s*(?:trade|معامله|صفق|işlem|operaci|сдел|笔)/u.test(part) &&
-          !window &&
-          !period)
-      )
-        fail();
-      if (
-        !period &&
-        !window &&
-        !symbol &&
-        !session &&
-        !acc &&
-        !book &&
-        !strat &&
-        !direction &&
-        !status &&
-        !outcome &&
-        !all.test(part)
-      )
-        fail();
-      return {
+    const scopes = parts.map((part) =>
+      parseScope(part, zone, now, accounts, books, legacy),
+    );
+    // A single specified dimension is shared across groups. A comparison must still differ.
+    for (const key of Object.keys(
+      scopes[0],
+    ) as (keyof (typeof scopes)[number])[]) {
+      const defined = scopes.filter((x) => x[key] != null);
+      if (defined.length === 1)
+        for (const x of scopes) Object.assign(x, { [key]: defined[0][key] });
+      else if (defined.length && defined.length !== scopes.length) fail();
+    }
+    if (new Set(scopes.map((x) => JSON.stringify(x))).size !== parts.length)
+      fail();
+    const sql = Prisma.sql;
+    const accountFilter = accountId ? sql`AND a.id=${accountId}` : Prisma.empty;
+    const inventory = scopes.some((x) => x.token)
+      ? await db.$queryRaw<Inventory[]>`
+      SELECT t."accountId",t.symbol FROM "Trade" t JOIN "TradingAccount" a ON a.id=t."accountId"
+      WHERE t."userId"=${userId} AND a."userId"=${userId} ${accountFilter}
+      UNION
+      SELECT a.id,s.symbol FROM "SymbolSpecification" s JOIN "TradingAccount" a ON a.id=s."accountId"
+      WHERE a."userId"=${userId} ${accountFilter}`
+      : [];
+    const text = labels[language];
+    // Compile and validate every group before executing any statistics query.
+    const plans = scopes.map((spec) => {
+      const {
         period,
+        clock,
         window,
         session,
-        symbol,
         acc,
         strat,
         book,
         direction,
         status,
         outcome,
-      };
+        token,
+      } = spec;
+      const selected = acc?.id ?? accountId;
+      const symbol = resolveSymbol(token, inventory, selected, prompt);
+      if (clock && period?.hours) fail();
+      const overnight = clock && clock.start > clock.end;
+      const effectiveStatus =
+        status ??
+        (outcome || !metrics.includes("tradingStatistics")
+          ? "CLOSED"
+          : "OPEN+CLOSED");
+      if (
+        status === "OPEN" &&
+        metrics.some((k) => k !== "tradingStatistics" && k !== "riskReward")
+      )
+        fail();
+      if (acc && accountId && acc.id !== accountId) fail();
+      if (status === "OPEN" && outcome) fail();
+      // Apply every predicate, including the session, before LIMIT/OFFSET.
+      // A recorded session wins. Unlabelled rows use journal analytics' UTC buckets.
+
+      const filters = [sql`t."userId"=${userId}`, sql`a."userId"=${userId}`];
+      if (selected) filters.push(sql`t."accountId"=${selected}`);
+      const local = sql`((t."openedAt" AT TIME ZONE 'UTC') AT TIME ZONE ${zone})`;
+      if (clock) {
+        // Compare wall times after converting each instant. Repeated DST
+        // hours match twice and nonexistent minutes match no rows.
+        const minutes = sql`(extract(hour from ${local})*60+extract(minute from ${local}))`;
+        if (overnight) {
+          filters.push(
+            sql`(${minutes}>=${clock.start} OR ${minutes}<${clock.end})`,
+          );
+          const anchor = sql`(${local}::date - CASE WHEN ${minutes}<${clock.end} THEN 1 ELSE 0 END)`;
+          if (period && !period.openStart)
+            filters.push(sql`${anchor}>=${period.from}::date`);
+          if (period && !period.openEnd)
+            filters.push(sql`${anchor}<=${period.through}::date`);
+        } else
+          filters.push(
+            sql`${minutes}>=${clock.start} AND ${minutes}<${clock.end}`,
+          );
+      }
+      if (period && !overnight) {
+        if (!period.openStart)
+          filters.push(
+            sql`t."openedAt">=${period.openedAt.gte}::timestamptz AT TIME ZONE 'UTC'`,
+          );
+        if (!period.openEnd)
+          filters.push(
+            sql`t."openedAt"<${period.openedAt.lt}::timestamptz AT TIME ZONE 'UTC'`,
+          );
+      }
+      if (window) filters.push(sql`t."openedAt" IS NOT NULL`);
+      if (effectiveStatus === "OPEN") filters.push(sql`t.status='OPEN'`);
+      else if (effectiveStatus === "CLOSED")
+        filters.push(sql`t.status='CLOSED'`);
+      else filters.push(sql`t.status IN ('OPEN','CLOSED')`);
+      if (direction) filters.push(sql`t.direction::text=${direction}`);
+      if (symbol) filters.push(sql`t.symbol=${symbol}`);
+      if (outcome)
+        filters.push(
+          outcome === "win" ? sql`t."profitLoss">0` : sql`t."profitLoss"<0`,
+        );
+      if (book) filters.push(sql`t."playbookId"=${book.id}`);
+      if (strat)
+        filters.push(sql`(t."playbookId"=${strat.id} OR EXISTS (
+              SELECT 1 FROM "TradeStrategyReview" r WHERE r."tradeId"=t.id AND
+              (r."strategyId"=${strat.id} OR (r."strategyId" IS NULL AND r."strategyNameSnapshot"=${strat.name}))))`);
+      if (session) {
+        const pattern = sessions.find(([, value]) => value === session)![0]
+          .source;
+        const [lo, hi] = {
+          Asia: [0, 7],
+          London: [7, 13],
+          "New York": [13, 21],
+          Sydney: [0, 0],
+        }[session];
+        filters.push(sql`(t.session ~* ${pattern} OR (nullif(trim(t.session),'') IS NULL AND
+                extract(hour from t."openedAt")>=${lo} AND extract(hour from t."openedAt")<${hi}))`);
+      }
+      const size = window?.size;
+      const limit = window
+        ? sql`LIMIT ${window.size} OFFSET ${window.previous ? window.size : 0}`
+        : Prisma.empty;
+      const query = sql`
+              SELECT t.status::text,t."openedAt",t."closedAt",t."profitLoss",t.rr,a.currency
+              FROM "Trade" t JOIN "TradingAccount" a ON a.id=t."accountId"
+              WHERE ${Prisma.join(filters, " AND ")}
+              ORDER BY t."openedAt" DESC NULLS LAST,t."createdAt" DESC,t.id DESC ${limit}`;
+      // Check both the shape and bound parameters of the final query.
+      // Open date operators deliberately have just one bound.
+      const lower =
+        period && !period.openStart
+          ? overnight
+            ? period.from
+            : period.openedAt.gte
+          : null;
+      const upper =
+        period && !period.openEnd
+          ? overnight
+            ? period.through
+            : period.openedAt.lt
+          : null;
+      const required = [
+        't."userId"=?',
+        'a."userId"=?',
+        selected && 't."accountId"=?',
+        lower && (overnight ? "END)>=?::date" : 't."openedAt">=?::timestamptz'),
+        upper && (overnight ? "END)<=?::date" : 't."openedAt"<?::timestamptz'),
+        clock && "extract(minute from",
+        symbol && "t.symbol=?",
+        session && "t.session ~* ?",
+        direction && "t.direction::text=?",
+        strat && 'r."strategyId"=?',
+        book && 't."playbookId"=?',
+        window && "LIMIT ? OFFSET ?",
+        outcome &&
+          (outcome === "win" ? 't."profitLoss">0' : 't."profitLoss"<0'),
+        effectiveStatus === "OPEN+CLOSED"
+          ? "t.status IN ('OPEN','CLOSED')"
+          : "t.status='" + effectiveStatus + "'",
+      ];
+      if (
+        required.some((fragment) => fragment && !query.sql.includes(fragment))
+      )
+        fail();
+      const expected = [
+        userId,
+        selected,
+        lower,
+        upper,
+        symbol,
+        book?.id,
+        strat?.id,
+        direction,
+        window?.size,
+        window ? (window.previous ? window.size : 0) : null,
+        ...(clock ? [zone, clock.start, clock.end] : []),
+        session ? sessions.find(([, v]) => v === session)![0].source : null,
+      ];
+      if (expected.some((v) => v != null && !query.values.includes(v))) fail();
+      return { ...spec, effectiveStatus, selected, symbol, query, size };
     });
-    // A single specified dimension is shared across groups. A comparison must still differ.
-    for (const key of Object.keys(
-      specs[0],
-    ) as (keyof (typeof specs)[number])[]) {
-      const defined = specs.filter((x) => x[key] != null);
-      if (defined.length === 1)
-        for (const x of specs) Object.assign(x, { [key]: defined[0][key] });
-      else if (defined.length && defined.length !== specs.length) fail();
-    }
-    if (new Set(specs.map((x) => JSON.stringify(x))).size !== parts.length)
+    if (
+      !metrics.length ||
+      plans.length !== parts.length ||
+      new Set(plans.map((p) => JSON.stringify([p.query.sql, p.query.values])))
+        .size !== plans.length
+    )
       fail();
-    const text = labels[language];
     const groups = await db.$transaction(
       async (tx) =>
         Promise.all(
-          specs.map(async (spec) => {
-            const {
+          plans.map(
+            async ({
               period,
+              clock,
               window,
               session,
               symbol,
@@ -414,105 +397,61 @@ export async function tradeQuery(
               strat,
               book,
               direction,
-              status,
+              effectiveStatus,
               outcome,
-            } = spec;
-            if (acc && accountId && acc.id !== accountId) fail();
-            if (status === "OPEN" && outcome) fail();
-            // Apply every predicate, including the session, before LIMIT/OFFSET.
-            // A recorded session wins. Unlabelled rows use journal analytics' UTC buckets.
-            const sql = Prisma.sql;
-            const filters = [
-              sql`t."userId"=${userId}`,
-              sql`a."userId"=${userId}`,
-            ];
-            const selected = acc?.id ?? accountId;
-            if (selected) filters.push(sql`t."accountId"=${selected}`);
-            if (period)
-              filters.push(
-                sql`t."openedAt">=${period.openedAt.gte}::timestamptz AT TIME ZONE 'UTC' AND t."openedAt"<${period.openedAt.lt}::timestamptz AT TIME ZONE 'UTC'`,
-              );
-            if (window) filters.push(sql`t."openedAt" IS NOT NULL`);
-            if (status === "OPEN") filters.push(sql`t.status='OPEN'`);
-            else if (
-              status ||
-              outcome ||
-              !metrics.includes("tradingStatistics")
-            )
-              filters.push(sql`t.status='CLOSED'`);
-            else filters.push(sql`t.status IN ('OPEN','CLOSED')`);
-            if (direction) filters.push(sql`t.direction::text=${direction}`);
-            if (symbol) filters.push(sql`upper(t.symbol)=${symbol}`);
-            if (outcome)
-              filters.push(
-                outcome === "win"
-                  ? sql`t."profitLoss">0`
-                  : sql`t."profitLoss"<0`,
-              );
-            if (book) filters.push(sql`t."playbookId"=${book.id}`);
-            if (strat)
-              filters.push(sql`(t."playbookId"=${strat.id} OR EXISTS (
-              SELECT 1 FROM "TradeStrategyReview" r WHERE r."tradeId"=t.id AND
-              (r."strategyId"=${strat.id} OR (r."strategyId" IS NULL AND r."strategyNameSnapshot"=${strat.name}))))`);
-            if (session) {
-              const pattern = sessions.find(
-                ([, value]) => value === session,
-              )![0].source;
-              const [lo, hi] = {
-                Asia: [0, 7],
-                London: [7, 13],
-                "New York": [13, 21],
-                Sydney: [0, 0],
-              }[session];
-              filters.push(sql`(t.session ~* ${pattern} OR (nullif(trim(t.session),'') IS NULL AND
-                extract(hour from t."openedAt")>=${lo} AND extract(hour from t."openedAt")<${hi}))`);
-            }
-            const size = window?.size;
-            const limit = window
-              ? sql`LIMIT ${window.size} OFFSET ${window.previous ? window.size : 0}`
-              : Prisma.empty;
-            const rows = await tx.$queryRaw<(Row & { currency: string })[]>`
-              SELECT t.status::text,t."openedAt",t."closedAt",t."profitLoss",t.rr,a.currency
-              FROM "Trade" t JOIN "TradingAccount" a ON a.id=t."accountId"
-              WHERE ${Prisma.join(filters, " AND ")}
-              ORDER BY t."openedAt" DESC NULLS LAST,t."createdAt" DESC,t.id DESC ${limit}`;
-            const currencies = new Set(rows.map((r) => r.currency));
-            const currency = currencies.size === 1 ? rows[0].currency : null;
-            const { values, samples, closed } = calculate(rows);
-            const incomplete = !!size && rows.length < size;
-            const entries = metrics.map((key) => ({
-              key,
-              n: samples(key),
-              value:
-                (incomplete && key !== "tradingStatistics") ||
-                (currencies.size > 1 &&
-                  (money.has(key) || key === "profitFactor"))
-                  ? null
-                  : values[key],
-            }));
-            const scope = [
-              acc?.name,
-              symbol,
-              session,
-              strat?.name,
-              book?.name,
-              direction,
-              status,
-              outcome,
-              size ? (window?.previous ? "−" : "#") + size : null,
-              period ? period.from + " – " + period.through : null,
-            ]
-              .filter(Boolean)
-              .join(" · ");
-            return {
-              scope: scope || text.all,
-              currency,
-              entries,
-              total: rows.length,
-              closed,
-              incomplete,
-            };
-          }),
+              selected,
+              query,
+              size,
+            }) => {
+              const rows =
+                await tx.$queryRaw<(Row & { currency: string })[]>(query);
+              const currencies = new Set(rows.map((r) => r.currency));
+              const currency = currencies.size === 1 ? rows[0].currency : null;
+              const { values, samples, closed } = calculate(rows);
+              const incomplete = !!size && rows.length < size;
+              const entries = metrics.map((key) => ({
+                key,
+                n: samples(key),
+                value:
+                  (incomplete && key !== "tradingStatistics") ||
+                  (currencies.size > 1 &&
+                    (money.has(key) || key === "profitFactor"))
+                    ? null
+                    : values[key],
+              }));
+              const scope = [
+                acc?.name ?? accounts.find((a) => a.id === selected)?.name,
+                symbol,
+                session,
+                strat?.name,
+                book?.name,
+                direction,
+                effectiveStatus,
+                outcome,
+                size ? (window?.previous ? "−" : "#") + size : null,
+                period?.hours
+                  ? "[" +
+                    period.openedAt.gte.toISOString() +
+                    ", " +
+                    period.openedAt.lt.toISOString() +
+                    ")"
+                  : period
+                    ? period.from + " – " + period.through
+                    : text.all,
+                clock ? displayClock(clock) : null,
+              ]
+                .filter(Boolean)
+                .join(" · ");
+              return {
+                scope: scope || text.all,
+                currency,
+                entries,
+                total: rows.length,
+                closed,
+                incomplete,
+              };
+            },
+          ),
         ),
       { isolationLevel: "RepeatableRead" },
     );
@@ -552,6 +491,7 @@ export async function tradeQuery(
             " (" +
             zone +
             ")",
+          g.total !== n || groups.length > 1 ? "N=" + g.total : null,
           "n=" + n,
           g.incomplete && value != null ? text.missing : null,
           fmt(value) +
@@ -589,9 +529,9 @@ export async function tradeQuery(
         totalTrades: groups[0].total,
         closedTrades: groups[0].closed,
         accountName:
-          accounts.find((a) => a.id === (specs[0].acc?.id ?? accountId))
+          accounts.find((a) => a.id === (scopes[0].acc?.id ?? accountId))
             ?.name ?? null,
-        period: specs[0].period,
+        period: scopes[0].period,
       },
     };
   } catch (error) {
