@@ -188,7 +188,8 @@ export function AIRoutingSimulator() {
                 <a className="underline" href={m.docs}>
                   {m.id}
                 </a>{" "}
-                · {m.availability} {m.lastVerified} · Execution unverified ·
+                · {m.availability} {m.lastVerified} ·{" "}
+                {m.executionVerified ? "Text execution verified" : "Execution unverified"} ·
                 Text, images and structured output · Context {m.context} ·
                 Output {m.maxOutput}
                 <p>

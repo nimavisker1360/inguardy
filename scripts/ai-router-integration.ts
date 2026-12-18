@@ -41,9 +41,13 @@ async function run() {
       throw new DOMException("Mock timeout", "TimeoutError");
     return Response.json(
       {
-        model,
+        model: item === "missing-model" ? undefined : model,
         status: "completed",
-        usage: { input_tokens: 200, output_tokens: 20 },
+        usage: {
+          input_tokens: 200,
+          output_tokens: 20,
+          total_tokens: item === "wrong-total" ? 219 : 220,
+        },
         output: [
           {
             type: "message",
@@ -186,14 +190,35 @@ async function run() {
   );
   const quote = await visionPreview(userId, ids.slice(0, 1), false);
   assert.equal(quote.quote.model, sol);
+  assert.equal(quote.quote.paidEnabled, false);
+  assert.equal(quote.quote.reason, "image-tokens-unverified");
   assert.equal(quote.facts, undefined);
   await assert.rejects(visionPreview(other, ids, true));
   const vision = await visionPreview(userId, ids, true);
   assert.equal(vision.quote.model, astra);
+  assert.equal(vision.quote.paidEnabled, false);
+  assert.equal(vision.quote.charged, 0);
   assert.equal(vision.estimates?.length, 12);
   assert.equal(vision.facts?.length, 3);
   assert.equal(await balance(), starting - 4);
   assert.equal(calls.length, before + 1);
+  // Invalid attribution or inconsistent totals must not free an unknown-cost hold.
+  const invalidUser = await fixture();
+  for (const fault of ["missing-model", "wrong-total"]) {
+    const n = calls.length;
+    responses = [fault];
+    assert.equal((await send(randomUUID(), false, invalidUser)).status, 502);
+    assert.deepEqual(calls.slice(n), [luna]);
+    assert.equal(await balance(invalidUser), starting);
+  }
+  const failed = await db.aiUsageEvent.findMany({ where: { userId: invalidUser } });
+  assert.equal(failed.length, 2);
+  for (const e of failed) {
+    assert.equal(e.status, "FAILED");
+    assert.equal(e.providerStatus, "invalid");
+    assert.equal(e.estimatedUsd, null);
+    assert.ok(Number(e.holdUsd) > 0);
+  }
   const original = await settings();
   async function cap(userDayUsd: number | null) {
     const config = { ...original.config, userDayUsd };

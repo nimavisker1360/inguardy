@@ -29,7 +29,8 @@ export const modelRegistry = modelIds.map((id, index) => ({
   level: index + 1,
   provider: "OpenAI",
   availability: "listed",
-  executionVerified: false,
+  // One synthetic, schema-constrained Responses call per ID. No vision validation.
+  executionVerified: true,
   lastVerified: "2026-12-18",
   deprecated: false,
   text: true,

@@ -63,7 +63,8 @@ if (process.send) {
     new Promise((resolve, reject) => {
       const done = (reply) => {
         c.off("exit", exit);
-        reply.failure ? reject(Error(reply.failure)) : resolve(reply);
+        if (reply.failure) reject(Error(reply.failure));
+        else resolve(reply);
       };
       const exit = () => reject(Error("unexpected worker exit"));
       c.once("exit", exit);

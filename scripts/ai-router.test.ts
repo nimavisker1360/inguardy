@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import sharp from "sharp";
+import { z } from "zod";
 import { readFileSync } from "node:fs";
 import {
   classify,
@@ -20,6 +21,7 @@ import {
   costConfig,
   costHold,
   imageQuote,
+  metered,
   type Action,
 } from "../src/lib/ai-cost";
 import { keys, type Rights } from "../src/lib/entitlements";
@@ -40,6 +42,47 @@ const rights = Object.fromEntries(
 const access: Access = { rights, config, weight: 1, credits: 3, budget: null };
 const decide = (q: Partial<Signals>, a: Partial<Access> = {}) =>
   route({ prompt: "", maxOutput: 1200, ...q }, { ...access, ...a });
+// Only synthetic output and usage from the three 2026-12-18 text probes.
+// Exercise representative routing signals separately from the identical probe prompt.
+for (const [task, returned, bytes, input, output, reasoning, note, hold, cost] of [
+  ["journalSummary", luna, 496, 72, 52, 18, "حجم نمونه کوچک است؛ برای نتیجه‌گیری کافی نیست.", 0.0007, 0.0000332],
+  ["weeklyReport", sol, 497, 86, 32, 0, "سه معامله برای نتیجه‌گیری قابل‌اعتماد کافی نیست.", 0.014005, 0.000492],
+  ["deepBehavior", astra, 499, 72, 34, 0, "حجم نمونه کوچک است و برای نتیجه‌گیری قابل اعتماد کافی نیست.", 0.05606, 0.001936],
+] as const) {
+  test("replay synthetic Responses usage and route " + returned, () => {
+    const request = { prompt: "", task, structured: true, maxOutput: 128, bytes: () => bytes };
+    const d = route(request, { ...access, budget: hold });
+    assert.equal(d.selected, returned);
+    assert.equal(d.reason, task);
+    assert.equal(d.decision, "allowed");
+    assert.equal(d.hold, hold);
+    assert.equal(route(request, { ...access, budget: hold - 1e-9 }).decision, "budget");
+    const usage = metered({
+      input_tokens: input,
+      total_tokens: input + output,
+      input_tokens_details: { cached_tokens: 0, cache_write_tokens: 0 },
+      output_tokens: output,
+      output_tokens_details: { reasoning_tokens: reasoning },
+    });
+    assert.ok(usage);
+    assert.equal(price(returned, usage), cost);
+    assert.ok(cost < hold);
+    const result = z.strictObject({ wins: z.literal(2), net: z.literal(4), note: z.string().regex(/کافی نیست/) });
+    validateOutput(JSON.stringify({ wins: 2, net: 4, note }), "json", text => result.parse(JSON.parse(text)));
+  });
+}
+test("unreconciled cache or reasoning totals cannot release a cost hold", () => {
+  const base = { input_tokens: 5, output_tokens: 2 };
+  assert.equal(metered({ ...base, total_tokens: 6 }), undefined);
+  assert.equal(metered({ ...base, input_tokens_details: "unavailable" }), undefined);
+  assert.equal(metered({ ...base, output_tokens_details: [] }), undefined);
+  assert.equal(metered({ ...base, input_tokens_details: { cache_write_tokens_details: 1 } }), undefined);
+  assert.equal(metered({ ...base, output_tokens_details: { reasoning_tokens: 3 } }), undefined);
+  assert.equal(metered({ ...base, input_tokens_details: { cached_tokens: 4, cache_write_tokens: 2 } }), undefined);
+  assert.equal(metered({ ...base, input_tokens_details: {
+    cache_write_tokens: 3, cache_write_tokens_details: { ttl_30m_tokens: 2, ttl_12h_tokens: 0 },
+  } }), undefined);
+});
 const groups = [
   "winRate profitFactor drawdown riskReward positionSize tradingStatistics riskGuardian checklistValidation backtestEngine indicators quizScoring subscriptionMath",
   "generalChat faq translation journalSummary tradeClassification simplePlaybook checklistGeneration education lessonSummary basicRecommendation",

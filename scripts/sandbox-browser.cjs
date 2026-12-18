@@ -126,9 +126,9 @@ async function run(browser, fixtures) {
   const btn = page.locator('[data-test-checkout="COACH_30D"]');
   await btn.waitFor({ timeout: 45000 });
   await page
-    .getByText("Applicable taxes may be added", { exact: false })
-    .first()
+    .getByText("Applicable Taxes May Apply", { exact: true })
     .waitFor();
+  await page.locator('[data-kind="coach"]').getByText("Due before tax", { exact: true }).waitFor();
   let intercepted = false;
   await page.route("https://sandbox.whop.com/**", async (route) => {
     intercepted = /^https:\/\/sandbox\.whop\.com\/checkout\/ch_/.test(

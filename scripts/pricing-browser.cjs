@@ -14,11 +14,14 @@ async function run(b) {
     viewport: { width: 1440, height: 980 },
     reducedMotion: "reduce",
   });
-  const catalog = await (await ctx.request.get(base + "/api/billing")).json();
-  assert(catalog.enabled);
-  assert(!catalog.member);
-  assert.equal(catalog.guide.assessment, 15);
-  assert.equal(catalog.guide.placement, 20);
+  function checkCatalog(data) {
+    assert(data.enabled);
+    assert(!data.member);
+    assert.equal(data.guide.assessment, 15);
+    assert.equal(data.guide.placement, 20);
+    assert.equal(data.plans.length, 8);
+  }
+  checkCatalog(await (await ctx.request.get(base + "/api/billing")).json());
   await ctx.addInitScript(
     (lang) => {
       localStorage.setItem("inguardy-pricing-language", lang);
@@ -59,7 +62,15 @@ async function run(b) {
   await visit("/subscribe");
   assert.equal(await pricing.locator("article").count(), 3);
   assert.equal(await buttons.nth(2).getAttribute("aria-pressed"), "true");
-  await visit("/pricing");
+  // A cache refresh can occur between the public probe and navigation.
+  // Compare each card with the catalog actually served to this page.
+  const [response] = await Promise.all([
+    p.waitForResponse(r => r.url() === base + "/api/billing" && r.request().method() === "GET"),
+    visit("/pricing"),
+  ]);
+  assert.equal(response.status(), 200);
+  const catalog = await response.json();
+  checkCatalog(catalog);
   assert.equal(await pricing.getAttribute("dir"), fa ? "rtl" : "ltr");
   assert.equal(await buttons.nth(2).getAttribute("aria-pressed"), "true");
   assert.equal(await pricing.locator("article").count(), 3);
@@ -78,10 +89,13 @@ async function run(b) {
         link + tier + "_" + days + "D" + (fa ? "&lang=fa" : ""),
       );
       const plan = catalog.guide.plans[tier + "_" + days + "D"];
-      const totals = ["foundations", "technical"]
-        .filter((k) => plan[k])
-        .map((k) => catalog.guide[k]);
-      const sum = (k) => totals.reduce((a, c) => a + c[k], 0);
+      const courses = ["foundations", "technical"].filter((k) => plan[k]);
+      const sum = (k) => courses.reduce((total, course) => {
+        const quiz = course === "technical" ? "technicalQuiz" : "foundationQuiz";
+        if (k === "quizzes" && plan.access[quiz] === "disabled") return total;
+        return total + catalog.guide[course][k];
+      }, 0);
+      const omitted = fa ? "—ندارد" : "—Not included";
       const stats = (await card.locator("dl dd").allTextContents()).map(s=>s.replace(/[\u06f0-\u06f9]/g,n=>String(n.charCodeAt(0)-0x6f0)));
       assert.equal(stats.length, 7);
       assert(
@@ -91,14 +105,15 @@ async function run(b) {
       assert(stats[2].includes(String(plan.historyYears)));
       assert.deepEqual(
         stats.slice(3, 6),
-        ["videos", "modules", "quizzes"].map((k) => String(sum(k))),
+        ["videos", "modules", "quizzes"].map((k) => sum(k) === 0 ? omitted : String(sum(k))),
       );
+      const mins = Math.round(sum("durationMs") / 60000);
+      const h = Math.floor(mins / 60), m = mins % 60;
+      const duration = fa
+        ? [h && h + " ساعت", (m || !h) && m + " دقیقه"].filter(Boolean).join(" و ")
+        : h + "h " + m + "m";
+      assert.equal(stats[6], sum("durationMs") === 0 ? omitted : duration);
       if (!fa) {
-        const mins = Math.round(sum("durationMs") / 60000);
-        assert.equal(
-          stats[6],
-          Math.floor(mins / 60) + "h " + (mins % 60) + "m",
-        );
         const text = (await card.textContent()).toLowerCase();
         const [price, monthly, save] =
           kind === "coach"
@@ -192,8 +207,20 @@ async function run(b) {
   await p.keyboard.press("Escape");
   assert.equal(await info.getAttribute("aria-expanded"), "false");
   const faq = pricing.locator("section details");
-  assert.equal(await faq.count(), 12);
+  const full = catalog.guide.plans.FULL_PATH_180D;
+  const certificate = full.technical && full.access?.certificate !== "disabled";
+  assert.equal(await buttons.nth(2).getAttribute("aria-pressed"), "true");
+  assert(!catalog.guide.protectedFull);
+  const questions = await faq.locator("summary").allTextContents();
+  assert.equal(questions.length, certificate ? 12 : 11);
+  assert.equal(new Set(questions).size, questions.length);
+  assert.equal(questions.includes(fa ? "چطور گواهی دریافت کنم؟" : "How do I receive my certificate?"), certificate);
+  const renewal = faq.filter({ hasText: fa ? "آیا اشتراک خودکار تمدید می‌شود؟" : "Will my subscription renew automatically?" });
+  assert.equal(await renewal.count(), 1);
+  assert.match(await renewal.locator("p").textContent(), fa ? /^خیر.*دستی/ : /^No\..*Renew manually/);
+  console.log("PASS FAQ, manual renewal and certificate visibility", questions.length, certificate);
   await faq.nth(1).locator("summary").click();
+  assert.equal(await faq.nth(1).evaluate((item) => item.open), true);
   const mode = pricing.locator("button[aria-label]").first();
   for (const theme of ["light", "dark"]) {
     if (theme === "dark") await mode.click();

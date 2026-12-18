@@ -297,14 +297,23 @@ async function inspect(
         plan?.aiAnalysis &&
         (allowance.isUnlimited || allowance.remaining)
       ) {
-        const id = db.reserveMock(
-          owner,
-          feature,
-          now,
-          meter?.key ?? newEventId(),
-          meter?.temporary,
-        );
-        return { allowance, id: "sandbox." + id };
+        try {
+          const id = db.reserveMock(
+            owner,
+            feature,
+            now,
+            meter?.key ?? newEventId(),
+            meter?.temporary,
+          );
+          return { allowance, id: "sandbox." + id };
+        } catch (error) {
+          // Propagate out of atomic() so the provisional debit rolls back.
+          if (
+            error instanceof Error &&
+            error.message === "UNIQUE constraint failed: mock_ai_action.owner, mock_ai_action.op"
+          ) throw new Blocked("duplicate");
+          throw error;
+        }
       }
       return { allowance, id: null };
     });

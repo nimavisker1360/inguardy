@@ -351,12 +351,13 @@ async function requestOpenAi(
       );
     }
     const u = metered(data.usage);
-    const actual =
+    const reported =
       typeof data.model === "string" &&
       /^[a-zA-Z0-9._-]{1,100}$/.test(data.model)
         ? data.model
-        : model;
-    const estimatedUsd = u ? price(actual, u) : null;
+        : undefined;
+    const actual = reported ?? model;
+    const estimatedUsd = u && reported ? price(reported, u) : null;
     const state =
       http >= 400
         ? "http_error"
@@ -382,7 +383,7 @@ async function requestOpenAi(
       if (!text) throw Error("empty");
       if (smart) {
         if (
-          !u ||
+          !reported || !u || u.output === 0 ||
           estimatedUsd == null ||
           actual.replace(/-\d{4}-\d\d-\d\d$/, "") !== model
         )

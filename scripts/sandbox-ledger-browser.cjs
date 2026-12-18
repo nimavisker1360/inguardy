@@ -9,10 +9,10 @@ const dir = process.env.SANDBOX_QA_SCREENSHOTS;
 const badge = "SANDBOX MODE — NO REAL MONEY";
 async function run(browser) {
   const profiles = {};
-  async function api(user, url, body, status = 200) {
+  async function api(user, url, body, status = 200, key) {
     const res = await profiles[user].request.fetch(base + url, {
       method: body ? "POST" : "GET",
-      headers: { origin: base },
+      headers: { origin: base, ...(key && { "Idempotency-Key": key }) },
       data: body,
       maxRedirects: 0,
       timeout: 65000,
@@ -92,16 +92,18 @@ async function run(browser) {
       await page.waitForURL((u) => u.pathname === "/premium",{timeout:8000});
       assert.equal(await page.locator('[data-testid="payment-welcome"]').count(),0);
     }
-    const result = await api(
-      "tester",
-      "/api/dashboard/ai-chat",
-      {
-        messages: [{ role: "user", content: "Review journal" }],
-        language: "en",
-      },
-      tier ? 200 : 403,
-    );
-    if (tier) assert.match(result.answer, /Sandbox/);
+    const key = crypto.randomUUID();
+    const chat = (status) => api("tester", "/api/dashboard/ai-chat", {
+      messages: [{ role: "user", content: "Review journal" }],
+      language: "en",
+    }, status, key);
+    const result = await chat(tier ? 200 : 403);
+    if (tier) {
+      assert.match(result.answer, /Sandbox/);
+      assert.equal((await usage()).usedToday, u.usedToday + 1);
+      assert.equal((await chat(409)).code, "duplicate");
+      assert.equal((await usage()).usedToday, u.usedToday + 1);
+    }
     console.log(
       "PASS UI and backend",
       label,
@@ -220,19 +222,19 @@ async function run(browser) {
     await simulate("Early Renewal", "FULL_PATH_30D");
     const next = (await center()).payments[0];
     assert.equal(current.expires, next.started);
-    await page
-      .getByText("60 days", { exact: true })
-      .first()
+    await page.getByTestId("receipt-days").filter({hasText: /^60 days$/})
       .waitFor({ timeout: 28000 });
     console.log("PASS open-tab invalidation via sandbox revision");
     await access("Full Path", "FULL_PATH", 60);
     await receipt(next, "Scheduled", 60);
     await receipt(current, "Active", 60, 390);
     await visit(page, "/premium?days=30", 390);
-    await page
-      .getByText(/60 days remaining/)
-      .first()
-      .waitFor();
+    const summary = page.locator('section[aria-labelledby="active-plan"]');
+    const remaining = summary.getByText("Remaining Days", { exact: true }).locator("xpath=following-sibling::strong");
+    await remaining.waitFor();
+    assert.equal(await remaining.innerText(), "60");
+    await summary.getByText("Expiration Date", { exact: true }).waitFor();
+    assert.equal((await billing()).access.remainingDays, 60);
     await capture(page, "billing-60-390");
     const other = await profiles.ordinary.newPage();
     await visit(other, "/premium?returned=1&launch=" + current.launch);

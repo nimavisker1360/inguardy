@@ -108,6 +108,7 @@ export function metered(usage: unknown) {
   const u = usage as {
     input_tokens?: number;
     output_tokens?: number;
+    total_tokens?: number;
     input_tokens_details?: {
       cached_tokens?: number;
       cache_write_tokens?: number;
@@ -119,6 +120,9 @@ export function metered(usage: unknown) {
     output_tokens_details?: { reasoning_tokens?: number };
   };
   const d = u.input_tokens_details;
+  for (const part of [d, d?.cache_write_tokens_details, u.output_tokens_details]) {
+    if (part != null && (typeof part !== "object" || Array.isArray(part))) return;
+  }
   const write12 = d?.cache_write_tokens_details?.ttl_12h_tokens ?? 0;
   const write30 =
     d?.cache_write_tokens_details?.ttl_30m_tokens ??
@@ -132,6 +136,10 @@ export function metered(usage: unknown) {
     reasoningTokens: u.output_tokens_details?.reasoning_tokens ?? 0,
   };
   if (
+    (u.total_tokens !== undefined && u.total_tokens !== result.input + result.output) ||
+    result.reasoningTokens > result.output ||
+    result.cached + write30 + write12 > result.input ||
+    (d?.cache_write_tokens != null && d.cache_write_tokens !== write30 + write12) ||
     !Object.values(result).every(
       (n) => Number.isSafeInteger(n) && n >= 0 && n <= 2147483647,
     )

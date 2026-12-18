@@ -126,9 +126,7 @@ async function main() {
             180: ["239", "749"],
             365: ["419", "1,299"],
           }[d];
-          await page
-            .getByText("Payment History", { exact: true })
-            .waitFor();
+          await page.locator("#history").getByRole("heading", { name: "Billing History", exact: true }).waitFor();
           assert.equal(new URL(page.url()).searchParams.get("days"), String(d));
           assert.equal(await button(d).getAttribute("aria-pressed"), "true");
           assert.equal(await page.locator("#pricing article").count(),3);
@@ -143,7 +141,10 @@ async function main() {
           await page.getByText(expected, { exact: false }).first().waitFor();
           if (active) {
             await page.locator("[data-ai-credits]").waitFor();
-            await page.getByText("Subscription expires in").first().waitFor();
+            const member = page.locator('section[aria-labelledby="active-plan"]');
+            const field = (label) => member.getByText(label, { exact: true }).locator("xpath=following-sibling::strong");
+            assert.equal(await field("Remaining Days").innerText(), String(dto.current.remainingDays));
+            assert((await field("Expiration Date").innerText()).trim().length > 0);
           }
           const t = await page.locator("#pricing").innerText();
           assert(
@@ -152,8 +153,23 @@ async function main() {
             ),
           );
           assert.equal(t.includes("USDT"), old);
-          if (role === "COACH") assert(t.includes("Prorated checkout"));
-          if (role === "FULL_PATH") assert(t.includes("Schedule Coach"));
+          if (["COACH", "FULL_PATH"].includes(role)) {
+            const same = role === "COACH" ? "coach" : "full";
+            const renewal = page.locator('[data-kind="' + same + '"]');
+            await renewal.getByRole("button", { name: "Renew Subscription", exact: true }).waitFor();
+            assert((await renewal.innerText()).includes("Due before tax"));
+            const plan = dto.plans.find((p) => p.slug === role + "_" + d + "D");
+            assert.equal(Date.parse(plan.expires) - Date.parse(dto.current.end), d * 86400000);
+          }
+          if (role === "COACH") {
+            const full = page.locator('[data-kind="full"]');
+            assert((await full.innerText()).includes("Available after Coach expires"));
+            assert.equal(await full.locator("[data-checkout]").count(), 0);
+          }
+          if (role === "FULL_PATH") {
+            assert(t.includes("Included in Full Path") && t.includes("Your Full Path access is protected."));
+            assert.equal(await page.locator('[data-kind="coach"] [data-checkout]').count(), 0);
+          }
           if (["LEGACY", "CLEAN"].includes(role))
             assert(t.includes("Legacy plan") && t.includes("Schedule plan"));
           assert(
@@ -162,11 +178,12 @@ async function main() {
             ),
           );
         }
-        const response = page.waitForResponse((r) =>
-          r.url().endsWith("/api/billing?account=1"),
-        );
-        await page.goto("/premium?days=30", { waitUntil: "domcontentloaded" });
-        const dto = await (await response).json();
+        const [response] = await Promise.all([
+          page.waitForResponse((r) => r.url() === base + "/api/billing?account=1", {timeout: 50000}),
+          page.goto("/premium?days=30", { waitUntil: "domcontentloaded" }),
+        ]);
+        assert.equal(response.status(), 200);
+        const dto = await response.json();
         assert.equal(dto.plans.length, 8);
         assert.equal(dto.videos, dto.guide.technical.videos);
         assert(dto.videos > 0);
@@ -233,7 +250,7 @@ async function main() {
   async function worker() {
     while (jobs.length) await run(jobs.shift());
   }
-  await Promise.all([worker(), worker(), worker()]);
+  await Promise.all([worker(), worker()]);
   console.log("matrix passed", results.length, "of", roles.length * 2);
 }
 main()
