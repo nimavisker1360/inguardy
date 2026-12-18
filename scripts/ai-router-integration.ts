@@ -205,10 +205,10 @@ async function run() {
   // Invalid attribution or inconsistent totals must not free an unknown-cost hold.
   const invalidUser = await fixture();
   for (const fault of ["missing-model", "wrong-total"]) {
-    const n = calls.length;
+    const beforeFault: number = calls.length;
     responses = [fault];
     assert.equal((await send(randomUUID(), false, invalidUser)).status, 502);
-    assert.deepEqual(calls.slice(n), [luna]);
+    assert.deepEqual(calls.slice(beforeFault), [luna]);
     assert.equal(await balance(invalidUser), starting);
   }
   const failed = await db.aiUsageEvent.findMany({ where: { userId: invalidUser } });
