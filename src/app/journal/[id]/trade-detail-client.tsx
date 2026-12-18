@@ -1,4 +1,6 @@
 "use client";
+import { PrivateScreenshots } from "@/components/journal/PrivateScreenshots";
+import { DraftHistory } from "@/components/journal/PreTrade";
 import { displayRR } from "@/lib/risk-reward";
 import {LocalTime} from "@/components/LocalTime";
 
@@ -1272,6 +1274,8 @@ export function TradeDetailClient({
           onNotesSaved={(nextNotes) => setTrade((current) => ({ ...current, notes: nextNotes }))}
         />
       </div>
+      <PrivateScreenshots trade={trade} onChange={setTrade} />
+      <DraftHistory tradeId={trade.id} />
 
       {legacySectionsVisible ? (
         <>

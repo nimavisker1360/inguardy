@@ -1,4 +1,5 @@
 "use client";
+import {PickChart, uploadChart, type PendingChart} from "@/components/journal/PrivateScreenshots";
 import {LocalTime} from "@/components/LocalTime";
 import { useLeaveGuard } from "@/components/journal/useLeaveGuard";
 
@@ -54,6 +55,7 @@ export function ManualTradeForm({
   const router = useRouter();
   const { t, language } = useLanguage();
   const formRef = useRef<HTMLFormElement>(null);
+  const [chart, setChart] = useState<PendingChart|null>(null);
   const [open, setOpen] = useState(!!initial);
   const c = (key: string) => t("journal.checks." + key);
   const [saving, setSaving] = useState(false);
@@ -63,6 +65,7 @@ export function ManualTradeForm({
   function toggleForm() {
     if (saving || (open && dirty && !confirm(c("discard")))) return;
     mark(false);
+    if(open) setChart(null);
     setOpen(!open);
   }
   const [books, setBooks] = useState<PlaybookStrategyDto[]>([]);
@@ -152,10 +155,16 @@ export function ManualTradeForm({
         return;
       }
 
+      const savedId = data.trade?.id || data.trade?._id;
+      if(savedId && chart) {
+        try { await uploadChart(savedId,chart); }
+        catch { toast.error("Trade saved. Upload failed. Retry in Trade Details."); }
+        setChart(null);
+      }
       toast.success(
         language === "fa"
           ? "معامله ذخیره شد. با افزودن اسکرین‌شات‌ها و تکمیل بررسی ادامه دهید."
-          : "Trade saved. Continue by adding screenshots and completing the review.",
+          : "Trade saved. Continue to review.",
       );
       leaving.current = true;
       mark(false);
@@ -428,6 +437,7 @@ export function ManualTradeForm({
             </Field>
           </div>
 
+          <fieldset className="text-slate-200" disabled={saving}><PickChart value={chart} onChange={setChart}/></fieldset>
           <div className="mt-4 flex justify-end gap-2">
             <button
               type="button"

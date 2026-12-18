@@ -1,3 +1,4 @@
+import {PreTrade} from "@/components/journal/PreTrade";
 import {LocalTime} from "@/components/LocalTime";
 import {journalCheck} from "@/lib/checklists/repository"
 import Link from "next/link";
@@ -236,6 +237,7 @@ export default async function JournalPage({ searchParams }: JournalPageProps) {
 
       <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100"><div className="flex items-start gap-2"><Info className="mt-0.5 h-4 w-4 shrink-0" /><span>{language === "fa" ? "برای ثبت خودکار معامله و اسکرین‌شات، معامله را در MetaTrader باز کنید و از فعال بودن اتصال MT5 مطمئن شوید." : "For automatic trade and screenshot capture, open the trade in MetaTrader and make sure the MT5 connection is active."}</span></div></div>
 
+      <PreTrade accountId={activeAccount?.id} />
       {activeCoachActions.map((action, index) => (
         <TradeCoachActiveReminder
           key={action.sourceTradeId}

@@ -84,7 +84,9 @@ async function main() {
   process.env.MT5_BRIDGE_SECRET = userId;
   try {
     await prisma.user.create({
-      data: { id: userId, email: userId + "@example.invalid", name: "AI verification", emailVerified: true },
+      data: { id: userId, email: userId + "@example.invalid", name: "AI verification", emailVerified: true,
+        subscriptions:{create:{planId:(await prisma.plan.findUniqueOrThrow({where:{slug:"FULL_PATH_365D"}})).id,
+          status:"ACTIVE",startedAt:new Date(Date.now()-10000),expiresAt:new Date(Date.now()+86400000)}} },
     });
     await prisma.tradingAccount.create({
       data: {

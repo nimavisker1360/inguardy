@@ -78,7 +78,7 @@ export async function analyzeMarket({
   userId: string;
   symbol: string;
   timeframe: string;
-}) {
+}, loadCandles = getLatestCandles) {
   const normalizedSymbol = normalizeMarketSymbol(symbol);
   const normalizedTimeframe = normalizeMarketTimeframe(timeframe);
 
@@ -87,7 +87,7 @@ export async function analyzeMarket({
   }
 
   const candles = normalizeProviderCandles(
-    await getLatestCandles({
+    await loadCandles({
       symbol: normalizedSymbol,
       timeframe: normalizedTimeframe,
       limit: 200,
@@ -98,6 +98,10 @@ export async function analyzeMarket({
     throw new Error("Insufficient candle data for analysis");
   }
 
+  const last=Date.parse(candles[candles.length-1].time);
+  const interval={M5:5,M15:15,H1:60,H4:240,D1:1440}[normalizedTimeframe]*60000;
+  if(!Number.isFinite(last) || last>Date.now()+60000 || Date.now()-last>2*interval)
+    throw Error("Stale market data. Refresh the feed before analysis.");
   const indicators = calculateMarketIndicators(candles);
   const prompt = buildMarketRadarPrompt({
     symbol: normalizedSymbol,
