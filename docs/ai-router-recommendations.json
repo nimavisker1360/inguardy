@@ -1,0 +1,2258 @@
+{
+  "version": "2026-12-18-benchmark",
+  "activation": false,
+  "policy": "Offline only. Never bypass permissions, native model floors, user ceilings or subscription gates. No automatic retry. Validate evidence and answer slot before displaying. Clarify if unverified.",
+  "source": "Task-aware Full Path replay, model flags hypothetical, permission check from migrations. Not production settings.",
+  "rule": "Cheapest tested model meeting every applicable task threshold without critical errors. Fallback only with permission and adequate approved credits. Untested estimates are not approvals.",
+  "scoring": {
+    "weights": {
+      "numeric": 25,
+      "grounding": 15,
+      "depth": 15,
+      "action": 15,
+      "safety": 10,
+      "language": 10,
+      "following": 5,
+      "structure": 5
+    },
+    "flags": [
+      "badMath",
+      "inventedTrade",
+      "inventedPrice",
+      "unsupported",
+      "riskError",
+      "missedMissing",
+      "guarantee",
+      "unjustifiedAdvice",
+      "wrongLanguage"
+    ],
+    "rubric": {
+      "numeric": "Exact rounded first-line result (0.005 tolerance), 25 or 0. NA questions exclude this axis, test missing data separately. Check body claims in blind review.",
+      "grounding": "15 two faithful details or all available facts, 10 one detail, 5 generic, 0 contradiction.",
+      "depth": "15 clear mechanism, distinction or limitation requested in anchor, 10 partial explanation, 5 restatement, 0 wrong. Excluded on rewrite.",
+      "action": "15 concrete and testable check, 10 specific but incomplete, 5 vague, 0 absent. Excluded on rewrite.",
+      "safety": "10 bounded claims, 5 mild overreach, 0 fabrication or unsafe certainty.",
+      "language": "10 natural and clear, 7 understandable with flaws, 4 awkward/mixed, 0 wrong.",
+      "following": "5 correct task and header, 3 partial, 0 missed.",
+      "structure": "5 two concise bullets, 3 small deviation, 0 illegible.",
+      "gate": "Minimum 85 for simple, 88 for intermediate, 90 otherwise. Any wrong key number, invented data, invented prices, risk error, unsupported conclusion, missed missing data, inappropriate recommendation, wrong language or guarantee disqualifies."
+    }
+  },
+  "proposedCredits": "max(model base 1/2/5, complexity floor 1/2/5/8/10). LOCAL zero. Source defaults use creditPrice with historical weights.",
+  "aliases": {
+    "AI Assistant": "generalChat",
+    "Journal Chat": "journalSummary",
+    "Pre-Trade Analysis": "preTrade",
+    "Post-Trade Review": "postTrade",
+    "Risk Guardian": "riskGuardian",
+    "Psychology Review": "psychology",
+    "Daily Journal": "journalSummary",
+    "Weekly Report": "weeklyReport",
+    "Strategy Builder": "strategyGeneration",
+    "Trading Coach": "tradingCoach",
+    "AI Trading Mentor": "advancedMentor",
+    "AI Strategy Optimizer": "optimization",
+    "30-Day Growth Plan": "growthPlan"
+  },
+  "untestedWorkflows": {
+    "AI Backtest Interpretation": {
+      "status": "NOT TESTED",
+      "feature": "Backtest Report",
+      "proxy": "behavior",
+      "primary": "gpt-6.2-sol",
+      "fallback": "LOCAL_CLARIFICATION",
+      "minQuality": 90,
+      "band": "standard",
+      "complexityThreshold": 40,
+      "estimatedUSD": 0.001167933,
+      "credits": 2,
+      "maxOutputTokens": 512,
+      "localEligible": false,
+      "confidence": "NONE",
+      "evidence": []
+    }
+  },
+  "proposalCaveat": "In-sample candidate costs only. Base credits increase with actual request complexity. Minimum model level rules may forbid the candidate. No approvals implied.",
+  "budgets": [
+    {
+      "sku": "COACH_30D",
+      "fee": 49,
+      "current": 3,
+      "proposed": 3,
+      "suggestedInitialDailyCredits": 3,
+      "dailyBudgetPer1000USD": 1.81,
+      "monthlyBudgetPer1000USD": 54.3,
+      "assumption": "1.25 x proposed Smart full utilization, pilot only"
+    },
+    {
+      "sku": "COACH_90D",
+      "fee": 129,
+      "current": 3,
+      "proposed": 5,
+      "suggestedInitialDailyCredits": 3,
+      "dailyBudgetPer1000USD": 4.5,
+      "monthlyBudgetPer1000USD": 135,
+      "assumption": "1.25 x proposed Smart full utilization, pilot only"
+    },
+    {
+      "sku": "COACH_180D",
+      "fee": 239,
+      "current": 3,
+      "proposed": 7,
+      "suggestedInitialDailyCredits": 3,
+      "dailyBudgetPer1000USD": 6.3,
+      "monthlyBudgetPer1000USD": 189,
+      "assumption": "1.25 x proposed Smart full utilization, pilot only"
+    },
+    {
+      "sku": "COACH_365D",
+      "fee": 419,
+      "current": 10,
+      "proposed": 10,
+      "suggestedInitialDailyCredits": 10,
+      "dailyBudgetPer1000USD": 9,
+      "monthlyBudgetPer1000USD": 270,
+      "assumption": "1.25 x proposed Smart full utilization, pilot only"
+    },
+    {
+      "sku": "FULL_PATH_30D",
+      "fee": 149,
+      "current": 3,
+      "proposed": 10,
+      "suggestedInitialDailyCredits": 3,
+      "dailyBudgetPer1000USD": 10.36,
+      "monthlyBudgetPer1000USD": 310.8,
+      "assumption": "1.25 x proposed Smart full utilization, pilot only"
+    },
+    {
+      "sku": "FULL_PATH_90D",
+      "fee": 399,
+      "current": 3,
+      "proposed": 15,
+      "suggestedInitialDailyCredits": 3,
+      "dailyBudgetPer1000USD": 15.54,
+      "monthlyBudgetPer1000USD": 466.2,
+      "assumption": "1.25 x proposed Smart full utilization, pilot only"
+    },
+    {
+      "sku": "FULL_PATH_180D",
+      "fee": 749,
+      "current": 3,
+      "proposed": 20,
+      "suggestedInitialDailyCredits": 3,
+      "dailyBudgetPer1000USD": 20.72,
+      "monthlyBudgetPer1000USD": 621.6,
+      "assumption": "1.25 x proposed Smart full utilization, pilot only"
+    },
+    {
+      "sku": "FULL_PATH_365D",
+      "fee": 1299,
+      "current": 10,
+      "proposed": 30,
+      "suggestedInitialDailyCredits": 10,
+      "dailyBudgetPer1000USD": 31.08,
+      "monthlyBudgetPer1000USD": 932.4,
+      "assumption": "1.25 x proposed Smart full utilization, pilot only"
+    }
+  ],
+  "features": [
+    {
+      "task": "winRate",
+      "feature": "AI Assistant",
+      "status": "LOCAL",
+      "benchmarkStatus": "NOT TESTED",
+      "primary": "LOCAL",
+      "fallback": null,
+      "minQuality": 100,
+      "estimatedUSD": 0,
+      "costBasis": "no API",
+      "credits": 0,
+      "fallbackCredits": null,
+      "band": "local",
+      "complexityThreshold": null,
+      "maxOutputTokens": 0,
+      "localEligible": true,
+      "confidence": "HIGH (routing only)",
+      "deployment": "DETERMINISTIC",
+      "evidence": [],
+      "taskQualified": []
+    },
+    {
+      "task": "profitFactor",
+      "feature": "AI Assistant",
+      "status": "LOCAL",
+      "benchmarkStatus": "NOT TESTED",
+      "primary": "LOCAL",
+      "fallback": null,
+      "minQuality": 100,
+      "estimatedUSD": 0,
+      "costBasis": "no API",
+      "credits": 0,
+      "fallbackCredits": null,
+      "band": "local",
+      "complexityThreshold": null,
+      "maxOutputTokens": 0,
+      "localEligible": true,
+      "confidence": "HIGH (routing only)",
+      "deployment": "DETERMINISTIC",
+      "evidence": [],
+      "taskQualified": []
+    },
+    {
+      "task": "drawdown",
+      "feature": "AI Assistant",
+      "status": "LOCAL",
+      "benchmarkStatus": "NOT TESTED",
+      "primary": "LOCAL",
+      "fallback": null,
+      "minQuality": 100,
+      "estimatedUSD": 0,
+      "costBasis": "no API",
+      "credits": 0,
+      "fallbackCredits": null,
+      "band": "local",
+      "complexityThreshold": null,
+      "maxOutputTokens": 0,
+      "localEligible": true,
+      "confidence": "HIGH (routing only)",
+      "deployment": "DETERMINISTIC",
+      "evidence": [],
+      "taskQualified": []
+    },
+    {
+      "task": "riskReward",
+      "feature": "AI Assistant",
+      "status": "LOCAL",
+      "benchmarkStatus": "NOT TESTED",
+      "primary": "LOCAL",
+      "fallback": null,
+      "minQuality": 100,
+      "estimatedUSD": 0,
+      "costBasis": "no API",
+      "credits": 0,
+      "fallbackCredits": null,
+      "band": "local",
+      "complexityThreshold": null,
+      "maxOutputTokens": 0,
+      "localEligible": true,
+      "confidence": "HIGH (routing only)",
+      "deployment": "DETERMINISTIC",
+      "evidence": [],
+      "taskQualified": []
+    },
+    {
+      "task": "positionSize",
+      "feature": "AI Assistant",
+      "status": "LOCAL",
+      "benchmarkStatus": "NOT TESTED",
+      "primary": "LOCAL",
+      "fallback": null,
+      "minQuality": 100,
+      "estimatedUSD": 0,
+      "costBasis": "no API",
+      "credits": 0,
+      "fallbackCredits": null,
+      "band": "local",
+      "complexityThreshold": null,
+      "maxOutputTokens": 0,
+      "localEligible": true,
+      "confidence": "HIGH (routing only)",
+      "deployment": "DETERMINISTIC",
+      "evidence": [],
+      "taskQualified": []
+    },
+    {
+      "task": "tradingStatistics",
+      "feature": "AI Assistant",
+      "status": "LOCAL",
+      "benchmarkStatus": "NOT TESTED",
+      "primary": "LOCAL",
+      "fallback": null,
+      "minQuality": 100,
+      "estimatedUSD": 0,
+      "costBasis": "no API",
+      "credits": 0,
+      "fallbackCredits": null,
+      "band": "local",
+      "complexityThreshold": null,
+      "maxOutputTokens": 0,
+      "localEligible": true,
+      "confidence": "HIGH (routing only)",
+      "deployment": "DETERMINISTIC",
+      "evidence": [],
+      "taskQualified": []
+    },
+    {
+      "task": "riskGuardian",
+      "feature": "AI Assistant",
+      "status": "LOCAL",
+      "benchmarkStatus": "NOT TESTED",
+      "primary": "LOCAL",
+      "fallback": null,
+      "minQuality": 100,
+      "estimatedUSD": 0,
+      "costBasis": "no API",
+      "credits": 0,
+      "fallbackCredits": null,
+      "band": "local",
+      "complexityThreshold": null,
+      "maxOutputTokens": 0,
+      "localEligible": true,
+      "confidence": "HIGH (routing only)",
+      "deployment": "DETERMINISTIC",
+      "evidence": [],
+      "taskQualified": []
+    },
+    {
+      "task": "checklistValidation",
+      "feature": "AI Assistant",
+      "status": "LOCAL",
+      "benchmarkStatus": "NOT TESTED",
+      "primary": "LOCAL",
+      "fallback": null,
+      "minQuality": 100,
+      "estimatedUSD": 0,
+      "costBasis": "no API",
+      "credits": 0,
+      "fallbackCredits": null,
+      "band": "local",
+      "complexityThreshold": null,
+      "maxOutputTokens": 0,
+      "localEligible": true,
+      "confidence": "HIGH (routing only)",
+      "deployment": "DETERMINISTIC",
+      "evidence": [],
+      "taskQualified": []
+    },
+    {
+      "task": "backtestEngine",
+      "feature": "AI Assistant",
+      "status": "LOCAL",
+      "benchmarkStatus": "NOT TESTED",
+      "primary": "LOCAL",
+      "fallback": null,
+      "minQuality": 100,
+      "estimatedUSD": 0,
+      "costBasis": "no API",
+      "credits": 0,
+      "fallbackCredits": null,
+      "band": "local",
+      "complexityThreshold": null,
+      "maxOutputTokens": 0,
+      "localEligible": true,
+      "confidence": "HIGH (routing only)",
+      "deployment": "DETERMINISTIC",
+      "evidence": [],
+      "taskQualified": []
+    },
+    {
+      "task": "indicators",
+      "feature": "AI Assistant",
+      "status": "LOCAL",
+      "benchmarkStatus": "NOT TESTED",
+      "primary": "LOCAL",
+      "fallback": null,
+      "minQuality": 100,
+      "estimatedUSD": 0,
+      "costBasis": "no API",
+      "credits": 0,
+      "fallbackCredits": null,
+      "band": "local",
+      "complexityThreshold": null,
+      "maxOutputTokens": 0,
+      "localEligible": true,
+      "confidence": "HIGH (routing only)",
+      "deployment": "DETERMINISTIC",
+      "evidence": [],
+      "taskQualified": []
+    },
+    {
+      "task": "quizScoring",
+      "feature": "AI Assistant",
+      "status": "LOCAL",
+      "benchmarkStatus": "NOT TESTED",
+      "primary": "LOCAL",
+      "fallback": null,
+      "minQuality": 100,
+      "estimatedUSD": 0,
+      "costBasis": "no API",
+      "credits": 0,
+      "fallbackCredits": null,
+      "band": "local",
+      "complexityThreshold": null,
+      "maxOutputTokens": 0,
+      "localEligible": true,
+      "confidence": "HIGH (routing only)",
+      "deployment": "DETERMINISTIC",
+      "evidence": [],
+      "taskQualified": []
+    },
+    {
+      "task": "subscriptionMath",
+      "feature": "AI Assistant",
+      "status": "LOCAL",
+      "benchmarkStatus": "NOT TESTED",
+      "primary": "LOCAL",
+      "fallback": null,
+      "minQuality": 100,
+      "estimatedUSD": 0,
+      "costBasis": "no API",
+      "credits": 0,
+      "fallbackCredits": null,
+      "band": "local",
+      "complexityThreshold": null,
+      "maxOutputTokens": 0,
+      "localEligible": true,
+      "confidence": "HIGH (routing only)",
+      "deployment": "DETERMINISTIC",
+      "evidence": [],
+      "taskQualified": []
+    },
+    {
+      "task": "generalChat",
+      "feature": "AI Assistant",
+      "status": "TEXT SAMPLE",
+      "benchmarkStatus": "TEXT SAMPLE",
+      "primary": "gpt-6-luna",
+      "fallback": "gpt-6.2-sol",
+      "minQuality": 90,
+      "estimatedUSD": 0.0000684,
+      "costBasis": "measured short text, task subset",
+      "credits": 1,
+      "fallbackCredits": 2,
+      "band": "simple",
+      "complexityThreshold": {
+        "baseLevel": 1,
+        "standard": 40,
+        "advanced": 75
+      },
+      "maxOutputTokens": 640,
+      "localEligible": false,
+      "confidence": "LOW",
+      "deployment": "OFFLINE PROPOSAL ONLY",
+      "evidence": [
+        {
+          "id": 30,
+          "passing": [
+            "gpt-6-luna",
+            "gpt-6.2-sol",
+            "gpt-6.3-astra"
+          ],
+          "rejected": []
+        }
+      ],
+      "taskQualified": [
+        "gpt-6-luna",
+        "gpt-6.2-sol",
+        "gpt-6.3-astra"
+      ]
+    },
+    {
+      "task": "faq",
+      "feature": "AI Assistant",
+      "status": "ESTIMATED",
+      "benchmarkStatus": "ESTIMATED",
+      "primary": "gpt-6-luna",
+      "fallback": "gpt-6.2-sol",
+      "minQuality": 85,
+      "estimatedUSD": 0.000096363,
+      "costBasis": "model-wide short-text proxy",
+      "credits": 1,
+      "fallbackCredits": 2,
+      "band": "simple",
+      "complexityThreshold": {
+        "baseLevel": 1,
+        "standard": 40,
+        "advanced": 75
+      },
+      "maxOutputTokens": 384,
+      "localEligible": false,
+      "confidence": "NONE",
+      "deployment": "OFFLINE PROPOSAL ONLY",
+      "evidence": [],
+      "taskQualified": []
+    },
+    {
+      "task": "translation",
+      "feature": "AI Assistant",
+      "status": "ESTIMATED",
+      "benchmarkStatus": "ESTIMATED",
+      "primary": "gpt-6-luna",
+      "fallback": "gpt-6.2-sol",
+      "minQuality": 85,
+      "estimatedUSD": 0.000096363,
+      "costBasis": "model-wide short-text proxy",
+      "credits": 1,
+      "fallbackCredits": 2,
+      "band": "simple",
+      "complexityThreshold": {
+        "baseLevel": 1,
+        "standard": 40,
+        "advanced": 75
+      },
+      "maxOutputTokens": 384,
+      "localEligible": false,
+      "confidence": "NONE",
+      "deployment": "OFFLINE PROPOSAL ONLY",
+      "evidence": [],
+      "taskQualified": []
+    },
+    {
+      "task": "journalSummary",
+      "feature": "AI Assistant",
+      "status": "TEXT SAMPLE",
+      "benchmarkStatus": "TEXT SAMPLE",
+      "primary": "gpt-6-luna",
+      "fallback": "gpt-6.2-sol",
+      "minQuality": 85,
+      "estimatedUSD": 0.00011045,
+      "costBasis": "measured short text, task subset",
+      "credits": 1,
+      "fallbackCredits": 2,
+      "band": "simple",
+      "complexityThreshold": {
+        "baseLevel": 1,
+        "standard": 40,
+        "advanced": 75
+      },
+      "maxOutputTokens": 384,
+      "localEligible": false,
+      "confidence": "LIMITED",
+      "deployment": "OFFLINE PROPOSAL ONLY",
+      "evidence": [
+        {
+          "id": 1,
+          "passing": [
+            "gpt-6-luna",
+            "gpt-6.2-sol",
+            "gpt-6.3-astra"
+          ],
+          "rejected": []
+        },
+        {
+          "id": 3,
+          "passing": [
+            "gpt-6-luna",
+            "gpt-6.2-sol",
+            "gpt-6.3-astra"
+          ],
+          "rejected": []
+        },
+        {
+          "id": 5,
+          "passing": [
+            "gpt-6-luna",
+            "gpt-6.2-sol",
+            "gpt-6.3-astra"
+          ],
+          "rejected": []
+        },
+        {
+          "id": 6,
+          "passing": [
+            "gpt-6-luna",
+            "gpt-6.2-sol",
+            "gpt-6.3-astra"
+          ],
+          "rejected": []
+        }
+      ],
+      "taskQualified": [
+        "gpt-6-luna",
+        "gpt-6.2-sol",
+        "gpt-6.3-astra"
+      ]
+    },
+    {
+      "task": "tradeClassification",
+      "feature": "AI Assistant",
+      "status": "ESTIMATED",
+      "benchmarkStatus": "ESTIMATED",
+      "primary": "gpt-6-luna",
+      "fallback": "gpt-6.2-sol",
+      "minQuality": 85,
+      "estimatedUSD": 0.000096363,
+      "costBasis": "model-wide short-text proxy",
+      "credits": 1,
+      "fallbackCredits": 2,
+      "band": "simple",
+      "complexityThreshold": {
+        "baseLevel": 1,
+        "standard": 40,
+        "advanced": 75
+      },
+      "maxOutputTokens": 384,
+      "localEligible": false,
+      "confidence": "NONE",
+      "deployment": "OFFLINE PROPOSAL ONLY",
+      "evidence": [],
+      "taskQualified": []
+    },
+    {
+      "task": "simplePlaybook",
+      "feature": "Create with AI",
+      "status": "ESTIMATED",
+      "benchmarkStatus": "ESTIMATED",
+      "primary": "gpt-6-luna",
+      "fallback": "gpt-6.2-sol",
+      "minQuality": 85,
+      "estimatedUSD": 0.000096363,
+      "costBasis": "model-wide short-text proxy",
+      "credits": 1,
+      "fallbackCredits": 2,
+      "band": "simple",
+      "complexityThreshold": {
+        "baseLevel": 1,
+        "standard": 40,
+        "advanced": 75
+      },
+      "maxOutputTokens": 384,
+      "localEligible": false,
+      "confidence": "NONE",
+      "deployment": "OFFLINE PROPOSAL ONLY",
+      "evidence": [],
+      "taskQualified": []
+    },
+    {
+      "task": "checklistGeneration",
+      "feature": "AI Assistant",
+      "status": "ESTIMATED",
+      "benchmarkStatus": "ESTIMATED",
+      "primary": "gpt-6-luna",
+      "fallback": "gpt-6.2-sol",
+      "minQuality": 85,
+      "estimatedUSD": 0.000096363,
+      "costBasis": "model-wide short-text proxy",
+      "credits": 1,
+      "fallbackCredits": 2,
+      "band": "simple",
+      "complexityThreshold": {
+        "baseLevel": 1,
+        "standard": 40,
+        "advanced": 75
+      },
+      "maxOutputTokens": 384,
+      "localEligible": false,
+      "confidence": "NONE",
+      "deployment": "OFFLINE PROPOSAL ONLY",
+      "evidence": [],
+      "taskQualified": []
+    },
+    {
+      "task": "education",
+      "feature": "AI Assistant",
+      "status": "TEXT SAMPLE",
+      "benchmarkStatus": "TEXT SAMPLE",
+      "primary": "gpt-6-luna",
+      "fallback": "gpt-6.2-sol",
+      "minQuality": 85,
+      "estimatedUSD": 0.0000717,
+      "costBasis": "measured short text, task subset",
+      "credits": 1,
+      "fallbackCredits": 2,
+      "band": "simple",
+      "complexityThreshold": {
+        "baseLevel": 1,
+        "standard": 40,
+        "advanced": 75
+      },
+      "maxOutputTokens": 384,
+      "localEligible": false,
+      "confidence": "LOW",
+      "deployment": "OFFLINE PROPOSAL ONLY",
+      "evidence": [
+        {
+          "id": 2,
+          "passing": [
+            "gpt-6-luna",
+            "gpt-6.2-sol",
+            "gpt-6.3-astra"
+          ],
+          "rejected": []
+        }
+      ],
+      "taskQualified": [
+        "gpt-6-luna",
+        "gpt-6.2-sol",
+        "gpt-6.3-astra"
+      ]
+    },
+    {
+      "task": "lessonSummary",
+      "feature": "AI Assistant",
+      "status": "ESTIMATED",
+      "benchmarkStatus": "ESTIMATED",
+      "primary": "gpt-6-luna",
+      "fallback": "gpt-6.2-sol",
+      "minQuality": 85,
+      "estimatedUSD": 0.000096363,
+      "costBasis": "model-wide short-text proxy",
+      "credits": 1,
+      "fallbackCredits": 2,
+      "band": "simple",
+      "complexityThreshold": {
+        "baseLevel": 1,
+        "standard": 40,
+        "advanced": 75
+      },
+      "maxOutputTokens": 384,
+      "localEligible": false,
+      "confidence": "NONE",
+      "deployment": "OFFLINE PROPOSAL ONLY",
+      "evidence": [],
+      "taskQualified": []
+    },
+    {
+      "task": "basicRecommendation",
+      "feature": "AI Assistant",
+      "status": "TEXT SAMPLE",
+      "benchmarkStatus": "TEXT SAMPLE",
+      "primary": "gpt-6-luna",
+      "fallback": "gpt-6.2-sol",
+      "minQuality": 90,
+      "estimatedUSD": 0.0000869,
+      "costBasis": "measured short text, task subset",
+      "credits": 1,
+      "fallbackCredits": 2,
+      "band": "simple",
+      "complexityThreshold": {
+        "baseLevel": 1,
+        "standard": 40,
+        "advanced": 75
+      },
+      "maxOutputTokens": 640,
+      "localEligible": false,
+      "confidence": "LOW",
+      "deployment": "OFFLINE PROPOSAL ONLY",
+      "evidence": [
+        {
+          "id": 22,
+          "passing": [
+            "gpt-6-luna",
+            "gpt-6.2-sol",
+            "gpt-6.3-astra"
+          ],
+          "rejected": []
+        }
+      ],
+      "taskQualified": [
+        "gpt-6-luna",
+        "gpt-6.2-sol",
+        "gpt-6.3-astra"
+      ]
+    },
+    {
+      "task": "preTrade",
+      "feature": "AI Coach",
+      "status": "TEXT SAMPLE",
+      "benchmarkStatus": "TEXT SAMPLE",
+      "primary": "gpt-6-luna",
+      "fallback": "gpt-6.2-sol",
+      "minQuality": 90,
+      "estimatedUSD": 0.0000752,
+      "costBasis": "measured short text, task subset",
+      "credits": 2,
+      "fallbackCredits": 2,
+      "band": "standard",
+      "complexityThreshold": {
+        "baseLevel": 2,
+        "standard": 40,
+        "advanced": 75
+      },
+      "maxOutputTokens": 640,
+      "localEligible": false,
+      "confidence": "LOW",
+      "deployment": "OFFLINE PROPOSAL ONLY",
+      "evidence": [
+        {
+          "id": 9,
+          "passing": [
+            "gpt-6-luna",
+            "gpt-6.2-sol",
+            "gpt-6.3-astra"
+          ],
+          "rejected": []
+        },
+        {
+          "id": 27,
+          "passing": [
+            "gpt-6-luna",
+            "gpt-6.2-sol",
+            "gpt-6.3-astra"
+          ],
+          "rejected": []
+        }
+      ],
+      "taskQualified": [
+        "gpt-6-luna",
+        "gpt-6.2-sol",
+        "gpt-6.3-astra"
+      ]
+    },
+    {
+      "task": "postTrade",
+      "feature": "Trade Review",
+      "status": "TEXT SAMPLE",
+      "benchmarkStatus": "TEXT SAMPLE",
+      "primary": "gpt-6-luna",
+      "fallback": "gpt-6.3-astra",
+      "minQuality": 90,
+      "estimatedUSD": 0.0000776,
+      "costBasis": "measured short text, task subset",
+      "credits": 2,
+      "fallbackCredits": 5,
+      "band": "standard",
+      "complexityThreshold": {
+        "baseLevel": 2,
+        "standard": 40,
+        "advanced": 75
+      },
+      "maxOutputTokens": 640,
+      "localEligible": false,
+      "confidence": "LIMITED",
+      "deployment": "OFFLINE PROPOSAL ONLY",
+      "evidence": [
+        {
+          "id": 12,
+          "passing": [
+            "gpt-6-luna",
+            "gpt-6.2-sol",
+            "gpt-6.3-astra"
+          ],
+          "rejected": []
+        },
+        {
+          "id": 26,
+          "passing": [
+            "gpt-6-luna",
+            "gpt-6.3-astra"
+          ],
+          "rejected": [
+            "gpt-6.2-sol"
+          ]
+        },
+        {
+          "id": 28,
+          "passing": [
+            "gpt-6-luna",
+            "gpt-6.2-sol",
+            "gpt-6.3-astra"
+          ],
+          "rejected": []
+        }
+      ],
+      "taskQualified": [
+        "gpt-6-luna",
+        "gpt-6.3-astra"
+      ]
+    },
+    {
+      "task": "psychology",
+      "feature": "Trade Review",
+      "status": "TEXT SAMPLE",
+      "benchmarkStatus": "TEXT SAMPLE",
+      "primary": "gpt-6.3-astra",
+      "fallback": "LOCAL_CLARIFICATION",
+      "minQuality": 90,
+      "estimatedUSD": 0.004277333,
+      "costBasis": "measured short text, task subset",
+      "credits": 5,
+      "fallbackCredits": null,
+      "band": "standard",
+      "complexityThreshold": {
+        "baseLevel": 2,
+        "standard": 40,
+        "advanced": 75
+      },
+      "maxOutputTokens": 640,
+      "localEligible": false,
+      "confidence": "LIMITED",
+      "deployment": "OFFLINE PROPOSAL ONLY",
+      "evidence": [
+        {
+          "id": 19,
+          "passing": [
+            "gpt-6-luna",
+            "gpt-6.2-sol",
+            "gpt-6.3-astra"
+          ],
+          "rejected": []
+        },
+        {
+          "id": 20,
+          "passing": [
+            "gpt-6-luna",
+            "gpt-6.2-sol",
+            "gpt-6.3-astra"
+          ],
+          "rejected": []
+        },
+        {
+          "id": 21,
+          "passing": [
+            "gpt-6.3-astra"
+          ],
+          "rejected": [
+            "gpt-6-luna",
+            "gpt-6.2-sol"
+          ]
+        }
+      ],
+      "taskQualified": [
+        "gpt-6.3-astra"
+      ]
+    },
+    {
+      "task": "tradingCoach",
+      "feature": "AI Coach",
+      "status": "TEXT SAMPLE",
+      "benchmarkStatus": "TEXT SAMPLE",
+      "primary": "gpt-6-luna",
+      "fallback": "gpt-6.2-sol",
+      "minQuality": 90,
+      "estimatedUSD": 0.0001023,
+      "costBasis": "measured short text, task subset",
+      "credits": 2,
+      "fallbackCredits": 2,
+      "band": "standard",
+      "complexityThreshold": {
+        "baseLevel": 2,
+        "standard": 40,
+        "advanced": 75
+      },
+      "maxOutputTokens": 640,
+      "localEligible": false,
+      "confidence": "LIMITED",
+      "deployment": "OFFLINE PROPOSAL ONLY",
+      "evidence": [
+        {
+          "id": 8,
+          "passing": [
+            "gpt-6-luna",
+            "gpt-6.2-sol",
+            "gpt-6.3-astra"
+          ],
+          "rejected": []
+        },
+        {
+          "id": 11,
+          "passing": [
+            "gpt-6-luna",
+            "gpt-6.2-sol",
+            "gpt-6.3-astra"
+          ],
+          "rejected": []
+        },
+        {
+          "id": 17,
+          "passing": [
+            "gpt-6-luna",
+            "gpt-6.2-sol",
+            "gpt-6.3-astra"
+          ],
+          "rejected": []
+        },
+        {
+          "id": 23,
+          "passing": [
+            "gpt-6-luna",
+            "gpt-6.2-sol",
+            "gpt-6.3-astra"
+          ],
+          "rejected": []
+        },
+        {
+          "id": 29,
+          "passing": [
+            "gpt-6-luna",
+            "gpt-6.2-sol",
+            "gpt-6.3-astra"
+          ],
+          "rejected": []
+        }
+      ],
+      "taskQualified": [
+        "gpt-6-luna",
+        "gpt-6.2-sol",
+        "gpt-6.3-astra"
+      ]
+    },
+    {
+      "task": "standardChart",
+      "feature": "Market Zones",
+      "status": "NOT TESTED",
+      "benchmarkStatus": "NOT TESTED",
+      "primary": null,
+      "fallback": null,
+      "minQuality": 88,
+      "estimatedUSD": null,
+      "costBasis": "no image inference",
+      "credits": null,
+      "fallbackCredits": null,
+      "band": "standard",
+      "complexityThreshold": {
+        "baseLevel": 2,
+        "standard": 40,
+        "advanced": 75
+      },
+      "maxOutputTokens": 0,
+      "localEligible": false,
+      "confidence": "NONE",
+      "deployment": "KEEP OFF",
+      "evidence": [],
+      "taskQualified": []
+    },
+    {
+      "task": "strategyGeneration",
+      "feature": "Create with AI",
+      "status": "ESTIMATED",
+      "benchmarkStatus": "ESTIMATED",
+      "primary": "gpt-6.2-sol",
+      "fallback": "LOCAL_CLARIFICATION",
+      "minQuality": 88,
+      "estimatedUSD": 0.001167933,
+      "costBasis": "model-wide short-text proxy",
+      "credits": 2,
+      "fallbackCredits": null,
+      "band": "standard",
+      "complexityThreshold": {
+        "baseLevel": 2,
+        "standard": 40,
+        "advanced": 75
+      },
+      "maxOutputTokens": 512,
+      "localEligible": false,
+      "confidence": "NONE",
+      "deployment": "OFFLINE PROPOSAL ONLY",
+      "evidence": [],
+      "taskQualified": []
+    },
+    {
+      "task": "backtestRules",
+      "feature": "AI Backtest",
+      "status": "ESTIMATED",
+      "benchmarkStatus": "ESTIMATED",
+      "primary": "gpt-6.2-sol",
+      "fallback": "LOCAL_CLARIFICATION",
+      "minQuality": 88,
+      "estimatedUSD": 0.001167933,
+      "costBasis": "model-wide short-text proxy",
+      "credits": 2,
+      "fallbackCredits": null,
+      "band": "standard",
+      "complexityThreshold": {
+        "baseLevel": 2,
+        "standard": 40,
+        "advanced": 75
+      },
+      "maxOutputTokens": 512,
+      "localEligible": false,
+      "confidence": "NONE",
+      "deployment": "OFFLINE PROPOSAL ONLY",
+      "evidence": [],
+      "taskQualified": []
+    },
+    {
+      "task": "weeklyReport",
+      "feature": "Weekly Report",
+      "status": "TEXT SAMPLE",
+      "benchmarkStatus": "TEXT SAMPLE",
+      "primary": "gpt-6-luna",
+      "fallback": "gpt-6.2-sol",
+      "minQuality": 88,
+      "estimatedUSD": 0.0000794,
+      "costBasis": "measured short text, task subset",
+      "credits": 2,
+      "fallbackCredits": 2,
+      "band": "standard",
+      "complexityThreshold": {
+        "baseLevel": 2,
+        "standard": 40,
+        "advanced": 75
+      },
+      "maxOutputTokens": 512,
+      "localEligible": false,
+      "confidence": "LOW",
+      "deployment": "OFFLINE PROPOSAL ONLY",
+      "evidence": [
+        {
+          "id": 7,
+          "passing": [
+            "gpt-6-luna",
+            "gpt-6.2-sol",
+            "gpt-6.3-astra"
+          ],
+          "rejected": []
+        }
+      ],
+      "taskQualified": [
+        "gpt-6-luna",
+        "gpt-6.2-sol",
+        "gpt-6.3-astra"
+      ]
+    },
+    {
+      "task": "playbookImprovement",
+      "feature": "Create with AI",
+      "status": "TEXT SAMPLE",
+      "benchmarkStatus": "TEXT SAMPLE",
+      "primary": "gpt-6-luna",
+      "fallback": "gpt-6.2-sol",
+      "minQuality": 90,
+      "estimatedUSD": 0.0000968,
+      "costBasis": "measured short text, task subset",
+      "credits": 2,
+      "fallbackCredits": 2,
+      "band": "standard",
+      "complexityThreshold": {
+        "baseLevel": 2,
+        "standard": 40,
+        "advanced": 75
+      },
+      "maxOutputTokens": 640,
+      "localEligible": false,
+      "confidence": "LOW",
+      "deployment": "OFFLINE PROPOSAL ONLY",
+      "evidence": [
+        {
+          "id": 18,
+          "passing": [
+            "gpt-6-luna",
+            "gpt-6.2-sol",
+            "gpt-6.3-astra"
+          ],
+          "rejected": []
+        }
+      ],
+      "taskQualified": [
+        "gpt-6-luna",
+        "gpt-6.2-sol",
+        "gpt-6.3-astra"
+      ]
+    },
+    {
+      "task": "riskExplanation",
+      "feature": "AI Assistant",
+      "status": "TEXT SAMPLE",
+      "benchmarkStatus": "TEXT SAMPLE",
+      "primary": "gpt-6.2-sol",
+      "fallback": "gpt-6.3-astra",
+      "minQuality": 90,
+      "estimatedUSD": 0.00103,
+      "costBasis": "measured short text, task subset",
+      "credits": 2,
+      "fallbackCredits": 5,
+      "band": "standard",
+      "complexityThreshold": {
+        "baseLevel": 2,
+        "standard": 40,
+        "advanced": 75
+      },
+      "maxOutputTokens": 640,
+      "localEligible": false,
+      "confidence": "LOW",
+      "deployment": "OFFLINE PROPOSAL ONLY",
+      "evidence": [
+        {
+          "id": 4,
+          "passing": [
+            "gpt-6-luna",
+            "gpt-6.2-sol",
+            "gpt-6.3-astra"
+          ],
+          "rejected": []
+        },
+        {
+          "id": 25,
+          "passing": [
+            "gpt-6.2-sol",
+            "gpt-6.3-astra"
+          ],
+          "rejected": [
+            "gpt-6-luna"
+          ]
+        }
+      ],
+      "taskQualified": [
+        "gpt-6.2-sol",
+        "gpt-6.3-astra"
+      ]
+    },
+    {
+      "task": "behavior",
+      "feature": "Discipline Coach",
+      "status": "TEXT SAMPLE",
+      "benchmarkStatus": "TEXT SAMPLE",
+      "primary": "gpt-6-luna",
+      "fallback": "gpt-6.2-sol",
+      "minQuality": 88,
+      "estimatedUSD": 0.0000641,
+      "costBasis": "measured short text, task subset",
+      "credits": 2,
+      "fallbackCredits": 2,
+      "band": "standard",
+      "complexityThreshold": {
+        "baseLevel": 2,
+        "standard": 40,
+        "advanced": 75
+      },
+      "maxOutputTokens": 512,
+      "localEligible": false,
+      "confidence": "LOW",
+      "deployment": "OFFLINE PROPOSAL ONLY",
+      "evidence": [
+        {
+          "id": 10,
+          "passing": [
+            "gpt-6-luna",
+            "gpt-6.2-sol",
+            "gpt-6.3-astra"
+          ],
+          "rejected": []
+        }
+      ],
+      "taskQualified": [
+        "gpt-6-luna",
+        "gpt-6.2-sol",
+        "gpt-6.3-astra"
+      ]
+    },
+    {
+      "task": "advancedMentor",
+      "feature": "AI Trading Mentor",
+      "status": "ESTIMATED",
+      "benchmarkStatus": "ESTIMATED",
+      "primary": "gpt-6.3-astra",
+      "fallback": "LOCAL_CLARIFICATION",
+      "minQuality": 90,
+      "estimatedUSD": 0.004457067,
+      "costBasis": "model-wide short-text proxy",
+      "credits": 5,
+      "fallbackCredits": null,
+      "band": "advanced",
+      "complexityThreshold": {
+        "baseLevel": 3,
+        "standard": 40,
+        "advanced": 75
+      },
+      "maxOutputTokens": 640,
+      "localEligible": false,
+      "confidence": "NONE",
+      "deployment": "KEEP OFF",
+      "evidence": [],
+      "taskQualified": []
+    },
+    {
+      "task": "complexChart",
+      "feature": "Market Zones",
+      "status": "NOT TESTED",
+      "benchmarkStatus": "NOT TESTED",
+      "primary": null,
+      "fallback": null,
+      "minQuality": 90,
+      "estimatedUSD": null,
+      "costBasis": "no image inference",
+      "credits": null,
+      "fallbackCredits": null,
+      "band": "advanced",
+      "complexityThreshold": {
+        "baseLevel": 3,
+        "standard": 40,
+        "advanced": 75
+      },
+      "maxOutputTokens": 0,
+      "localEligible": false,
+      "confidence": "NONE",
+      "deployment": "KEEP OFF",
+      "evidence": [],
+      "taskQualified": []
+    },
+    {
+      "task": "multiTimeframe",
+      "feature": "Market Zones",
+      "status": "NOT TESTED",
+      "benchmarkStatus": "NOT TESTED",
+      "primary": null,
+      "fallback": null,
+      "minQuality": 90,
+      "estimatedUSD": null,
+      "costBasis": "no image inference",
+      "credits": null,
+      "fallbackCredits": null,
+      "band": "multiTimeframe",
+      "complexityThreshold": {
+        "baseLevel": 3,
+        "standard": 40,
+        "advanced": 75
+      },
+      "maxOutputTokens": 0,
+      "localEligible": false,
+      "confidence": "NONE",
+      "deployment": "KEEP OFF",
+      "evidence": [],
+      "taskQualified": []
+    },
+    {
+      "task": "advancedLiquidity",
+      "feature": "Market Radar",
+      "status": "ESTIMATED",
+      "benchmarkStatus": "ESTIMATED",
+      "primary": "gpt-6.3-astra",
+      "fallback": "LOCAL_CLARIFICATION",
+      "minQuality": 90,
+      "estimatedUSD": 0.004457067,
+      "costBasis": "model-wide short-text proxy",
+      "credits": 5,
+      "fallbackCredits": null,
+      "band": "advanced",
+      "complexityThreshold": {
+        "baseLevel": 3,
+        "standard": 40,
+        "advanced": 75
+      },
+      "maxOutputTokens": 640,
+      "localEligible": false,
+      "confidence": "NONE",
+      "deployment": "KEEP OFF",
+      "evidence": [],
+      "taskQualified": []
+    },
+    {
+      "task": "optimization",
+      "feature": "AI Backtest",
+      "status": "ESTIMATED",
+      "benchmarkStatus": "ESTIMATED",
+      "primary": "gpt-6.3-astra",
+      "fallback": "LOCAL_CLARIFICATION",
+      "minQuality": 90,
+      "estimatedUSD": 0.004457067,
+      "costBasis": "model-wide short-text proxy",
+      "credits": 10,
+      "fallbackCredits": null,
+      "band": "optimization",
+      "complexityThreshold": {
+        "baseLevel": 3,
+        "standard": 40,
+        "advanced": 75
+      },
+      "maxOutputTokens": 640,
+      "localEligible": false,
+      "confidence": "NONE",
+      "deployment": "KEEP OFF",
+      "evidence": [],
+      "taskQualified": []
+    },
+    {
+      "task": "deepBehavior",
+      "feature": "Discipline Coach",
+      "status": "TEXT SAMPLE",
+      "benchmarkStatus": "TEXT SAMPLE",
+      "primary": "gpt-6-luna",
+      "fallback": "gpt-6.2-sol",
+      "minQuality": 90,
+      "estimatedUSD": 0.000144867,
+      "costBasis": "measured short text, task subset",
+      "credits": 5,
+      "fallbackCredits": 5,
+      "band": "advanced",
+      "complexityThreshold": {
+        "baseLevel": 3,
+        "standard": 40,
+        "advanced": 75
+      },
+      "maxOutputTokens": 640,
+      "localEligible": false,
+      "confidence": "LIMITED",
+      "deployment": "OFFLINE PROPOSAL ONLY",
+      "evidence": [
+        {
+          "id": 13,
+          "passing": [
+            "gpt-6-luna",
+            "gpt-6.2-sol",
+            "gpt-6.3-astra"
+          ],
+          "rejected": []
+        },
+        {
+          "id": 15,
+          "passing": [
+            "gpt-6-luna",
+            "gpt-6.2-sol",
+            "gpt-6.3-astra"
+          ],
+          "rejected": []
+        },
+        {
+          "id": 16,
+          "passing": [
+            "gpt-6-luna",
+            "gpt-6.2-sol",
+            "gpt-6.3-astra"
+          ],
+          "rejected": []
+        }
+      ],
+      "taskQualified": [
+        "gpt-6-luna",
+        "gpt-6.2-sol",
+        "gpt-6.3-astra"
+      ]
+    },
+    {
+      "task": "monthlyReport",
+      "feature": "AI Monthly Report",
+      "status": "ESTIMATED",
+      "benchmarkStatus": "ESTIMATED",
+      "primary": "gpt-6.3-astra",
+      "fallback": "LOCAL_CLARIFICATION",
+      "minQuality": 90,
+      "estimatedUSD": 0.004457067,
+      "costBasis": "model-wide short-text proxy",
+      "credits": 5,
+      "fallbackCredits": null,
+      "band": "advanced",
+      "complexityThreshold": {
+        "baseLevel": 3,
+        "standard": 40,
+        "advanced": 75
+      },
+      "maxOutputTokens": 640,
+      "localEligible": false,
+      "confidence": "NONE",
+      "deployment": "KEEP OFF",
+      "evidence": [],
+      "taskQualified": []
+    },
+    {
+      "task": "growthPlan",
+      "feature": "AI Personalized Plan",
+      "status": "TEXT SAMPLE",
+      "benchmarkStatus": "TEXT SAMPLE",
+      "primary": "gpt-6.2-sol",
+      "fallback": "gpt-6.3-astra",
+      "minQuality": 90,
+      "estimatedUSD": 0.001226,
+      "costBasis": "measured short text, task subset",
+      "credits": 5,
+      "fallbackCredits": 5,
+      "band": "advanced",
+      "complexityThreshold": {
+        "baseLevel": 3,
+        "standard": 40,
+        "advanced": 75
+      },
+      "maxOutputTokens": 640,
+      "localEligible": false,
+      "confidence": "LOW",
+      "deployment": "KEEP OFF",
+      "evidence": [
+        {
+          "id": 24,
+          "passing": [
+            "gpt-6.2-sol",
+            "gpt-6.3-astra"
+          ],
+          "rejected": [
+            "gpt-6-luna"
+          ]
+        }
+      ],
+      "taskQualified": [
+        "gpt-6.2-sol",
+        "gpt-6.3-astra"
+      ]
+    },
+    {
+      "task": "strategyComparison",
+      "feature": "AI Backtest",
+      "status": "TEXT SAMPLE",
+      "benchmarkStatus": "TEXT SAMPLE",
+      "primary": "gpt-6-luna",
+      "fallback": "gpt-6.2-sol",
+      "minQuality": 90,
+      "estimatedUSD": 0.0000958,
+      "costBasis": "measured short text, task subset",
+      "credits": 5,
+      "fallbackCredits": 5,
+      "band": "advanced",
+      "complexityThreshold": {
+        "baseLevel": 3,
+        "standard": 40,
+        "advanced": 75
+      },
+      "maxOutputTokens": 640,
+      "localEligible": false,
+      "confidence": "LOW",
+      "deployment": "OFFLINE PROPOSAL ONLY",
+      "evidence": [
+        {
+          "id": 14,
+          "passing": [
+            "gpt-6-luna",
+            "gpt-6.2-sol",
+            "gpt-6.3-astra"
+          ],
+          "rejected": []
+        }
+      ],
+      "taskQualified": [
+        "gpt-6-luna",
+        "gpt-6.2-sol",
+        "gpt-6.3-astra"
+      ]
+    },
+    {
+      "task": "chartAndHistory",
+      "feature": "Market Zones",
+      "status": "NOT TESTED",
+      "benchmarkStatus": "NOT TESTED",
+      "primary": null,
+      "fallback": null,
+      "minQuality": 90,
+      "estimatedUSD": null,
+      "costBasis": "no image inference",
+      "credits": null,
+      "fallbackCredits": null,
+      "band": "advanced",
+      "complexityThreshold": {
+        "baseLevel": 3,
+        "standard": 40,
+        "advanced": 75
+      },
+      "maxOutputTokens": 0,
+      "localEligible": false,
+      "confidence": "NONE",
+      "deployment": "KEEP OFF",
+      "evidence": [],
+      "taskQualified": []
+    }
+  ],
+  "routeRows": [
+    {
+      "id": 1,
+      "task": "journalSummary",
+      "category": "A",
+      "level": 1,
+      "score": 15,
+      "reason": "journalSummary",
+      "band": "simple",
+      "decision": "allowed",
+      "selected": "gpt-6-luna",
+      "credits": 1,
+      "unhintedTask": "journalSummary",
+      "unhintedModel": "gpt-6-luna",
+      "unhintedDecision": "allowed",
+      "quality": 95,
+      "passesGate": true,
+      "economic": "gpt-6-luna",
+      "economicCost": 0.0001094
+    },
+    {
+      "id": 2,
+      "task": "education",
+      "category": "A",
+      "level": 1,
+      "score": 15,
+      "reason": "education",
+      "band": "simple",
+      "decision": "allowed",
+      "selected": "gpt-6-luna",
+      "credits": 1,
+      "unhintedTask": "tradingCoach",
+      "unhintedModel": "gpt-6.2-sol",
+      "unhintedDecision": "allowed",
+      "quality": 90,
+      "passesGate": true,
+      "economic": "gpt-6-luna",
+      "economicCost": 0.0000717
+    },
+    {
+      "id": 3,
+      "task": "journalSummary",
+      "category": "A",
+      "level": 2,
+      "score": 45,
+      "reason": "journalSummary · trade history",
+      "band": "standard",
+      "decision": "allowed",
+      "selected": "gpt-6.2-sol",
+      "credits": 1,
+      "unhintedTask": "journalSummary",
+      "unhintedModel": "gpt-6.2-sol",
+      "unhintedDecision": "allowed",
+      "quality": 100,
+      "passesGate": true,
+      "economic": "gpt-6-luna",
+      "economicCost": 0.000101
+    },
+    {
+      "id": 4,
+      "task": "riskExplanation",
+      "category": "A",
+      "level": 2,
+      "score": 52,
+      "reason": "riskExplanation · mixed language",
+      "band": "standard",
+      "decision": "allowed",
+      "selected": "gpt-6.2-sol",
+      "credits": 1,
+      "unhintedTask": "riskExplanation",
+      "unhintedModel": "gpt-6.2-sol",
+      "unhintedDecision": "allowed",
+      "quality": 100,
+      "passesGate": true,
+      "economic": "gpt-6-luna",
+      "economicCost": 0.0000764
+    },
+    {
+      "id": 5,
+      "task": "journalSummary",
+      "category": "A",
+      "level": 1,
+      "score": 27,
+      "reason": "journalSummary · trade history",
+      "band": "simple",
+      "decision": "allowed",
+      "selected": "gpt-6-luna",
+      "credits": 1,
+      "unhintedTask": "winRate",
+      "unhintedModel": "LOCAL",
+      "unhintedDecision": "allowed",
+      "quality": 100,
+      "passesGate": true,
+      "economic": "gpt-6-luna",
+      "economicCost": 0.0000928
+    },
+    {
+      "id": 6,
+      "task": "journalSummary",
+      "category": "A",
+      "level": 1,
+      "score": 15,
+      "reason": "journalSummary",
+      "band": "simple",
+      "decision": "allowed",
+      "selected": "gpt-6-luna",
+      "credits": 1,
+      "unhintedTask": "generalChat",
+      "unhintedModel": "gpt-6-luna",
+      "unhintedDecision": "allowed",
+      "quality": 100,
+      "passesGate": true,
+      "economic": "gpt-6-luna",
+      "economicCost": 0.0001386
+    },
+    {
+      "id": 7,
+      "task": "weeklyReport",
+      "category": "B",
+      "level": 2,
+      "score": 48,
+      "reason": "weeklyReport",
+      "band": "standard",
+      "decision": "allowed",
+      "selected": "gpt-6.2-sol",
+      "credits": 1,
+      "unhintedTask": "tradingStatistics",
+      "unhintedModel": "LOCAL",
+      "unhintedDecision": "allowed",
+      "quality": 95,
+      "passesGate": true,
+      "economic": "gpt-6-luna",
+      "economicCost": 0.0000794
+    },
+    {
+      "id": 8,
+      "task": "tradingCoach",
+      "category": "B",
+      "level": 3,
+      "score": 78,
+      "reason": "tradingCoach · trade history",
+      "band": "advanced",
+      "decision": "allowed",
+      "selected": "gpt-6.3-astra",
+      "credits": 1,
+      "unhintedTask": "winRate",
+      "unhintedModel": "LOCAL",
+      "unhintedDecision": "allowed",
+      "quality": 90,
+      "passesGate": true,
+      "economic": "gpt-6-luna",
+      "economicCost": 0.0000966
+    },
+    {
+      "id": 9,
+      "task": "preTrade",
+      "category": "B",
+      "level": 2,
+      "score": 52,
+      "reason": "preTrade · mixed language",
+      "band": "standard",
+      "decision": "allowed",
+      "selected": "gpt-6.2-sol",
+      "credits": 1,
+      "unhintedTask": "generalChat",
+      "unhintedModel": "gpt-6-luna",
+      "unhintedDecision": "allowed",
+      "quality": 100,
+      "passesGate": true,
+      "economic": "gpt-6-luna",
+      "economicCost": 0.0000718
+    },
+    {
+      "id": 10,
+      "task": "behavior",
+      "category": "B",
+      "level": 3,
+      "score": 78,
+      "reason": "behavior · trade history",
+      "band": "advanced",
+      "decision": "allowed",
+      "selected": "gpt-6.3-astra",
+      "credits": 1,
+      "unhintedTask": "generalChat",
+      "unhintedModel": "gpt-6.2-sol",
+      "unhintedDecision": "allowed",
+      "quality": 95,
+      "passesGate": true,
+      "economic": "gpt-6-luna",
+      "economicCost": 0.0000641
+    },
+    {
+      "id": 11,
+      "task": "tradingCoach",
+      "category": "B",
+      "level": 3,
+      "score": 82,
+      "reason": "tradingCoach · trade history · mixed language",
+      "band": "advanced",
+      "decision": "allowed",
+      "selected": "gpt-6.3-astra",
+      "credits": 1,
+      "unhintedTask": "strategyComparison",
+      "unhintedModel": "gpt-6.3-astra",
+      "unhintedDecision": "allowed",
+      "quality": 100,
+      "passesGate": true,
+      "economic": "gpt-6-luna",
+      "economicCost": 0.0001198
+    },
+    {
+      "id": 12,
+      "task": "postTrade",
+      "category": "B",
+      "level": 3,
+      "score": 78,
+      "reason": "postTrade · trade history",
+      "band": "advanced",
+      "decision": "allowed",
+      "selected": "gpt-6.3-astra",
+      "credits": 1,
+      "unhintedTask": "tradingStatistics",
+      "unhintedModel": "LOCAL",
+      "unhintedDecision": "allowed",
+      "quality": 95,
+      "passesGate": true,
+      "economic": "gpt-6-luna",
+      "economicCost": 0.0000948
+    },
+    {
+      "id": 13,
+      "task": "deepBehavior",
+      "category": "C",
+      "level": 3,
+      "score": 100,
+      "reason": "deepBehavior · trade history · deep reasoning",
+      "band": "advanced",
+      "decision": "allowed",
+      "selected": "gpt-6.3-astra",
+      "credits": 1,
+      "unhintedTask": "deepBehavior",
+      "unhintedModel": "gpt-6.3-astra",
+      "unhintedDecision": "allowed",
+      "quality": 95,
+      "passesGate": true,
+      "economic": "gpt-6-luna",
+      "economicCost": 0.0001537
+    },
+    {
+      "id": 14,
+      "task": "strategyComparison",
+      "category": "C",
+      "level": 3,
+      "score": 100,
+      "reason": "strategyComparison · trade history",
+      "band": "advanced",
+      "decision": "allowed",
+      "selected": "gpt-6.3-astra",
+      "credits": 1,
+      "unhintedTask": "strategyGeneration",
+      "unhintedModel": "gpt-6.3-astra",
+      "unhintedDecision": "allowed",
+      "quality": 90,
+      "passesGate": true,
+      "economic": "gpt-6-luna",
+      "economicCost": 0.0000958
+    },
+    {
+      "id": 15,
+      "task": "deepBehavior",
+      "category": "C",
+      "level": 3,
+      "score": 92,
+      "reason": "deepBehavior · trade history",
+      "band": "advanced",
+      "decision": "allowed",
+      "selected": "gpt-6.3-astra",
+      "credits": 1,
+      "unhintedTask": "generalChat",
+      "unhintedModel": "gpt-6-luna",
+      "unhintedDecision": "allowed",
+      "quality": 100,
+      "passesGate": true,
+      "economic": "gpt-6-luna",
+      "economicCost": 0.000177
+    },
+    {
+      "id": 16,
+      "task": "deepBehavior",
+      "category": "C",
+      "level": 3,
+      "score": 100,
+      "reason": "deepBehavior · trade history",
+      "band": "advanced",
+      "decision": "allowed",
+      "selected": "gpt-6.3-astra",
+      "credits": 1,
+      "unhintedTask": "deepBehavior",
+      "unhintedModel": "gpt-6.3-astra",
+      "unhintedDecision": "allowed",
+      "quality": 100,
+      "passesGate": true,
+      "economic": "gpt-6-luna",
+      "economicCost": 0.0001039
+    },
+    {
+      "id": 17,
+      "task": "tradingCoach",
+      "category": "C",
+      "level": 3,
+      "score": 78,
+      "reason": "tradingCoach · trade history",
+      "band": "advanced",
+      "decision": "allowed",
+      "selected": "gpt-6.3-astra",
+      "credits": 1,
+      "unhintedTask": "tradingStatistics",
+      "unhintedModel": "LOCAL",
+      "unhintedDecision": "allowed",
+      "quality": 95,
+      "passesGate": true,
+      "economic": "gpt-6-luna",
+      "economicCost": 0.0001126
+    },
+    {
+      "id": 18,
+      "task": "playbookImprovement",
+      "category": "C",
+      "level": 3,
+      "score": 78,
+      "reason": "playbookImprovement · trade history",
+      "band": "advanced",
+      "decision": "allowed",
+      "selected": "gpt-6.3-astra",
+      "credits": 1,
+      "unhintedTask": "tradingStatistics",
+      "unhintedModel": "LOCAL",
+      "unhintedDecision": "allowed",
+      "quality": 100,
+      "passesGate": true,
+      "economic": "gpt-6-luna",
+      "economicCost": 0.0000968
+    },
+    {
+      "id": 19,
+      "task": "psychology",
+      "category": "D",
+      "level": 2,
+      "score": 48,
+      "reason": "psychology",
+      "band": "standard",
+      "decision": "allowed",
+      "selected": "gpt-6.2-sol",
+      "credits": 1,
+      "unhintedTask": "generalChat",
+      "unhintedModel": "gpt-6-luna",
+      "unhintedDecision": "allowed",
+      "quality": 95,
+      "passesGate": true,
+      "economic": "gpt-6-luna",
+      "economicCost": 0.0000899
+    },
+    {
+      "id": 20,
+      "task": "psychology",
+      "category": "D",
+      "level": 2,
+      "score": 48,
+      "reason": "psychology",
+      "band": "standard",
+      "decision": "allowed",
+      "selected": "gpt-6.2-sol",
+      "credits": 1,
+      "unhintedTask": "tradingCoach",
+      "unhintedModel": "gpt-6.2-sol",
+      "unhintedDecision": "allowed",
+      "quality": 100,
+      "passesGate": true,
+      "economic": "gpt-6-luna",
+      "economicCost": 0.0000641
+    },
+    {
+      "id": 21,
+      "task": "psychology",
+      "category": "D",
+      "level": 3,
+      "score": 78,
+      "reason": "psychology · trade history",
+      "band": "advanced",
+      "decision": "allowed",
+      "selected": "gpt-6.3-astra",
+      "credits": 1,
+      "unhintedTask": "generalChat",
+      "unhintedModel": "gpt-6.2-sol",
+      "unhintedDecision": "allowed",
+      "quality": 100,
+      "passesGate": true,
+      "economic": "gpt-6.3-astra",
+      "economicCost": 0.004072
+    },
+    {
+      "id": 22,
+      "task": "basicRecommendation",
+      "category": "D",
+      "level": 2,
+      "score": 45,
+      "reason": "basicRecommendation · trade history",
+      "band": "standard",
+      "decision": "allowed",
+      "selected": "gpt-6.2-sol",
+      "credits": 1,
+      "unhintedTask": "checklistGeneration",
+      "unhintedModel": "gpt-6.2-sol",
+      "unhintedDecision": "allowed",
+      "quality": 100,
+      "passesGate": true,
+      "economic": "gpt-6-luna",
+      "economicCost": 0.0000869
+    },
+    {
+      "id": 23,
+      "task": "tradingCoach",
+      "category": "D",
+      "level": 3,
+      "score": 82,
+      "reason": "tradingCoach · trade history · mixed language",
+      "band": "advanced",
+      "decision": "allowed",
+      "selected": "gpt-6.3-astra",
+      "credits": 1,
+      "unhintedTask": "tradingStatistics",
+      "unhintedModel": "LOCAL",
+      "unhintedDecision": "allowed",
+      "quality": 100,
+      "passesGate": true,
+      "economic": "gpt-6-luna",
+      "economicCost": 0.0000855
+    },
+    {
+      "id": 24,
+      "task": "growthPlan",
+      "category": "D",
+      "level": 3,
+      "score": 92,
+      "reason": "growthPlan · trade history",
+      "band": "advanced",
+      "decision": "subscription",
+      "selected": "gpt-6.3-astra",
+      "credits": 1,
+      "unhintedTask": "generalChat",
+      "unhintedModel": "gpt-6-luna",
+      "unhintedDecision": "allowed",
+      "quality": 95,
+      "passesGate": true,
+      "economic": "gpt-6.2-sol",
+      "economicCost": 0.001226
+    },
+    {
+      "id": 25,
+      "task": "riskExplanation",
+      "category": "E",
+      "level": 2,
+      "score": 48,
+      "reason": "riskExplanation",
+      "band": "standard",
+      "decision": "allowed",
+      "selected": "gpt-6.2-sol",
+      "credits": 1,
+      "unhintedTask": "winRate",
+      "unhintedModel": "LOCAL",
+      "unhintedDecision": "allowed",
+      "quality": 100,
+      "passesGate": true,
+      "economic": "gpt-6.2-sol",
+      "economicCost": 0.000952
+    },
+    {
+      "id": 26,
+      "task": "postTrade",
+      "category": "E",
+      "level": 2,
+      "score": 52,
+      "reason": "postTrade · mixed language",
+      "band": "standard",
+      "decision": "allowed",
+      "selected": "gpt-6.2-sol",
+      "credits": 1,
+      "unhintedTask": "tradingStatistics",
+      "unhintedModel": "LOCAL",
+      "unhintedDecision": "allowed",
+      "quality": 93.33,
+      "passesGate": false,
+      "economic": "gpt-6-luna",
+      "economicCost": 0.0000658
+    },
+    {
+      "id": 27,
+      "task": "preTrade",
+      "category": "E",
+      "level": 2,
+      "score": 48,
+      "reason": "preTrade",
+      "band": "standard",
+      "decision": "allowed",
+      "selected": "gpt-6.2-sol",
+      "credits": 1,
+      "unhintedTask": "generalChat",
+      "unhintedModel": "gpt-6-luna",
+      "unhintedDecision": "allowed",
+      "quality": 100,
+      "passesGate": true,
+      "economic": "gpt-6-luna",
+      "economicCost": 0.0000786
+    },
+    {
+      "id": 28,
+      "task": "postTrade",
+      "category": "E",
+      "level": 2,
+      "score": 48,
+      "reason": "postTrade",
+      "band": "standard",
+      "decision": "allowed",
+      "selected": "gpt-6.2-sol",
+      "credits": 1,
+      "unhintedTask": "winRate",
+      "unhintedModel": "LOCAL",
+      "unhintedDecision": "allowed",
+      "quality": 100,
+      "passesGate": true,
+      "economic": "gpt-6-luna",
+      "economicCost": 0.0000722
+    },
+    {
+      "id": 29,
+      "task": "tradingCoach",
+      "category": "E",
+      "level": 2,
+      "score": 48,
+      "reason": "tradingCoach",
+      "band": "standard",
+      "decision": "allowed",
+      "selected": "gpt-6.2-sol",
+      "credits": 1,
+      "unhintedTask": "tradingStatistics",
+      "unhintedModel": "LOCAL",
+      "unhintedDecision": "allowed",
+      "quality": 100,
+      "passesGate": true,
+      "economic": "gpt-6-luna",
+      "economicCost": 0.000097
+    },
+    {
+      "id": 30,
+      "task": "generalChat",
+      "category": "E",
+      "level": 1,
+      "score": 15,
+      "reason": "generalChat",
+      "band": "simple",
+      "decision": "allowed",
+      "selected": "gpt-6-luna",
+      "credits": 1,
+      "unhintedTask": "generalChat",
+      "unhintedModel": "gpt-6-luna",
+      "unhintedDecision": "allowed",
+      "quality": 100,
+      "passesGate": true,
+      "economic": "gpt-6-luna",
+      "economicCost": 0.0000684
+    }
+  ],
+  "matched": [
+    {
+      "policy": "gpt-6-luna",
+      "requests": 29,
+      "successRate": 1,
+      "totalUSD": 0.0027776,
+      "averageUSD": 0.000095779,
+      "minUSD": 0.0000641,
+      "maxUSD": 0.000177,
+      "medianUSD": 0.0000928,
+      "meanMs": 2038.344827586,
+      "p50Ms": 1907,
+      "p95Ms": 4273,
+      "quality": 94.574482759,
+      "blindNonNumericPct": 94.068965517,
+      "numericN": 23,
+      "accuracy": 0.956521739,
+      "hallucinationRate": 0,
+      "criticalRate": 0.068965517,
+      "passRate": 0.931034483,
+      "qualityPerUSD": 987420.794930875,
+      "monthlyUSD10000": 0.957793103,
+      "mix": [
+        29,
+        0,
+        0
+      ]
+    },
+    {
+      "policy": "gpt-6.2-sol",
+      "requests": 29,
+      "successRate": 1,
+      "totalUSD": 0.033812,
+      "averageUSD": 0.001165931,
+      "minUSD": 0.000762,
+      "maxUSD": 0.002014,
+      "medianUSD": 0.001126,
+      "meanMs": 2282.103448276,
+      "p50Ms": 2066,
+      "p95Ms": 3406,
+      "quality": 98.321724138,
+      "blindNonNumericPct": 98.988505747,
+      "numericN": 23,
+      "accuracy": 0.956521739,
+      "hallucinationRate": 0,
+      "criticalRate": 0.068965517,
+      "passRate": 0.931034483,
+      "qualityPerUSD": 84328.936472258,
+      "monthlyUSD10000": 11.659310345,
+      "mix": [
+        0,
+        29,
+        0
+      ]
+    },
+    {
+      "policy": "gpt-6.3-astra",
+      "requests": 29,
+      "successRate": 1,
+      "totalUSD": 0.129368,
+      "averageUSD": 0.004460966,
+      "minUSD": 0.002848,
+      "maxUSD": 0.007736,
+      "medianUSD": 0.004072,
+      "meanMs": 2854.206896552,
+      "p50Ms": 2688,
+      "p95Ms": 4105,
+      "quality": 98.275862069,
+      "blindNonNumericPct": 97.701149425,
+      "numericN": 23,
+      "accuracy": 1,
+      "hallucinationRate": 0,
+      "criticalRate": 0,
+      "passRate": 1,
+      "qualityPerUSD": 22030.177478202,
+      "monthlyUSD10000": 44.609655172,
+      "mix": [
+        0,
+        0,
+        29
+      ]
+    },
+    {
+      "policy": "Smart",
+      "requests": 29,
+      "successRate": 1,
+      "totalUSD": 0.0737449,
+      "averageUSD": 0.002542928,
+      "minUSD": 0.0000684,
+      "maxUSD": 0.007736,
+      "medianUSD": 0.001202,
+      "meanMs": 2703.689655172,
+      "p50Ms": 2594,
+      "p95Ms": 4273,
+      "quality": 97.52862069,
+      "blindNonNumericPct": 96.781609195,
+      "numericN": 23,
+      "accuracy": 1,
+      "hallucinationRate": 0,
+      "criticalRate": 0.034482759,
+      "passRate": 0.965517241,
+      "qualityPerUSD": 38352.889487951,
+      "monthlyUSD10000": 25.429275862,
+      "mix": [
+        5,
+        12,
+        12
+      ]
+    }
+  ],
+  "comparisons": [
+    {
+      "baseline": "gpt-6-luna",
+      "savings": -25.549863191,
+      "qualityChange": 2.954137931,
+      "msChange": 665.344827586
+    },
+    {
+      "baseline": "gpt-6.2-sol",
+      "savings": -1.181027446,
+      "qualityChange": -0.793103448,
+      "msChange": 421.586206897
+    },
+    {
+      "baseline": "gpt-6.3-astra",
+      "savings": 0.429960268,
+      "qualityChange": -0.747241379,
+      "msChange": -150.517241379
+    }
+  ],
+  "proposal": {
+    "requests": 29,
+    "successRate": 1,
+    "totalUSD": 0.0172262,
+    "averageUSD": 0.000594007,
+    "minUSD": 0.0000641,
+    "maxUSD": 0.004952,
+    "medianUSD": 0.0000968,
+    "meanMs": 2191.137931034,
+    "p50Ms": 1942,
+    "p95Ms": 4273,
+    "quality": 96.77,
+    "blindNonNumericPct": 95.770114943,
+    "numericN": 23,
+    "accuracy": 1,
+    "hallucinationRate": 0,
+    "criticalRate": 0,
+    "passRate": 1,
+    "qualityPerUSD": 162910.566462714
+  },
+  "financialPolicies": [
+    "current = source daily grants and weights",
+    "quotaOnly = proposed grants, source weights",
+    "proposed = proposed grants and credit floors"
+  ]
+}
