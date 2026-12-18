@@ -265,7 +265,7 @@ export function Workspace({ book, account = "" }: { book?: PlaybookStrategyDto; 
     ...(account && { accountId: account }),
   });
   const [revision, reload] = useState(0),
-    [result, set] = useState<Report>(),
+    [result, set] = useState<Report & {advanced:boolean}>(),
     [error, fail] = useState("");
   const [selection, select] = useState<{ ids: Set<string>; label: string }>();
   const show: ShowTrades = (ids, label) => {
@@ -289,7 +289,7 @@ export function Workspace({ book, account = "" }: { book?: PlaybookStrategyDto; 
     set(undefined);
     fail("");
     select(undefined);
-    request<Report>("?" + query, undefined, c.signal)
+    request<Report & {advanced:boolean}>("?" + query, undefined, c.signal)
       .then((r) => {
         if (!c.signal.aborted) set(r);
       })
@@ -304,10 +304,10 @@ export function Workspace({ book, account = "" }: { book?: PlaybookStrategyDto; 
     "Trades",
     "Performance",
     "Discipline",
-    ...(book ? ["Backtests"] : []),
+    ...(book && result?.advanced ? ["Backtests"] : []),
     "AI Coach",
     ...(book ? ["Versions"] : []),
-    "Weekly Report",
+    ...(result?.advanced ? ["Weekly Report"] : []),
   ];
   const d = result?.analysis;
   return (
@@ -442,11 +442,11 @@ export function Workspace({ book, account = "" }: { book?: PlaybookStrategyDto; 
               {(tab === "Overview" || tab === "Discipline") && (
                 <>
                   <Overview data={d} />
-                  <Scoring
+                  {result.advanced ? <Scoring
                     key={result.policy.version}
                     policy={result.policy}
                     refresh={() => reload((v) => v + 1)}
-                  />
+                  /> : <small>Basic scoring. Custom weights and saved weekly reports require Full Path.</small>}
                 </>
               )}
               {tab === "Overview" && <Comparison data={d} show={show} />}
@@ -473,8 +473,8 @@ export function Workspace({ book, account = "" }: { book?: PlaybookStrategyDto; 
               {tab === "AI Coach" && (
                 <Coaching filters={Object.fromEntries(new URLSearchParams(query))} show={show} />
               )}
-              {tab === "Weekly Report" && <Weekly filters={Object.fromEntries(new URLSearchParams(query))} />}
-              {tab === "Backtests" && book && <Backtests report={result} book={book.id} />}
+              {result.advanced && tab === "Weekly Report" && <Weekly filters={Object.fromEntries(new URLSearchParams(query))} />}
+              {result.advanced && tab === "Backtests" && book && <Backtests report={result} book={book.id} />}
               {tab === "Versions" && book && (
                 <>
                   <section className="panel space-y-3">

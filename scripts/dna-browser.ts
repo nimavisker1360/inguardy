@@ -95,7 +95,7 @@ async function main() {
       r.request().url().startsWith(base) ? r.continue() : r.abort(),
     );
     await p.goto(base + "/pricing");
-    await p.getByRole("link", { name: "Open assessment", exact: true }).click();
+    await p.locator('#pricing [data-kind="free"] a[href="/assessment"]').first().click();
     await p.waitForURL("**/login?redirect=*");
     const uid = await login(p, false, true);
     const mobile = { width: 360, height: 820 },
@@ -250,7 +250,7 @@ async function main() {
         assert(
           p.url().includes("days=" + days) && p.url().includes("plan=" + plan),
         );
-        await p.getByText("Selected plan", { exact: true }).waitFor();
+        assert.equal(await p.locator('[data-checkout="' + plan + '"]').isEnabled(), true);
         await p.locator('[data-checkout="' + plan + '"]').click();
         await p.getByText("Simulated checkout").waitFor();
         assert.equal(slug, plan);
@@ -337,7 +337,7 @@ async function main() {
     await admin.setViewportSize(mobile);
     await shot(admin, "admin-fa-mobile");
     await button(admin, "نتایج").click();
-    await admin.getByText("خرید تأییدشده").waitFor();
+    await admin.getByText(/^خرید تأییدشده/).waitFor();
     await admin.setViewportSize(desktop);
     await shot(admin, "results-fa");
     await button(admin, "آزمون نمونه").click();

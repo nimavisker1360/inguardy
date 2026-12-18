@@ -65,6 +65,7 @@ async function runPost(request: Request) {
       return accessResponse;
     }
 
+    if (error instanceof Error && error.message.startsWith("Stale market data.")) return jsonError(error.message, 422);
     if (error instanceof MarketDataProviderError) {
       return jsonError(error.message, error.status);
     }

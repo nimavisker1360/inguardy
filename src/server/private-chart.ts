@@ -28,6 +28,13 @@ export async function storeChart(userId: string, bytes: Uint8Array<ArrayBuffer>,
   const {id} = await db.privateChart.create({data:{userId,bytes},select:{id:true}});
   return chartRoot + id;
 }
+export async function hasChartRoom(tx:Prisma.TransactionClient,userId:string,limit:number|null|undefined) {
+  await tx.$queryRaw`SELECT id FROM "User" WHERE id=${userId} FOR UPDATE`;
+  if(limit==null) return true;
+  const used=await tx.tradeScreenshot.count({where:{userId}});
+  const drafts=await tx.preTradeDraft.count({where:{userId,tradeId:null,chartId:{not:null}}});
+  return used+drafts<limit;
+}
 export async function boundedForm(req: Request) {
   const limit = MAX_BYTES + 65536;
   if (!req.body || Number(req.headers.get("content-length")) > limit) throw new InvalidChart();

@@ -6,7 +6,7 @@ import {setupSchema} from "@/lib/pre-trade";
 import {reviewSetup,coachSetup} from "@/server/ai/pre-trade";
 import {aiQuotaResponse} from "@/server/ai/daily-quota";
 import {billedRequest} from "@/server/ai/meter";
-import {boundedForm,chartFile,chartRoot,InvalidChart} from "@/server/private-chart";
+import {hasChartRoom,boundedForm,chartFile,chartRoot,InvalidChart} from "@/server/private-chart";
 
 const reply=(value:unknown,status=200)=>Response.json(value,{status,headers:{"Cache-Control":"private, no-store"}});
 export async function GET(req:Request){
@@ -35,14 +35,17 @@ export async function POST(req:Request){
     if(!metrics) return reply({error:"Account or playbook unavailable"},404);
     if(action==="calculate") return reply({metrics});
     const file=form.get("file");
-    if(file) await requireFeatureAccess(userId,"screenshots");
+    const limit=file?(await requireFeatureAccess(userId,"screenshots")).limits.maxScreenshots:null;
     const bytes=file?await chartFile(file):null;
     const save=async (coaching?:Record<string,string>)=>{
-      const draft=await prisma.preTradeDraft.create({data:{
+      return prisma.$transaction(async tx=>{
+      if(bytes && !await hasChartRoom(tx,userId,limit)) return reply({error:"Screenshot limit reached"},403);
+      const draft=await tx.preTradeDraft.create({data:{
         user:{connect:{id:userId}},setup,metrics,coaching,
         chart:bytes?{create:{userId,bytes}}:undefined
       }});
       return reply({draft,metrics},201);
+      });
     };
     if(action==="draft") return await save();
     await requireFeatureAccess(userId,"aiAnalysis");
@@ -79,4 +82,17 @@ export async function PATCH(req:Request){
       return reply({linked:true});
     });
   }catch(e){return subscriptionAccessResponse(e)??reply({},409);}
+}
+
+export async function DELETE(req:Request) {
+  const userId=await getCurrentUserId();
+  if(!userId) return unauthorizedResponse();
+  const id=new URL(req.url).searchParams.get("id");
+  if(!id) return reply({},400);
+  return prisma.$transaction(async tx=>{
+    const draft=await tx.preTradeDraft.findFirst({where:{userId,id,tradeId:null}});
+    if(!draft || !(await tx.preTradeDraft.deleteMany({where:{userId,id,tradeId:null}})).count) return reply({},404);
+    if(draft.chartId) await tx.privateChart.deleteMany({where:{userId,id:draft.chartId}});
+    return reply({deleted:true});
+  });
 }

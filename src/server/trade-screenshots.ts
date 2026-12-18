@@ -2,7 +2,8 @@ import { z } from "zod";
 import prisma from "@/lib/prisma";
 import { getCurrentUserId, unauthorizedResponse } from "@/lib/server-auth";
 import { requireFeatureAccess, subscriptionAccessResponse } from "@/lib/subscription";
-import { boundedForm, chartFile, chartRoot, InvalidChart, storeChart } from "./private-chart";
+import { upsertTradeScreenshot } from "./mt5/pending-screenshots";
+import { hasChartRoom, boundedForm, chartFile, chartRoot, InvalidChart, storeChart } from "./private-chart";
 import { journalTradeInclude, serializeJournalTrade } from "@/lib/journal/prisma-trades";
 
 const meta=z.object({
@@ -25,19 +26,21 @@ export async function attachChart(request:Request, id?:string) {
     const bytes=form ? await chartFile(form.get("file")) : null;
     const existing=body.url ?? body.screenshotUrl;
     return await prisma.$transaction(async tx=>{
-      await tx.$queryRaw`SELECT id FROM "User" WHERE id=${userId} FOR UPDATE`;
-      if(limits.maxScreenshots!=null && await tx.tradeScreenshot.count({where:{userId}})>=limits.maxScreenshots)
+      if(!await hasChartRoom(tx,userId,limits.maxScreenshots))
         return Response.json({message:"Screenshot limit reached"},{status:403});
       let url:string;
       if(bytes) url=await storeChart(userId,bytes,tx);
       else {
         if(typeof existing!=="string" || !existing.startsWith(chartRoot) ||
            !await tx.privateChart.findFirst({where:{id:existing.slice(chartRoot.length),userId},select:{id:true}}) ||
+           await tx.preTradeDraft.findFirst({where:{userId,chartId:existing.slice(chartRoot.length)}}) ||
            await tx.tradeScreenshot.findFirst({where:{userId,url:existing}}))
           return Response.json({message:"Upload a private image first"},{status:400});
         url=existing;
       }
-      const screenshot=await tx.tradeScreenshot.create({data:{tradeId,userId,type,url,notes}});
+      const screenshot=type==="ENTRY"||type==="EXIT" ?
+        await upsertTradeScreenshot(tx,{tradeId,userId,type,url}) :
+        await tx.tradeScreenshot.create({data:{tradeId,userId,type,url,notes}});
       const trade=await tx.trade.findFirstOrThrow({where,include:journalTradeInclude});
       return Response.json({success:true,screenshot,data:screenshot,trade:serializeJournalTrade(trade)},{status:201});
     });

@@ -52,6 +52,11 @@ export function DraftHistory({tradeId,history,reload}:{tradeId?:string;history?:
       <ResultsGrid data={d.metrics}/>
       {d.coaching&&<ResultsGrid data={d.coaching}/>}
       {d.chartId&&<a className="text-cyan-600 underline" target="_blank" rel="noreferrer" href={"/api/journal/charts/"+d.chartId}>Open private chart</a>}
+      {!d.tradeId&&<button type="button" className={button} onClick={async()=>{
+        if(!window.confirm("Delete this draft and its private chart?")) return;
+        const r=await fetch(api+"?id="+encodeURIComponent(d.id),{method:"DELETE"}).catch(()=>null);
+        if(r?.ok) reload?.(); else fail("Draft could not be deleted.");
+      }}>Delete draft</button>}
       {d.tradeId ? !tradeId&&<Link className="block underline" href={"/journal/"+d.tradeId}>View linked trade</Link> :
         <form onSubmit={e=>link(e,d.id)} className="flex flex-wrap gap-2">
           <select className={control} name="tradeId" required aria-label="Matching trade">

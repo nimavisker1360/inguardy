@@ -60,7 +60,9 @@ export async function GET(req: Request) {
       );
       return result ? reply(result) : reply({ message: "Simulation unavailable." }, 404);
     }
-    return reply(await report(userId, filters.parse(Object.fromEntries(p))));
+    const advanced=await canAccessFeature(userId,"behavior","advanced");
+    const view=await report(userId, filters.parse(Object.fromEntries(p)));
+    return reply({...view,advanced,runs:advanced?view.runs:[]});
   });
 }
 const body = z.discriminatedUnion("action", [

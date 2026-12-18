@@ -70,6 +70,13 @@ export function TradingViewAdvancedChart({ symbol, interval }: TradingViewAdvanc
       support_host: "https://www.tradingview.com",
     });
 
+    script.onerror = () => {
+      if(script.parentNode === container) {
+        widgetContainer.setAttribute("role","status");
+        widgetContainer.className="grid h-full place-items-center p-4 text-sm text-slate-500";
+        widgetContainer.textContent="Chart unavailable. Check your connection and retry by changing the symbol or timeframe.";
+      }
+    };
     container.appendChild(script);
 
     return () => {

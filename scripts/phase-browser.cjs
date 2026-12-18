@@ -93,6 +93,11 @@ async function flow(browser,width){
   await p.getByText("private notes",{exact:true}).waitFor({state:"detached"});
   await expectStatus(await api.get(shot.url),404);
   assert.equal(await db.aiUsageEvent.count({where:{userId}}),1);
+  const coachDraft=await db.preTradeDraft.findFirstOrThrow({where:{userId,id:{not:draft.id}}});
+  const remove=start+"?id="+coachDraft.id;
+  await expectStatus(await other.api.delete(remove),404);
+  await expectStatus(await api.delete(remove),200);
+  await expectStatus(await api.get("/api/journal/charts/"+coachDraft.chartId),404);
   const data={draftId:draft.id,tradeId:trade.id};
   await expectStatus(await other.api.patch(start,{data}),404);
   await expectStatus(await api.patch(start,{data}),200);
@@ -101,6 +106,134 @@ async function flow(browser,width){
   console.log("9 24 upload, isolation, drop, paste, delete and draft link",width);
   return {userId,page:p,api,other};
 }
+async function extended(browser,width) {
+  const {userId,page:p,api}=await fixture(browser,width);
+  const goto=path=>p.goto(path,{waitUntil:"domcontentloaded",timeout:40000});
+  const certificate="/dashboard/academy/certificate";
+  await goto(certificate);
+  await p.getByText("Full Path certificate",{exact:true}).waitFor();
+  const slugs=["foundations-of-trading","inguardy-technical-analysis"];
+  for(const [i,slug] of slugs.entries()){
+    const names={titleEn:slug,titleFa:slug};
+    const course=await db.academyCourse.upsert({where:{slug},create:{...names,id:slug,slug,placementPolicy:"OPTIONAL"},update:{}});
+    const lesson=await db.academyLesson.upsert({where:{id:"test"+i},create:{id:"test"+i,...names,courseId:course.id,published:true,position:9000+i},update:{}});
+    await db.academyProgress.create({data:{lessonId:lesson.id,userId,...(i?{completedAt:new Date(),access:"OPEN"}:{access:"EXEMPT"})}});
+    if(i)await db.academyEnrollment.create({data:{userId,courseId:course.id,startLessonId:lesson.id,finishedAt:new Date(),placementScore:90,rulesRevision:1}});
+  }
+  await goto(certificate);
+  const card=p.locator("#path-certificate");await card.waitFor();
+  assert.match(await card.innerText(),/Test Learner/i);
+  const course=await db.academyCourse.findUniqueOrThrow({where:{slug:slugs[1]}});
+  await p.emulateMedia({media:"print"});await card.waitFor();
+  assert.ok((await p.pdf({landscape:true})).length>1000);
+  await p.emulateMedia({media:"screen"});
+  const question={prompt:{en:"Check",fa:""},options:["A","B","C","D"].map(en=>({en,fa:""})),correctIndex:0,explanation:{en:"Example",fa:""}};
+  await db.academyCourse.update({where:{id:course.id},data:{finalExam:{questions:[question],passPercent:80,retry:true}}});
+  try{
+    const record=(passed)=>db.academyFinalAttempt.create({data:{userId,courseId:course.id,requestId:randomUUID(),revision:1,passed,score:passed?100:0}});
+    await record(false);await goto(certificate);await p.getByText("Full Path certificate",{exact:true}).waitFor();
+    await record(true);await goto(certificate);await card.waitFor();
+  }finally{
+    await db.academyCourse.update({where:{id:course.id},data:{finalExam:require("@prisma/client").Prisma.DbNull}});
+  }
+  const extra=await db.academyLesson.upsert({where:{position:10000+width},create:{titleEn:"Extension",titleFa:"Extension",courseId:course.id,published:true,position:10000+width},update:{published:true}});
+  await goto(certificate);await p.getByText("Full Path certificate",{exact:true}).waitFor();
+  await db.academyLesson.update({where:{id:extra.id},data:{published:false}});
+  await goto(certificate);await card.waitFor();
+  console.log("71 72 pending, exemption, completion and new content",width);
+  const weekly="/api/journal/analytics/weekly-report?dateFrom=2026-03-23&dateTo=";
+  const sample=async end=>{const res=await api.post(weekly+end);await expectStatus(res,200);return res.json();};
+  const account=await db.tradingAccount.create({data:{userId,name:"Journal"}});
+  const day=new Date("2026-03-25T14:00:00Z"),trade={userId,accountId:account.id,symbol:"TEST",direction:"SELL",status:"CLOSED",openedAt:day,closedAt:day,profitLoss:20};
+  await db.trade.createMany({data:Array.from({length:19},()=>trade)});
+  assert.equal((await sample("2026-03-29")).ready,false);
+  await db.trade.create({data:trade});
+  assert.equal((await sample("2026-03-28")).ready,false);
+  assert.equal((await sample("2099-03-29")).ready,false);
+  assert.equal(await db.aiUsageEvent.count({where:{userId}}),0);
+  const complete=await sample("2026-03-29");assert.equal(complete.ready,true);assert.equal(complete.source,"ai");
+  const across=new Date("2026-03-29T23:59:59Z");
+  await db.trade.create({data:{...trade,openedAt:across,closedAt:new Date(+across+2000),profitLoss:-9}});
+  const calendar=await api.get("/api/journal/calendar?month=3&year=2026");
+  await expectStatus(calendar,200);
+  const days=(await calendar.json()).days;
+  assert.equal(days.find(d=>d.totalPnL===-9).date,"2026-03-29");
+  const result=days.find(x=>x.totalTrades===20);
+  assert.equal(result.profitFactor,null);assert.equal(result.totalPnL,400);
+  console.log("29 54 weekly and calendar",width);
+  const js="**/embed-widget-advanced-chart.js";
+  await p.route(js,route=>route.fulfill({contentType:"text/javascript",body:"document.body.dataset.symbol=JSON.parse(document.currentScript.textContent).symbol"}));
+  await goto("/dashboard/market-radar");
+  await p.waitForFunction(()=>document.body.dataset.symbol==="OANDA:XAUUSD",null,{timeout:12000});
+  const menu=p.locator("select").filter({has:p.locator('option[value="OANDA:XAUUSD"]')}).first();
+  const [selected]=await menu.selectOption({index:1});
+  await p.waitForFunction(s=>document.body.dataset.symbol===s,selected);
+  await p.unroute(js);
+  await menu.selectOption({index:0});
+  await p.getByText(/Chart unavailable/).first().waitFor();
+  console.log("42 mock chart symbol and outage",width);
+}
+async function behavior(browser,width,slug){
+  const {userId,page,api}=await fixture(browser,width,slug);
+  const advanced=slug.startsWith("FULL");
+  const account=await db.tradingAccount.create({data:{userId,name:"Review"}});
+  const trade=await db.trade.create({data:{userId,accountId:account.id,symbol:"EURUSD",direction:"BUY",profitLoss:30,openedAt:new Date(),closedAt:new Date(),status:"CLOSED"}});
+  for(const emotionAfter of ["anxious","focused"]){
+    const payload={emotionBefore:"calm",emotionAfter,mistakeTag:"late",lessonLearned:"Confirm",personalNote:"journal",entryReason:"plan",confidenceScore:4,followedPlan:"partially"};
+    const res=await api.patch("/api/journal/trades/"+trade.id+"/psychology",{data:payload});
+    await expectStatus(res,200);assert.ok((await res.text()).includes(emotionAfter));
+  }
+  const url="/api/journal/analytics/discipline";
+  const before=await api.get(url);await expectStatus(before,200);
+  const current=await before.json();
+  assert.equal(current.policy.version,1);
+  const settings={weights:{strategy:10,risk:40,preTrade:25,psychology:25},criticalCap:70,minimum:45};
+  const data={action:"policy",settings,version:1};
+  await expectStatus(await api.post(url,{data}),advanced?200:403);
+  const after=await (await api.get(url)).json();
+  assert.deepEqual(after.policy.weights,advanced?settings.weights:current.policy.weights);
+  await expectStatus(await api.get(url+"?archive=0"),advanced?200:403);
+  await expectStatus(await api.get(url+"?simulation="+randomUUID()+"&book=missing"),advanced?404:403);
+  if(advanced)await expectStatus(await api.post(url,{data}),409);
+  await page.goto("/journal/analytics/discipline",{waitUntil:"domcontentloaded"});
+  await page.getByText("Trading Discipline",{exact:true}).first().waitFor();
+  await page.getByRole("button",{name:"Discipline",exact:true}).first().click();
+  await page.getByText(/Scoring policy v|Basic scoring/).first().waitFor();
+  assert.equal(await page.getByRole("button",{name:"Weekly Report",exact:true}).count(),advanced?1:0);
+  if(!advanced){
+    const day=new Date("2026-03-24T12:00:00Z");
+    const add=()=>db.trade.create({data:{userId,accountId:account.id,symbol:"TEST",direction:"SELL",status:"CLOSED",openedAt:day,closedAt:day,profitLoss:10}});
+    await Promise.all(Array.from({length:19},add));
+    const week=async()=>{const res=await api.post("/api/journal/analytics/weekly-report?dateFrom=2026-03-23&dateTo=2026-03-29");await expectStatus(res,200);return res.json()};
+    assert.equal((await week()).ready,false);await add();
+    const done=await week();assert.equal(done.source,"ai");assert.deepEqual(done.questions,[]);
+  }
+  console.log("12 27 60 psychology edits, weights, simulation, history",slug,width,"weekly controls",await page.getByRole("button",{name:"Weekly Report",exact:true}).count());
+}
+async function controls(browser){
+  const {api,page}=await fixture(browser,1440,"FULL_PATH_365D","ADMIN");
+  const ordinary=await fixture(browser,390),url="/api/admin/ai-usage/costs";
+  const current=async()=>{const res=await api.get(url);await expectStatus(res,200);return res.json()};
+  const initial=await current();
+  await expectStatus(await ordinary.api.get(url),403);
+  await page.goto("/admin/ai-usage",{waitUntil:"domcontentloaded"});
+  await page.getByText(/Max input tokens/).first().waitFor();
+  const send=(baseId,config)=>api.post(url,{headers:{origin:base},data:{base:baseId,config,reason:"Disposable lab switch exercise",confirm:true}});
+  const config={...initial.book.config,paused:true,dayUsd:5,monthUsd:100,thresholds:[50,75,90,100],perUserConcurrent:1,concurrent:3,maxImages:0,maxInput:24000,maxOutput:1500,userDayUsd:1,userMonthUsd:4,featureBudgets:{"AI Coach":{dayUsd:2,monthUsd:20}}};
+  await expectStatus(await send(initial.book.revision,{...config,thresholds:[20]}),400);
+  await expectStatus(await send(initial.book.revision,config),200);
+  try{
+    await expectStatus(await send(initial.book.revision,config),409);
+    const state=await current();assert.ok(state.alerts.includes("Paid AI paused"));
+    const review=action=>ordinary.api.post("/api/journal/pre-trade",{multipart:{action,setup:JSON.stringify({symbol:"EURUSD",direction:"BUY"})}});
+    const blocked=await review("coach");await expectStatus(blocked,429);assert.equal((await blocked.json()).code,"paused");
+    await expectStatus(await review("calculate"),200);await expectStatus(await review("draft"),201);
+    assert.equal(await db.aiUsageEvent.count({where:{userId:ordinary.userId}}),0);
+    console.log("Admin budget validation, revision conflict, paid pause, journal continuity, no debit");
+  }finally{
+    await expectStatus(await send((await current()).book.revision,initial.book.config),200);
+  }
+}
 async function run(){
   const next=require("next")({dev:false,hostname:"127.0.0.1",port:3198});
   await next.prepare();
@@ -108,7 +241,7 @@ async function run(){
   const server=require("http").createServer((req,res)=>handle(req,res));
   await new Promise(resolve=>server.listen(3198,"127.0.0.1",resolve));
   const browser=await chromium.launch({channel:"chrome",headless:true});
-  try{for(const width of [1440,390])await flow(browser,width);}
+  try{await controls(browser);if(process.env.ADMIN_ONLY)return;for(const width of [1440,390]){for(const sku of ["COACH_365D","FULL_PATH_365D"])await behavior(browser,width,sku);if(!process.env.BEHAVIOR_ONLY){await extended(browser,width);await flow(browser,width);}}}
   catch(e){
     for(const ctx of browser.contexts())for(const p of ctx.pages())if(p.url().includes("journal"))console.log((await p.locator("body").innerText()).slice(850,1880));
     throw e;

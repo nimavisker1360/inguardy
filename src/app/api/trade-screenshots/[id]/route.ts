@@ -1,4 +1,4 @@
-import { Prisma } from "@prisma/client";
+
 import { prisma } from "@/lib/prisma";
 import { apiResponse } from "@/lib/journal/api-utils";
 import { getCurrentUserId, unauthorizedResponse } from "@/lib/server-auth";
@@ -19,23 +19,13 @@ export async function DELETE(request: Request, context: RouteContext) {
 
     const { id } = await context.params;
 
-    await prisma.tradeScreenshot.delete({
+    const {count}=await prisma.tradeScreenshot.deleteMany({
       where: { id, userId },
     });
 
+    if(!count) return apiResponse({success:false,message:"Screenshot not found"},404);
     return apiResponse({ success: true });
-  } catch (error) {
-
-    if (
-      error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === "P2025"
-    ) {
-      return apiResponse(
-        { success: false, message: "Screenshot metadata not found" },
-        404
-      );
-    }
-
+  } catch {
     return apiResponse(
       { success: false, message: "Failed to delete screenshot metadata" },
       500

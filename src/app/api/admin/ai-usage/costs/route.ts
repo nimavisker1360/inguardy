@@ -67,9 +67,9 @@ export async function GET(req: Request) {
     }
     if(book.config.userDayUsd!=null || book.config.userMonthUsd!=null){
       const [max]=await prisma.$queryRaw<{today:number;month:number}[]>`
-        SELECT max(today)::float8 today,max(month)::float8 month FROM (
+        SELECT max(today)::float8 today,max("month")::float8 AS "month" FROM (
           SELECT sum(coalesce("estimatedUsd","holdUsd",0)) FILTER (WHERE "createdAt">=${w.dayStart}) today,
-            sum(coalesce("estimatedUsd","holdUsd",0)) month FROM "AiUsageEvent"
+            sum(coalesce("estimatedUsd","holdUsd",0)) AS "month" FROM "AiUsageEvent"
           WHERE "createdAt">=${w.monthStart} GROUP BY "userId") users`;
       balance("Highest per-user daily",book.config.userDayUsd??null,max.today??0);
       balance("Highest per-user monthly",book.config.userMonthUsd??null,max.month??0);

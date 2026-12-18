@@ -130,7 +130,7 @@ export async function GET(request: Request) {
               ? round((winningTrades.length / closedTrades.length) * 100, 1)
               : 0,
           profitFactor:
-            grossLoss > 0 ? round(grossProfit / grossLoss, 2) : grossProfit > 0 ? round(grossProfit, 2) : 0,
+            grossLoss > 0 ? round(grossProfit / grossLoss, 2) : null,
           bestTrade: pnlValues.length > 0 ? round(Math.max(...pnlValues)) : 0,
           worstTrade: pnlValues.length > 0 ? round(Math.min(...pnlValues)) : 0,
         };

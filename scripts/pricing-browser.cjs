@@ -75,14 +75,14 @@ async function run(b) {
       const card = pricing.locator('[data-kind="' + kind + '"]');
       assert.equal(
         await card.locator("a").first().getAttribute("href"),
-        link + tier + "_" + days + "D",
+        link + tier + "_" + days + "D" + (fa ? "&lang=fa" : ""),
       );
       const plan = catalog.guide.plans[tier + "_" + days + "D"];
       const totals = ["foundations", "technical"]
         .filter((k) => plan[k])
         .map((k) => catalog.guide[k]);
       const sum = (k) => totals.reduce((a, c) => a + c[k], 0);
-      const stats = await card.locator("dl dd").allTextContents();
+      const stats = (await card.locator("dl dd").allTextContents()).map(s=>s.replace(/[\u06f0-\u06f9]/g,n=>String(n.charCodeAt(0)-0x6f0)));
       assert.equal(stats.length, 7);
       assert(
         stats[0].includes(String(plan.credits.daily ?? plan.credits.monthly)),

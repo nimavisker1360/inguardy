@@ -58,18 +58,18 @@ export async function standings(userId: string, start: Date, now: Date) {
       JOIN "Mt5DirectConnection" c ON c."accountId" = a.id AND c."userId" = e."userId"
         AND c.enabled AND c.status = 'ACTIVE' AND c.platform = 'MT5' AND c."lastSyncAt" IS NOT NULL
       LEFT JOIN "DailyJournal" j ON j."userId" = e."userId" AND j.status = 'COMPLETED'
-        AND j."completedAt" IS NOT NULL AND j.date >= ${start} AND j.date < ${end}
+        AND j."completedAt" IS NOT NULL AND j.date >= (${start}::timestamptz AT TIME ZONE 'UTC') AND j.date < (${end}::timestamptz AT TIME ZONE 'UTC')
         AND EXISTS (
           SELECT 1 FROM "Mt5BrokerDeal" d
           WHERE d."connectionId" = c.id AND d."accountId" = a.id AND d."dealType" IN (0,1)
             AND d."entryType" IN (1,2,3) AND d."executedAt" >= j.date::date
-            AND d."executedAt" < j.date::date + 1 AND d."executedAt" < ${end}
+            AND d."executedAt" < j.date::date + 1 AND d."executedAt" < (${end}::timestamptz AT TIME ZONE 'UTC')
         )
-      WHERE e.week = ${start}::date AND EXISTS (
+      WHERE e.week = (${start}::timestamptz AT TIME ZONE 'UTC')::date AND EXISTS (
         SELECT 1 FROM "Subscription" s JOIN "Plan" p ON p.id = s."planId"
         JOIN "User" u ON u.id = s."userId"
         WHERE s."userId" = e."userId" AND s.status IN ('ACTIVE','MANUAL')
-          AND s."startedAt" <= ${now} AND s."expiresAt" > ${now}
+          AND s."startedAt" <= (${now}::timestamptz AT TIME ZONE 'UTC') AND s."expiresAt" > (${now}::timestamptz AT TIME ZONE 'UTC')
           AND p.tier IN ('COACH','FULL_PATH') AND NOT p."isTrial" AND NOT p."isFree"
           AND u."loginDeletedAt" IS NULL
       ) GROUP BY e.alias, e."userId"

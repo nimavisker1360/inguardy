@@ -385,8 +385,8 @@ function buildBreakdown(analytics: JournalAnalyticsResponse): WeeklyStrategyRepo
 }
 
 function getInclusiveDayCount(dateFrom: Date, dateTo: Date) {
-  const start = startOfDay(dateFrom).getTime();
-  const end = startOfDay(dateTo).getTime();
+  const start = Date.UTC(dateFrom.getFullYear(), dateFrom.getMonth(), dateFrom.getDate());
+  const end = Date.UTC(dateTo.getFullYear(), dateTo.getMonth(), dateTo.getDate());
   return Math.floor((end - start) / DAY_MS) + 1;
 }
 
@@ -401,7 +401,7 @@ function buildRequirements({
   dateTo: Date;
   language: ReportLanguage;
 }): WeeklyStrategyReport["requirements"] {
-  const fullWeek = getInclusiveDayCount(dateFrom, dateTo) >= WEEKLY_REPORT_DAYS;
+  const fullWeek = dateTo.getTime() < Date.now() && getInclusiveDayCount(dateFrom, dateTo) >= WEEKLY_REPORT_DAYS;
   const remainingClosedTrades = Math.max(MIN_WEEKLY_REPORT_TRADES - totalTrades, 0);
   const message =
     language === "fa"

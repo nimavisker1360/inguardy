@@ -165,7 +165,7 @@ export function calculateStrategyAnalytics(linked: StrategyAnalyticsTradeInput[]
     lossRate: measuredCount ? (losses.length / measuredCount) * 100 : 0,
     averageWin: wins.length > 0 ? grossProfit / wins.length : 0,
     averageLoss: losses.length > 0 ? losses.reduce((sum, pnl) => sum + pnl, 0) / losses.length : 0,
-    profitFactor: grossLossAbs > 0 ? grossProfit / grossLossAbs : grossProfit > 0 ? null : 0,
+    profitFactor: grossLossAbs > 0 ? grossProfit / grossLossAbs : null,
     averageRR: averageRR(rrValues),
     bestTrade: bestTrade ? summarizeTrade(bestTrade) : null,
     worstTrade: worstTrade ? summarizeTrade(worstTrade) : null,

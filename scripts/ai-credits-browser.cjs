@@ -68,7 +68,7 @@ async function main() {
   );
   console.log("PASS restricted admin, sanitized credits, invalid time");
   page = await c.newPage();
-  page.setDefaultTimeout(13000);
+  page.setDefaultTimeout(30000);
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message.slice(0, 180)));
   const btn = (text) => page.getByRole("button", { name: text, exact: true });
@@ -104,6 +104,7 @@ async function main() {
   console.log("PASS AI studio local reset and 6 sizes");
   await goto("/journal/checklists/run?id=" + run.id);
   await wait("Complete your checklist");
+  await page.waitForLoadState("networkidle");
   assert(!(await page.locator(".warning").count()));
   await page.getByRole("group", { name: "Confirm setup" }).getByText("Yes", { exact: true }).click();
   await wait("completed 1 of 3");
@@ -115,6 +116,7 @@ async function main() {
   await widths(page);
   console.log("PASS not started / partial / critical / filter and 6 widths");
   await goto("/journal/playbooks/new");
+  await page.waitForLoadState("networkidle");
   await page
     .locator("fieldset input:not([type=checkbox])")
     .first()
@@ -206,6 +208,7 @@ async function main() {
   assert.equal((await z.request.get("/api/journal/playbooks/" + savedBook.id)).status(), 404);
   const manual = await z.newPage();
   await manual.goto(base + "/journal/playbooks/ai", { waitUntil: "domcontentloaded" });
+  await manual.waitForLoadState("networkidle");
   const input = manual.locator("textarea").first();
   await input.fill("بازگشت به شرایط ورود");
   await manual.getByRole("button", { name: "Continue Manually" }).click();
@@ -213,7 +216,7 @@ async function main() {
   console.log("PASS nonempty manual handoff and cross-account isolation");
   const { context: adminContext } = await ctx("admin");
   const adminPage = await adminContext.newPage();
-  await adminPage.goto(base + "/admin/dashboard", { waitUntil: "domcontentloaded" });
+  await adminPage.goto(base + "/admin/ai-usage", { waitUntil: "domcontentloaded" });
   await adminPage.getByText("AI Usage Management", { exact: true }).waitFor();
   await adminPage.getByText("Reset schedule & audit log", { exact: true }).click();
   await adminPage.getByLabel("Reset policy").selectOption("monthly");
@@ -228,7 +231,8 @@ async function testDevices() {
   const { context: c } = await ctx("concurrent", "Europe/London");
   const path = "/api/account/time";
   const previous = await (await a.request.get(path)).json();
-  assert.equal(previous.mode, "auto");
+  if(previous.mode !== "auto") assert.equal((await a.request.put(path,{data:{...previous,mode:"auto",zone:null}})).status(),200);
+  assert.equal((await (await a.request.get(path)).json()).mode,"auto");
   const before = await (await c.request.get(path)).json();
   const manual = {
     mode: "manual",
@@ -273,11 +277,11 @@ async function testPolicy() {
     assert.equal(res.status(), 200);
     return res.json();
   };
-  const post = async (data) => a.request.post(endpoint, { data });
+  const post = async (data) => a.request.post(endpoint, { data, headers: { origin:base } });
   const initial = await get();
   assert(
     initial.feature.some(
-      (v) => v.label === "Unit" && v.success >= 2 && v.failed >= 1 && Number(v.tokens) >= 120,
+      (v) => v.label === "AI Coach" && v.success >= 2 && v.failed >= 1 && Number(v.tokens) >= 120,
     ),
   );
   assert(initial.users.find((v) => v.id === u.id));

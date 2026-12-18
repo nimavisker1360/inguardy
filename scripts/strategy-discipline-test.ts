@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID, createHmac } from "node:crypto";
 import { chromium, request } from "playwright-core";
 import { prisma } from "@/lib/prisma";
+import { billedRequest } from "@/server/ai/meter";
 import { journal } from "@/server/discipline/data";
 import { coach, evidence } from "@/server/discipline/coach";
 import { defaults, aggregate, monday } from "@/lib/discipline/analytics";
@@ -272,12 +273,15 @@ async function test() {
       };
       return Response.json({
         status: "completed",
+        usage:{input_tokens:100,output_tokens:90},
         output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(pick) }] }],
       });
     };
     assert.equal((await coach(userId, facts, true)).source, "insufficient");
     assert.equal(calls, 0);
-    assert.equal((await coach(userId, candidateFacts, true)).source, "OpenAI");
+    const res=await billedRequest(new Request(base,{method:"POST"}), async()=>
+      Response.json(await coach(userId,candidateFacts,true)));
+    assert.equal((await res.json()).source,"OpenAI");
     assert.equal(calls, 1);
     console.log("PASS OpenAI contract with local mock, quota, evidence references and data minimization");
   } finally {

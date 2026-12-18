@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import db from "../src/lib/prisma";
 import { readAiAllowance, claimAiRequest, AiQuotaError, finishAiRequest } from "../src/server/ai/daily-quota";
+import { billedRequest } from "../src/server/ai/meter";
 import { generateOpenAiText } from "../src/server/ai/openai-client";
 import { startRun } from "../src/lib/checklists/repository";
 
@@ -80,11 +81,15 @@ async function main() {
     "23:30",
   );
   const f = global.fetch;
-  let calls = 0;
+  let calls = 0,denied=0;
+  let release!:()=>void;
+  const gate=new Promise<void>(resolve=>{release=resolve});
+  const timeout=setTimeout(release,8000);
   process.env.OPENAI_API_KEY = "offline-test";
   global.fetch = async () => {
-    calls++;
-    return calls === 1
+    const order=++calls;
+    await gate;
+    return order === 1
       ? new Response("", { status: 500 })
       : Response.json({
           status: "completed",
@@ -94,20 +99,23 @@ async function main() {
   };
   try {
     const results = await Promise.allSettled(
-      Array.from({ length: 10 }, () =>
-        generateOpenAiText([{ role: "user", text: "test" }], {
-          userId,
-          feature: "Unit",
-          systemInstruction: "test",
-        }),
-      ),
+      Array.from({ length: 10 }, async () => {
+        const req=new Request("http://localhost/credits",{method:"POST",headers:{"Idempotency-Key":randomUUID()}});
+        const response=await billedRequest(req,async()=>{
+          try{
+            await generateOpenAiText([{role:"user",text:"test"}],{userId,feature:"AI Coach",systemInstruction:"test"});
+            return new Response("ok");
+          }catch(e){
+            if(e instanceof AiQuotaError && e.quota){if(++denied===7)release();return new Response(null,{status:429});}
+            return new Response(null,{status:502});
+          }
+        });
+        return response.status;
+      }),
     );
-    assert.equal(calls, 3);
-    assert.equal(
-      results.filter((r) => r.status === "rejected" && r.reason instanceof AiQuotaError && r.reason.quota)
-        .length,
-      7,
-    );
+    clearTimeout(timeout);
+    assert.equal(calls,3);
+    assert.equal(results.filter(r=>r.status==="fulfilled" && r.value===429).length,7);
     assert.equal(await db.aiUsageEvent.count({ where: { userId, status: "FAILED" } }), 1);
     assert.equal(await db.aiUsageEvent.count({ where: { userId, status: "SUCCESS", input: 50 } }), 2);
     const zero = await setup("zero");
@@ -117,10 +125,12 @@ async function main() {
   } finally {
     global.fetch = f;
   }
-  assert.equal((await readAiAllowance(userId)).remaining, 0);
+  assert.equal((await readAiAllowance(userId)).remaining, 1, "failed responses release the hold");
   console.log(
     "PASS 10 concurrent requests, provider stub called exactly 3 times, 1 failed, 2 completed, zero plan blocked",
   );
+  await finishAiRequest(await claimAiRequest({userId,feature:"AI Coach"}),true);
+  assert.equal((await readAiAllowance(userId)).remaining,0,"retry consumes the released credit");
   const trial = await setup("trial");
   const results = await Promise.allSettled([
     claimAiRequest({ userId: trial }),

@@ -46,12 +46,14 @@ async function fill(user: string, attempt: PlacementView, form: Bank) {
   return { id: a.id, sequence: a.sequence };
 }
 async function setup() {
+  const plan=await db.plan.findUniqueOrThrow({where:{slug:"FULL_PATH_30D"}});
   for (const id of users) {
     await db.user.create({
       data: {
         id,
         email: id + "@example.invalid",
         name: "Placement fixture",
+        subscriptions:{create:{planId:plan.id,status:"ACTIVE",startedAt:new Date(),expiresAt:new Date(Date.now()+86400000)}},
         emailVerified: true,
         role: id === admin ? "ADMIN" : "USER",
         accounts: {
@@ -70,7 +72,7 @@ async function setup() {
         titleFa: "",
         slug,
         placementPolicy: "OPTIONAL",
-        access: ["FREE"],
+        access: ["ACTIVE"],
         modules: {
           create: (i ? [2, 3, 4, 5] : [1]).map((number) => ({
             number,
@@ -312,12 +314,12 @@ async function main() {
     assert.ok(!begin.ongoing!.questions.some((x) => x.id === old.id));
     const submitted = await fill(advanced, begin, changed);
     assert.equal((await learn(advanced, "submit", submitted)).result?.raw, 20);
-    await db.academyCourse.update({ where: { id: ids[1] }, data: { access: ["PAID"] } });
+    await db.academyCourse.update({ where: { id: ids[1] }, data: { access: ["TRIAL"] } });
     await assert.rejects(
       learn(advanced, "choose", { id: submitted.id, lesson: target.id }),
       denied("forbidden"),
     );
-    await db.academyCourse.update({ where: { id: ids[1] }, data: { access: ["FREE"] } });
+    await db.academyCourse.update({ where: { id: ids[1] }, data: { access: ["ACTIVE"] } });
     await learn(advanced, "choose", { id: submitted.id, lesson: target.id });
     const path = await getManagedCourse(advanced, ids[1]);
     assert.equal(path.continueId, target.id);
