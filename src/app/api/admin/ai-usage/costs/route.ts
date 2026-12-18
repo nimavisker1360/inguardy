@@ -28,13 +28,27 @@ export async function GET(req: Request) {
     await authorize(req, "meterOverview", 120, true);
     const zone = (await policy(prisma)).zone;
     const w = await windowAt(prisma, zone);
-    const [t, book, models, top, recent, audit, [sales]] = await Promise.all([
+    const [t, book, models, top, recent, audit, plans, shadow, decisions, [sales]] = await Promise.all([
       totals(prisma, w),
       settings(),
       modelUsage(w.monthStart),
       prisma.$queryRaw`SELECT "userId",count(*)::int n,sum("estimatedUsd")::float8 cost,sum("creditCost") FILTER(WHERE status='SUCCESS')::int credits FROM "AiUsageEvent" WHERE "createdAt">=${w.monthStart} GROUP BY 1 ORDER BY cost DESC NULLS LAST LIMIT 10`,
       prisma.$queryRaw`SELECT "createdAt",feature,"userId",coalesce(sku,"planName") plan,provider,model,status,"httpStatus","providerStatus",input,cached,output,"write30","write12","reasoningTokens","estimatedUsd"::float8 cost,CASE WHEN status='FAILED' THEN 0 ELSE "creditCost" END credits FROM "AiUsageEvent" ORDER BY "createdAt" DESC LIMIT 60`,
-      prisma.$queryRaw`SELECT revision,actor,reason,"createdAt" FROM "AiCostPolicy" ORDER BY revision DESC LIMIT 12`,
+      prisma.$queryRaw`SELECT revision,actor,reason,config,"createdAt" FROM "AiCostPolicy" ORDER BY revision DESC LIMIT 12`,
+      prisma.$queryRaw`SELECT coalesce(sku,"planName") plan,count(*)::int n,
+        count(*) FILTER(WHERE "estimatedUsd" IS NULL)::int unknown,sum("estimatedUsd")::float8 cost
+        FROM "AiUsageEvent" WHERE "createdAt">=${w.monthStart} GROUP BY 1 ORDER BY cost DESC NULLS LAST`,
+      prisma.$queryRaw`WITH metrics AS (
+        SELECT report->>'feature' feature,(report->>'actualLegacyCostUsd')::numeric actual,
+        (report->>'estimatedRouterCostUsd')::numeric estimate FROM "AiRouterShadow"
+        WHERE "recordedAt">=${w.monthStart} AND report->>'status'='SUCCESS'
+      ) SELECT feature,count(*)::int n, count(estimate) FILTER(WHERE actual IS NOT NULL)::int comparable,
+        sum(actual) FILTER(WHERE estimate IS NOT NULL)::float8 cost,
+        sum(estimate) FILTER(WHERE actual IS NOT NULL)::float8 estimate,
+        sum(actual-estimate)::float8 savings,
+        round(100*sum(actual-estimate)/nullif(sum(actual) FILTER(WHERE estimate IS NOT NULL),0),2)::float8 percent
+        FROM metrics GROUP BY 1 ORDER BY n DESC`,
+      prisma.$queryRaw`SELECT report FROM "AiRouterShadow" ORDER BY "recordedAt" DESC LIMIT 60`,
       prisma.$queryRaw<
         { revenue: number }[]
       >`SELECT coalesce(sum(greatest(0,o.total-coalesce(a.refunded,0))/nullif(o."durationDays",0)),0)::float8 revenue
@@ -90,7 +104,7 @@ export async function GET(req: Request) {
       models,
       top,
       recent,
-      audit,
+      audit, plans,shadow,decisions,
       projected,
       revenue,
       margin: t.unknown ? null : margin(revenue, projected),
@@ -113,10 +127,12 @@ export async function POST(req: Request) {
     const actor = await authorize(req, "meterEdit", 15, true);
     if (
       !req.headers.get("content-type")?.includes("application/json") ||
-      Number(req.headers.get("content-length")) > 16000
+      Number(req.headers.get("content-length")) > 32000
     )
       return reply({}, 400);
-    const parsed = change.safeParse(await req.json().catch(() => null));
+    const raw=await req.text();
+    if(Buffer.byteLength(raw)>32000)return reply({},413);
+    const parsed = change.safeParse(await Promise.resolve().then(()=>JSON.parse(raw)).catch(()=>null));
     if (!parsed.success)
       return reply({ error: "Invalid limits or weights" }, 400);
     const { base, config, reason } = parsed.data;

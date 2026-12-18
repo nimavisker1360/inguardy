@@ -1,6 +1,8 @@
 import { classify, type Language } from "./classifier";
 import { journalPeriod, journalZone } from "./journal-period";
 import { localAnswer, replyInstruction } from "./journal-language";
+import { tradeQuery, JournalChatAccountError } from "./trade-query";
+export { JournalChatAccountError };
 import { flags } from "./router";
 import { Prisma } from "@prisma/client";
 import { analyticsTradeInclude, buildTradeAnalytics } from "@/lib/analytics/tradeAnalytics";
@@ -35,13 +37,6 @@ function compactRows<T>(rows: T[], limit = 8) {
     if (!row || typeof row !== "object") return false;
     return !("totalTrades" in row) || Number(row.totalTrades) > 0;
   }).slice(0, limit);
-}
-
-export class JournalChatAccountError extends Error {
-  constructor() {
-    super("Trading account not found");
-    this.name = "JournalChatAccountError";
-  }
 }
 
 async function buildJournalContext(
@@ -296,25 +291,23 @@ export async function answerJournalQuestion(input: JournalChatInput) {
   });
   const timeZone = journalZone(preference, input.timeZone);
   const now = new Date();
+  const f = flags();
+  if (f.enabled && !f.shadow && !intent.level) {
+    if (["tradingStatistics","winRate","drawdown","profitFactor","riskReward"].includes(intent.task)) {
+      const result=await tradeQuery(input.userId,input.accountId,prompt,intent.language,timeZone,now);
+      return {answer:result.answer,meta:{...result.meta,generatedAt:now.toISOString(),language:intent.language,timeZone}};
+    }
+    return {answer:localAnswer(intent.language,intent.task,null,timeZone,{tradingStatistics:0,winRate:null,profitFactor:null,drawdown:null,riskReward:null}),
+      meta:{generatedAt:now.toISOString(),language:intent.language,timeZone,accountName:null,totalTrades:0,closedTrades:0,period:null}};
+  }
   const period = journalPeriod(prompt, timeZone, now);
   const context = await buildJournalContext(input.userId, input.accountId, period, timeZone, now);
-  const f = flags();
+
   const meta = {
     accountName: context.scope.account?.name ?? null, totalTrades: context.scope.totalTrades,
     closedTrades: context.scope.closedTrades, generatedAt: context.generatedAt,
     timeZone, period: context.period, language: intent.language,
   };
-  if (f.enabled && !f.shadow && !intent.level) {
-    const stats = context.analytics.overview;
-    const answer = localAnswer(intent.language, intent.task, period, timeZone, {
-      tradingStatistics: meta.totalTrades,
-      winRate: stats.totalTrades ? stats.winRate : null,
-      profitFactor: stats.profitFactor,
-      drawdown: stats.totalTrades ? stats.maxDrawdown : null,
-      riskReward: stats.averageRR,
-    });
-    return { answer, meta };
-  }
   const languageInstruction = replyInstruction(intent.language) +
     (intent.task === "translation" ? " Use the requested target language for the translated passage." : "");
   const systemInstruction = `You are Inguardy AI, a professional trading journal coach.

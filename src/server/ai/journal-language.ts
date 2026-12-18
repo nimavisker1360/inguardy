@@ -19,7 +19,7 @@ export function replyInstruction(language: Language) {
   );
 }
 type LocalMetric = "tradingStatistics" | "winRate" | "profitFactor" | "drawdown" | "riskReward";
-const labels = {
+export const labels = {
   en: {
     tradingStatistics: "Trade count",
     winRate: "Win rate",
@@ -124,6 +124,7 @@ export function localAnswer(
 const messages: Record<
   | "invalid"
   | "lastUser"
+  | "clarify"
   | "period"
   | "account"
   | "unavailable"
@@ -151,6 +152,15 @@ const messages: Record<
     "El último mensaje debe ser del usuario.",
     "Последнее сообщение должно быть от пользователя.",
     "最后一条消息须由用户发送。",
+  ],
+  clarify: [
+    "Which trades? Specify a date range, symbol, session, account, strategy or the last N trades.",
+    "کدام معاملات؟ بازهٔ زمانی، نماد، سشن، حساب، استراتژی یا تعداد معاملات آخر را مشخص کنید.",
+    "أي صفقات؟ حدد الفترة أو الرمز أو الجلسة أو الحساب أو الاستراتيجية أو عدد الصفقات الأخيرة.",
+    "Hangi işlemler? Tarih, sembol, seans, hesap, strateji veya son işlem sayısını belirtin.",
+    "¿Qué operaciones? Indica fechas, símbolo, sesión, cuenta, estrategia o las últimas N operaciones.",
+    "Какие сделки? Укажите даты, инструмент, сессию, счет, стратегию или число последних сделок.",
+    "请指定交易日期、品种、时段、账户、策略或最近交易笔数。",
   ],
   period: [
     "Check the date range (YYYY-MM-DD).",

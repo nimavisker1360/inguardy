@@ -216,6 +216,7 @@ export function AIRoutingSimulator() {
               "Minimum tier": d.floor,
               Capabilities: d.capabilities.join(", "),
               Complexity: d.score + "/100",
+              "Credit band": d.level ? d.band : "LOCAL",
               Reason: d.reason,
               "Estimated input tokens":
                 d.estimatedInput +

@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { AIUsageManagement } from "@/components/admin/AIUsageManagement";
 import { AIRoutingSimulator } from "@/components/admin/AIRoutingSimulator";
+import {RouterMatrix} from "@/components/admin/RouterMatrix";
 import { modelRegistry } from "@/lib/ai-models";
 import {
   actionKeys,
@@ -43,11 +44,15 @@ type Center = {
   margin: number | null;
   revenue: number;
   models: Row[];
+  plans:Row[];
+  shadow:Row[];
+  decisions:{report:Row}[];
   recent: Row[];
   top: Row[];
   alerts: string[];
   audit: {
     revision: number;
+    config:CostConfig;
     reason: string;
     createdAt: string;
     actor: string;
@@ -100,7 +105,7 @@ function Table({
                     <td className="py-3 pe-5" key={k}>
                       {r[k] == null ? (
                         "—"
-                      ) : k === "cost" ? (
+                      ) : ["cost","estimate","savings","actualLegacyCostUsd","estimatedRouterCostUsd","estimatedSavingsUsd"].includes(k) ? (
                         money(Number(r[k]))
                       ) : k === "createdAt" ? (
                         <LocalTime value={String(r[k])} />
@@ -302,6 +307,10 @@ export default function CostCenter() {
             <p className="text-xs opacity-75">Estimated fallback counts link a successful attempt to a failed
               attempt on a different model with the same operation key within ten minutes.</p>
           </section>
+          <Table title="Cost by subscription plan · this month" rows={data.plans} labels={{plan:"Plan",n:"Attempts",cost:"Metered cost",unknown:"Unpriced"}} />
+          <Table title="Shadow savings · successful requests this month" rows={data.shadow} labels={{feature:"Feature",n:"Samples",comparable:"Comparable",cost:"Legacy · metered",estimate:"Router · estimated",savings:"Est. savings",percent:"Est. savings %"}} />
+          <p className="text-sm">Only comparable samples enter totals. Legacy cost uses reported tokens and the recorded tariff. Router estimates assume the same token counts. Savings are hypothetical.</p>
+          <Table title="Shadow decisions" rows={data.decisions.map(d=>d.report)} labels={{decisionTimestamp:"UTC",feature:"Feature",task:"Task",score:"Complexity",selectionReason:"Reason",legacyModel:"Legacy",hypotheticalModel:"Hypothetical",executableModel:"Executable",actualLegacyCostUsd:"Metered cost",estimatedRouterCostUsd:"Est. cost",estimatedSavingsUsd:"Est. savings",estimatedSavingsPercentage:"Est. savings %",actualResponseLatencyMs:"Latency ms",estimatedCredits:"Est. credits",actualCredits:"Charged",fallbackStatus:"Fallback",status:"Status",policyVersion:"Policy",creditPolicyRevision:"Credit revision"}} />
           <Table
             title="Model usage · month"
             rows={data.models}
@@ -405,6 +414,7 @@ export default function CostCenter() {
               weight. Set an absolute credit price for each model or leave it
               blank to use the base price. Failed attempts release their credits.
             </p>
+            <RouterMatrix draft={draft} patch={patch}/>
             <label className="flex gap-2 font-semibold text-red-600"><input type="checkbox" checked={draft.paused ?? false} onChange={e=>patch({paused:e.target.checked})}/>Emergency stop for all new paid AI requests</label>
             <fieldset className="flex flex-wrap gap-4"><legend>Dashboard alert thresholds (includes holds)</legend>
               {([50,75,90,100] as const).map(p=>{
@@ -571,6 +581,9 @@ export default function CostCenter() {
                 <div className="mt-2 break-words text-sm" key={v.revision}>
                   v{v.revision} · {v.reason} · {v.actor} ·{" "}
                   <LocalTime value={v.createdAt} />
+                  {v.revision!==data.book.revision&&<button type="button" className="ms-3 font-medium underline" onClick={()=>{
+                    edit(v.config);why("Restore policy v"+v.revision);confirm(false);show("Review the restored draft and confirm before saving.");
+                  }}>Restore as draft</button>}
                 </div>
               ))}
             </details>

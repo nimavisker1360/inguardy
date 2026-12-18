@@ -3,7 +3,12 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
 import db from "../src/lib/prisma";
-import { billedRequest, settings, modelUsage } from "../src/server/ai/meter";
+import {
+  action,
+  billedRequest,
+  settings,
+  modelUsage,
+} from "../src/server/ai/meter";
 import { readAiAllowance } from "../src/server/ai/daily-quota";
 import { generateOpenAiText } from "../src/server/ai/openai-client";
 import { answerJournalQuestion } from "../src/server/ai/journal-chat-service";
@@ -105,14 +110,25 @@ async function run() {
   });
   assert.match(count.answer, /· 0$/);
   assert.equal(calls.length, 0);
-  const send = (key: string, deep = true, id = userId) =>
+  const send = (
+    key: string,
+    deep = true,
+    id = userId,
+    approval?: number | null,
+  ) =>
     billedRequest(
-      new Request("http://localhost/test", {
-        method: "POST",
-        headers: { "Idempotency-Key": key },
-      }),
+      new Request(
+        approval === undefined
+          ? "http://localhost/test"
+          : "http://localhost/api/dashboard/ai-chat",
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": key },
+        },
+      ),
       async () => {
         try {
+          if (approval != null) action()!.approvedCredits = approval;
           const value = await generateOpenAiText(
             [{ role: "user", text: "PRIVATE_SAMPLE" }],
             {
@@ -125,7 +141,9 @@ async function run() {
             },
           );
           return new Response(value);
-        } catch {
+        } catch (error) {
+          if (approval !== undefined && !action()?.quote && !action()?.blocked)
+            throw error;
           return new Response(null, { status: 502 });
         }
       },
@@ -184,6 +202,21 @@ async function run() {
     /PRIVATE_SAMPLE|private context/,
   );
   assert.equal(await balance(), starting - 4);
+  const [saved] = await db.$queryRaw<
+    { report: Record<string, unknown> }[]
+  >`SELECT report FROM "AiRouterShadow" ORDER BY "recordedAt" DESC LIMIT 1`;
+  assert.deepEqual(saved.report, records[0]);
+  assert.equal(saved.report.actualCredits, 1);
+  assert.equal(saved.report.estimatedCredits, 1);
+  assert.equal(saved.report.actualLegacyCostUsd, 0.0006);
+  assert.equal(saved.report.estimatedRouterCostUsd, 0.00003);
+  assert.equal(saved.report.estimatedSavingsPercentage, 95);
+  assert.ok(Number(saved.report.actualResponseLatencyMs) >= 0);
+  assert.ok(Date.parse(String(saved.report.decisionTimestamp)));
+  assert.doesNotMatch(
+    JSON.stringify(saved.report),
+    new RegExp(userId + "|PRIVATE_SAMPLE|private context|@example"),
+  );
   const png = await sharp(
     Buffer.from(
       '<svg width="900" height="480"><rect width="900" height="480" fill="white"/><path d="M200 230L300 130L400 300L500 210" stroke="green" stroke-width="15" fill="none"/></svg>',
@@ -409,6 +442,54 @@ async function run() {
     assert.equal(await balance(weighted), starting - 3);
   } finally {
     if ((await settings()).config.modelWeights) await revise(original.config);
+  }
+  try {
+    await revise({
+      ...original.config,
+      matrix: {
+        "AI Assistant": {
+          [astra]: { advanced: 4 },
+          [sol]: { advanced: 8 },
+          [luna]: { advanced: 2, simple: 3 },
+        },
+      },
+    });
+    const owner = await fixture();
+    const key = randomUUID();
+    const offset = calls.length;
+    await revise(original.config);
+    for (const cap of [null, 0, 3]) {
+      const r = await send(key, true, owner, cap);
+      assert.equal(r.status, 428);
+      assert.deepEqual(await r.json(), { model: astra, credits: 4 });
+    }
+    assert.equal(calls.length, offset);
+    assert.equal(await balance(owner), starting);
+    responses = [500, 200];
+    assert.equal((await send(key, true, owner, 4)).status, 200);
+    assert.deepEqual(calls.slice(offset), [astra, luna]);
+    assert.equal(await balance(owner), starting - 2);
+    const ledger = await db.aiUsageEvent.findMany({
+      where: { userId: owner },
+      orderBy: { createdAt: "asc" },
+    });
+    assert.equal(ledger[0].policyRevision, ledger[1].policyRevision);
+    assert.ok(ledger[0].policyRevision! < (await settings()).revision);
+    assert.equal((await send(key, true, owner, 4)).status, 409);
+    assert.equal(await balance(owner), starting - 2);
+    assert.equal((await send(randomUUID(), false, owner, 3)).status, 200);
+    assert.equal(await balance(owner), starting - 5);
+    await revise({
+      ...original.config,
+      allowedModels: { "AI Assistant": [sol] },
+    });
+    assert.equal((await send(randomUUID(), false, owner, 1)).status, 200);
+    assert.equal(calls.at(-1), sol);
+    console.log(
+      "PASS approval ceiling, immutable complexity pricing, expensive fallback exclusion, audit, shadow settlement, model allowlist",
+    );
+  } finally {
+    await revise(original.config);
   }
   console.log(
     "PASS weighted settlement, full failure refund, purchase revision, DST, multilingual local and AI context, 9 plans, local, 3-model fallback, metering, timeout hold, race, duplicate, shadow, mock vision, owner and credit isolation",

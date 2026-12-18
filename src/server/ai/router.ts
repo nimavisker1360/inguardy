@@ -4,6 +4,7 @@ import {
   imageQuote,
   inputCeiling,
   type CostConfig,
+  type Band,
 } from "@/lib/ai-cost";
 import {
   astra,
@@ -17,7 +18,7 @@ import {
 import { allowed, toolMap, type Rights } from "@/lib/entitlements";
 import { classify, features, type Signals } from "./classifier";
 
-export const policyVersion = "router-2026-12-18.2";
+export const policyVersion = "router-2026-12-18.3";
 export function flags() {
   return {
     enabled: process.env.AI_ROUTER_ENABLED === "true",
@@ -30,7 +31,7 @@ export function flags() {
 export type Access = {
   rights: Rights;
   credits: number | null;
-  priceBook?: Pick<CostConfig, "weights" | "modelWeights">;
+  priceBook?: Pick<CostConfig, "weights" | "modelWeights" | "matrix">;
   trial?: boolean;
   budget: number | null;
   config: CostConfig;
@@ -77,7 +78,17 @@ export function canUse(r: Rights, c: ReturnType<typeof classify>) {
   }
 }
 export function route(q: RouteInput, a: Access) {
-  const c = classify(q);
+  const c = classify(q, a.config.complexity);
+  const band: Band =
+    c.task === "multiTimeframe" || c.frames > 1
+      ? "multiTimeframe"
+      : c.task === "optimization"
+        ? "optimization"
+        : c.level === 3
+          ? "advanced"
+          : c.level === 2
+            ? "standard"
+            : "simple";
   const access = canUse(a.rights, c);
   const maxOutput = c.level ? q.maxOutput : 0;
   const cfg = a.config;
@@ -86,7 +97,7 @@ export function route(q: RouteInput, a: Access) {
       ? 0
       : a.trial
         ? 1
-        : creditPrice(a.priceBook ?? cfg, c.feature, model);
+        : creditPrice(a.priceBook ?? cfg, c.feature, model, band);
     const m = registered(model);
     const bytes = q.bytes?.(model) ?? Buffer.byteLength(q.prompt);
     const input = Math.ceil(bytes / 3);
@@ -103,6 +114,11 @@ export function route(q: RouteInput, a: Access) {
       if (!c.level) return null;
       if (!access) return "subscription";
       if (cfg.paused || a.paused) return "paused";
+      if (
+        cfg.allowedModels?.[c.feature] &&
+        !cfg.allowedModels[c.feature]?.includes(model)
+      )
+        return "unavailable";
       if (!m || (a.available && !a.available.includes(model)))
         return "unavailable";
       if (
@@ -135,6 +151,14 @@ export function route(q: RouteInput, a: Access) {
   // When Luna is disabled the existing Sol service can still handle a simple task.
   if (c.level === 1 && candidates[0].blocked === "unavailable")
     candidates.push(comparison[1]);
+  if (
+    cfg.allowedModels?.[c.feature] &&
+    c.level &&
+    candidates.every((x) => x.blocked === "unavailable")
+  ) {
+    for (const option of comparison.slice(c.level))
+      if (!candidates.includes(option)) candidates.push(option);
+  }
   const qualified = candidates.filter((x) => !x.blocked);
   const chosen = c.level
     ? (qualified[0] ??
@@ -144,6 +168,7 @@ export function route(q: RouteInput, a: Access) {
   const target = c.level ? modelIds[c.level - 1] : "LOCAL";
   return {
     ...c,
+    band,
     policyVersion,
     pricingVersion,
     access,
@@ -158,7 +183,10 @@ export function route(q: RouteInput, a: Access) {
     estimatedUsd: chosen ? chosen.estimatedUsd : 0,
     hold: chosen ? chosen.hold : 0,
     decision: chosen?.blocked ?? "allowed",
-    fallback: qualified.slice(1).map((x) => x.model),
+    fallback: qualified
+      .slice(1)
+      .filter((x) => x.requiredCredits <= (chosen?.requiredCredits ?? 0))
+      .map((x) => x.model),
     reason:
       c.reason +
       (chosen && chosen.model !== target
@@ -193,6 +221,14 @@ export function shadowRecord(
     task: d.task,
     feature: d.feature,
     score: d.score,
+    selectionReason: d.reason.replace("long prompt", "long input"),
+    decisionTimestamp: new Date().toISOString(),
+    fallbackStatus:
+      d.executable.decision !== "allowed"
+        ? "blocked"
+        : d.executable.selected === d.target
+          ? "none"
+          : "simulated",
     hypotheticalModel: d.decision === "allowed" ? d.selected : null,
     hypotheticalCredits: d.requiredCredits,
     executableModel:

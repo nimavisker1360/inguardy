@@ -22,7 +22,10 @@ export async function GET(request: Request) {
     const models = usage.localJournal ? activeModels(routing) :
       [registered(process.env.OPENAI_MODEL?.trim() || sol)?.id ?? sol];
     usage.creditRanges = Object.fromEntries(actionKeys.map(feature => {
-      const prices = models.map(id => usage.modelWeights?.[feature]?.[id] ?? usage.weights?.[feature] ?? 1);
+      const prices = models.flatMap(id => [
+        usage.modelWeights?.[feature]?.[id] ?? usage.weights?.[feature] ?? 1,
+        ...(usage.localJournal ? Object.values(usage.matrix?.[feature]?.[id] ?? {}) : [])
+      ]);
       return [feature, { min: Math.min(...prices), max: Math.max(...prices) }];
     }));
     if (!usage.simulated && limits.ai !== undefined) {

@@ -22,6 +22,7 @@ const messageSchema = z.object({
 });
 
 const requestSchema = z.object({
+  approvedCredits:z.number().int().min(0).max(1000).optional(),
   accountId: z.string().trim().min(1).max(100).nullable().optional(),
   language: z.enum(languages).default("en"),
   timeZone: z.string().max(80).optional(),
@@ -66,7 +67,7 @@ async function runPost(request: Request) {
 
     responseLanguage = detectLanguage(parsed.data.messages.at(-1)!.content, parsed.data.language);
     const scope = action();
-    if (scope) scope.language = responseLanguage;
+    if (scope) {scope.language = responseLanguage;scope.requireQuote=true;scope.approvedCredits=parsed.data.approvedCredits;}
     await requireFeatureAccess(user.id, "aiAnalysis");
     const result = await answerJournalQuestion({
       userId: user.id,

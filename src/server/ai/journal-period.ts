@@ -1,7 +1,10 @@
 import { validZone } from "@/lib/display-time";
 import { digits } from "./classifier";
 
-export function journalZone(pref: { mode: string; zone: string | null } | null, device?: string) {
+export function journalZone(
+  pref: { mode: string; zone: string | null } | null,
+  device?: string,
+) {
   if (pref?.mode === "manual" && validZone(pref.zone)) return pref.zone;
   return validZone(device) ? device : "UTC";
 }
@@ -11,7 +14,11 @@ const iso = (stamp: number) => new Date(stamp).toISOString().slice(0, 10);
 export class InvalidJournalPeriod extends Error {}
 
 // Journal entries store civil dates as UTC date keys. Trades store actual instants.
-export function journalPeriod(prompt: string, timeZone: string, now = new Date()) {
+export function journalPeriod(
+  prompt: string,
+  timeZone: string,
+  now = new Date(),
+) {
   const fmt = new Intl.DateTimeFormat("en-CA", {
     timeZone,
     year: "numeric",
@@ -19,7 +26,9 @@ export function journalPeriod(prompt: string, timeZone: string, now = new Date()
     day: "2-digit",
   });
   function dateKey(ms: number) {
-    const parts = Object.fromEntries(fmt.formatToParts(ms).map((p) => [p.type, p.value]));
+    const parts = Object.fromEntries(
+      fmt.formatToParts(ms).map((p) => [p.type, p.value]),
+    );
     return [parts.year, parts.month, parts.day].join("-");
   }
   // Find the first instant of each local day separately, including midnight transitions.
@@ -51,20 +60,31 @@ export function journalPeriod(prompt: string, timeZone: string, now = new Date()
     .replace(/\s+/g, " ");
   const today = Date.parse(dateKey(+now));
   const tomorrow = today + day;
-  const dates = [...s.matchAll(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/g)].map(([, y, m, d]) => {
-    const key = [y, m.padStart(2, "0"), d.padStart(2, "0")].join("-");
-    const stamp = Date.parse(key);
-    if (!Number.isFinite(stamp) || iso(stamp) !== key || +y < 1900 || +y > 9998)
-      throw new InvalidJournalPeriod();
-    return stamp;
-  });
+  const dates = [...s.matchAll(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/g)].map(
+    ([, y, m, d]) => {
+      const key = [y, m.padStart(2, "0"), d.padStart(2, "0")].join("-");
+      const stamp = Date.parse(key);
+      if (
+        !Number.isFinite(stamp) ||
+        iso(stamp) !== key ||
+        +y < 1900 ||
+        +y > 9998
+      )
+        throw new InvalidJournalPeriod();
+      return stamp;
+    },
+  );
   if (dates.length > 2) throw new InvalidJournalPeriod();
   if (dates.length) {
     const since = /since|از (?:تاریخ )?\d|منذ|desde|с \d|以来/u.test(s);
     const untilToday = /today|امروز|اليوم|bugün|hoy|сегодня|今天/u.test(s);
     return range(
       dates[0],
-      dates[1] != null ? dates[1] + day : since || untilToday ? tomorrow : dates[0] + day,
+      dates[1] != null
+        ? dates[1] + day
+        : since || untilToday
+          ? tomorrow
+          : dates[0] + day,
     );
   }
   const recentHours =
@@ -81,20 +101,67 @@ export function journalPeriod(prompt: string, timeZone: string, now = new Date()
       hours,
     };
   }
+  const rolling =
+    s.match(
+      /(?:last|past|previous|son|últim[oa]s|ultim[oa]s|[آا]خر|последн(?:ие|их)|近|过去|最近)\s*(\d+)\s*(weeks?|months?|hafta|ay\b|semanas?|meses|أسابيع|اسابيع|أشهر|اشهر|شهور|недел|месяц|周|个?月|هفته|ماه)/u,
+    ) ??
+    s.match(
+      /(\d+)\s*(هفته|ماه|أسابيع|أشهر|شهور)\s*(?:اخیر|گذشته|قبل|الماضية|الأخيرة)/u,
+    );
+  if (
+    rolling ||
+    /دو هفته (?:گذشته|اخیر)|last two weeks|الأسبوعين الماضيين|son iki hafta|últimas dos semanas|последние две недели|最近两周/u.test(
+      s,
+    )
+  ) {
+    const n = Number(rolling?.[1] ?? 2);
+    if (!n || n > 520) throw new InvalidJournalPeriod();
+    if (
+      !rolling ||
+      /week|هفته|hafta|semana|سابيع|أسابيع|недел|周/u.test(rolling[2])
+    )
+      return range(tomorrow - 7 * n * day, tomorrow);
+    if (n > 120) throw new InvalidJournalPeriod();
+    const end = new Date(tomorrow);
+    const y = end.getUTCFullYear(),
+      m = end.getUTCMonth() - n;
+    return range(
+      Date.UTC(
+        y,
+        m,
+        Math.min(
+          end.getUTCDate(),
+          new Date(Date.UTC(y, m + 1, 0)).getUTCDate(),
+        ),
+      ),
+      tomorrow,
+    );
+  }
   const last =
     s.match(
       /(?:last|past|previous|son|últimos|ultimos|آخر|اخر|الماضية|последн(?:ие|их)|近|过去|最近)\s*(\d+)\s*(?:days?|gün|d[ií]as?|أيام|ايام|يوم|дн|день|суток|天|روز)/u,
-    ) ?? s.match(/(\d+)\s*(?:روز|أيام|ايام|يوم|天)\s*(?:اخیر|گذشته|الماضية|الأخيرة|内)/u);
+    ) ??
+    s.match(
+      /(\d+)\s*(?:روز|أيام|ايام|يوم|天)\s*(?:اخیر|گذشته|الماضية|الأخيرة|内)/u,
+    );
   if (last) {
     const n = Number(last[1]);
     if (n < 1 || n > 3650) throw new InvalidJournalPeriod();
     return range(tomorrow - n * day, tomorrow);
   }
-  if (/last seven days|past seven days|هفت روز (?:گذشته|اخیر)|最近七天/u.test(s))
+  if (
+    /last seven days|past seven days|هفت روز (?:گذشته|اخیر)|最近七天/u.test(s)
+  )
     return range(tomorrow - 7 * day, tomorrow);
-  if (/last thirty days|past thirty days|سی روز (?:گذشته|اخیر)|最近三十天/u.test(s))
+  if (
+    /last thirty days|past thirty days|سی روز (?:گذشته|اخیر)|最近三十天/u.test(
+      s,
+    )
+  )
     return range(tomorrow - 30 * day, tomorrow);
-  const ago = s.match(/(\d+)\s*(?:days? ago|روز (?:پیش|قبل)|gün önce|дн[а-я]+ назад|天前)/u);
+  const ago = s.match(
+    /(\d+)\s*(?:days? ago|روز (?:پیش|قبل)|gün önce|дн[а-я]+ назад|天前)/u,
+  );
   if (ago) {
     const n = Number(ago[1]);
     if (n > 3650) throw new InvalidJournalPeriod();
@@ -102,11 +169,33 @@ export function journalPeriod(prompt: string, timeZone: string, now = new Date()
   }
   if (/yesterday|دیروز|[أا]مس(?!\p{L})|dün|\bayer\b|вчера|昨天/u.test(s))
     return range(today - day, today);
-  if (/today|امروز|اليوم|bugün|hoy|сегодня|今天/u.test(s)) return range(today, tomorrow);
+  if (/today|امروز|اليوم|bugün|hoy|сегодня|今天/u.test(s))
+    return range(today, tomorrow);
   const civil = new Date(today);
   const monday = today - ((civil.getUTCDay() + 6) % 7) * day;
   const year = civil.getUTCFullYear();
   const month = civil.getUTCMonth();
+  const q = s.match(
+    /(?:\bq|quarter |فصل |الربع |çeyrek |trimestre |квартал |第)([1-4])(?!\d)(?:季度)?(?:\s+(\d{4}))?/u,
+  );
+  if (q) {
+    const y = Number(q[2] ?? s.match(/\b\d{4}\b/)?.[0] ?? year);
+    if (y < 1900 || y > 9998) throw new InvalidJournalPeriod();
+    return range(Date.UTC(y, (+q[1] - 1) * 3), Date.UTC(y, +q[1] * 3));
+  }
+  const start = month - (month % 3);
+  if (
+    /(?:last|previous) quarter|فصل (?:قبل|گذشته)|سه ماهه (?:قبل|گذشته)|الربع (?:الماضي|السابق)|geçen çeyrek|trimestre pasado|прошл[а-я]+ квартал|上季度/u.test(
+      s,
+    )
+  )
+    return range(Date.UTC(year, start - 3), Date.UTC(year, start));
+  if (
+    /this quarter|این فصل|فصل جاری|سه ماهه جاری|هذا الربع|bu çeyrek|este trimestre|эт[а-я]+ квартал|本季度/u.test(
+      s,
+    )
+  )
+    return range(Date.UTC(year, start), tomorrow);
   if (
     /(?:last|previous) week|هفته (?:گذشته|قبل|پیش)|[اأ]سبوع (?:الماضي|السابق)|geçen hafta|semana (?:pasada|anterior)|прошл[а-я]+ недел|上周|上星期/u.test(
       s,
@@ -132,13 +221,13 @@ export function journalPeriod(prompt: string, timeZone: string, now = new Date()
   )
     return range(Date.UTC(year, month), tomorrow);
   if (
-    /last year|previous year|سال (?:قبل|گذشته)|پارسال|العام الماضي|geçen yıl|año pasado|прошл[а-я]+ год|去年/u.test(
+    /last year|previous year|سال (?:قبل|گذشته)|پارسال|السنة الماضية|العام الماضي|geçen yıl|año pasado|прошл[а-я]+ год|去年/u.test(
       s,
     )
   )
     return range(Date.UTC(year - 1, 0), Date.UTC(year, 0));
   if (
-    /this year|year to date|امسال|این سال|سال جاری|هذا العام|bu yıl|este año|эт[а-я]+ год|今年/u.test(
+    /this year|year to date|امسال|این سال|سال جاری|هذه السنة|هذا العام|bu yıl|este año|эт[а-я]+ год|今年/u.test(
       s,
     )
   )

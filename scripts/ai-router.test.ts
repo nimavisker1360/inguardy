@@ -613,3 +613,33 @@ test("shadow and control center show blocked and enabled alternatives separately
   assert.equal(blocked.executableDecision,"unavailable");
   assert.doesNotMatch(JSON.stringify(blocked),/SECRET/);
 });
+
+test("complexity thresholds and feature-specific restrictions preserve task floors",()=>{
+  const custom=costConfig.parse({...config,complexity:{standard:20,advanced:60},
+    allowedModels:{"AI Assistant":[sol,astra]},
+    matrix:{"AI Assistant":{[sol]:{standard:3},[astra]:{advanced:5}}}});
+  const a={config:custom,credits:10};
+  assert.equal(decide({prompt:"Help",trades:30},a).requiredCredits,3);
+  assert.equal(decide({prompt:"Help",trades:110,reasoning:"deep"},a).requiredCredits,5);
+  assert.equal(decide({prompt:"Hi"},a).selected,sol);
+  assert.equal(decide({prompt:"win rate today"},a).selected,"LOCAL");
+  assert.equal(decide({task:"psychology",feature:"AI Assistant"},{config:{...config,allowedModels:{"AI Assistant":[luna]}}}).decision,"unavailable");
+  for(const row of [{standard:50,advanced:50},{standard:0,advanced:80},{standard:30,advanced:101}]){
+    assert(!costConfig.safeParse({...config,complexity:row}).success);
+  }
+});
+test("suggested special rates only apply to an explicitly configured book",()=>{
+  const cfg=costConfig.parse({...config,matrix:{"Market Zones":{[astra]:{multiTimeframe:8}},"AI Backtest":{[astra]:{optimization:10}}}});
+  for(const [task,cost] of [["multiTimeframe",8],["optimization",10]] as const){
+    assert.equal(decide({task},{config:cfg,credits:12}).requiredCredits,cost);
+    assert.equal(decide({task},{config:cfg,priceBook:config,credits:12}).requiredCredits,1);
+  }
+});
+test("session statistics avoid paid coaching even for losing filters",()=>{
+  for(const prompt of ["نرخ برد سشن لندن","تعداد معاملات بازنده سشن لندن","ضریب سود ۱۰ معامله آخر طلا","how many losing trades this week","win rate last ١٠ trades","???"]){
+    assert.equal(decide({prompt}).selected,"LOCAL",prompt);
+  }
+  for(const prompt of ["چرا در سشن لندن ضرر کردم؟","Analyze my London session trading behavior","Explain my losing streak"]){
+    assert.notEqual(decide({prompt}).selected,"LOCAL",prompt);
+  }
+});

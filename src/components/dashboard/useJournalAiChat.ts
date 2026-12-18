@@ -82,17 +82,28 @@ export function useJournalAiChat({
     requestRef.current = controller;
 
     try {
-      const response = await fetch("/api/dashboard/ai-chat", {
+      const submit = (approvedCredits?:number) => fetch("/api/dashboard/ai-chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         signal: controller.signal,
         body: JSON.stringify({
+          approvedCredits,
           accountId: accountId || null,
           timeZone: browserZone(),
           language,
           messages: nextMessages.slice(-9).map(({ role, content }) => ({ role, content })),
         }),
       });
+      let response=await submit();
+      if(response.status===428){
+        const {credits,model}=await response.json();
+        if(!Number.isSafeInteger(credits)||credits<=0||controller.signal.aborted)throw Error("Invalid quote");
+        if(!window.confirm(isRtl ? "اجرای "+model+" با سقف "+credits+" اعتبار؟" : "Run "+model+" for up to "+credits+" credits?")){
+          setMessages(cleanMessages);
+          return;
+        }
+        response=await submit(credits);
+      }
       const payload = (await response.json().catch(() => null)) as {
         ok?: boolean;
         answer?: string;

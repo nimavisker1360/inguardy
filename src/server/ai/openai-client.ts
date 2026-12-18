@@ -141,7 +141,10 @@ async function requestOpenAi(
   };
   if (f.shadow && !test) {
     try {
-      console.info(shadowRecord(await previewForUser(q, options.userId), legacy));
+      ctx.shadow = shadowRecord(
+        await previewForUser(q, options.userId),
+        legacy,
+      );
     } catch {
       console.info({ event: "ai-router-shadow", decision: "unavailable" });
     }
@@ -151,7 +154,28 @@ async function requestOpenAi(
     ctx.blocked = d.selected === "LOCAL" ? "local-only" : d.decision;
     throw new OpenAiClientError("AI route blocked");
   }
-  const models = d ? [d.selected, ...d.fallback] : [legacy];
+  if (
+    d &&
+    (ctx.requireQuote || ctx.route === "/api/dashboard/ai-chat") &&
+    (ctx.approvedCredits == null || ctx.approvedCredits < d.requiredCredits)
+  ) {
+    ctx.quote = { model: d.selected, credits: d.requiredCredits };
+    throw new OpenAiClientError("Confirmation required");
+  }
+  const ceiling = Math.min(
+    d?.requiredCredits ?? Infinity,
+    ctx.approvedCredits ?? Infinity,
+  );
+  const models = d
+    ? [
+        d.selected,
+        ...d.fallback.filter((model) =>
+          d.comparison.some(
+            (c) => c.model === model && c.requiredCredits <= ceiling,
+          ),
+        ),
+      ]
+    : [legacy];
   for (const [index, model] of models.entries()) {
     if (
       !registered(model) ||
@@ -174,13 +198,21 @@ async function requestOpenAi(
         throw new OpenAiClientError("Fallback blocked");
       }
     }
+    const quote = check?.comparison.find(
+      (item) => item.model === model,
+    )?.requiredCredits;
+    if (quote != null && quote > ceiling) {
+      ctx.blocked = "price-changed";
+      throw new OpenAiClientError("Price exceeds confirmation");
+    }
     const body = payload(model);
     const id = await consumeUsage({
       ...options,
       meter: {
         ...op,
         model,
-        quotedCredits: check?.comparison.find((item) => item.model === model)?.requiredCredits,
+        quotedCredits: quote,
+        band: check?.band,
         input: inputCeiling(Buffer.byteLength(body)),
         output: maxOutput,
         images: 0,
@@ -188,6 +220,7 @@ async function requestOpenAi(
       },
     });
     ctx.id = id;
+    ctx.started = performance.now();
     try {
       return await attempt(id, body, model);
     } catch (error) {
@@ -211,7 +244,8 @@ async function requestOpenAi(
         options.language === "fa"
           ? "پاسخ آزمایشی · برنامه و احساس خود را پیش از معامله ثبت کنید."
           : "Sandbox sample · Record your plan and mood before the trade, then review whether you followed your checklist.";
-      if (format === "text") return chatText(options.language ?? "en", "sandbox");
+      if (format === "text")
+        return chatText(options.language ?? "en", "sandbox");
       if (
         options.feature === "AI Coach" &&
         options.systemInstruction.startsWith("Educational reflection only")
@@ -385,7 +419,9 @@ async function requestOpenAi(
       if (!text) throw Error("empty");
       if (smart) {
         if (
-          !reported || !u || u.output === 0 ||
+          !reported ||
+          !u ||
+          u.output === 0 ||
           estimatedUsd == null ||
           actual.replace(/-\d{4}-\d\d-\d\d$/, "") !== model
         )

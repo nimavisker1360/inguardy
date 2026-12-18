@@ -1,0 +1,54 @@
+name: Router offline
+on:
+  push:
+    branches: [feature/smart-ai-model-router]
+  pull_request:
+    paths:
+      - "src/server/ai/**"
+      - "src/lib/ai-*.ts"
+      - "scripts/*router*"
+      - ".github/workflows/router-offline.yml"
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      DATABASE_URL: postgresql://lab@127.0.0.1:55438/router_test_ai
+      DIRECT_URL: postgresql://lab@127.0.0.1:55438/router_test_ai
+      WHOP_ENABLED: "true"
+      WHOP_SANDBOX_ENABLED: "false"
+      OPENAI_API_KEY: mock
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Run synthetic regression in a loopback-only network namespace
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Only namespace setup needs privilege. Database and tests run as the runner.
+          sudo unshare --net bash -ec '
+            ip link set lo up
+            exec sudo -u "$SUDO_USER" env "$@" bash -euo pipefail
+          ' bash PATH="$(pg_config --bindir):$PATH" RUNNER_TEMP="$RUNNER_TEMP" \
+            DATABASE_URL="$DATABASE_URL" DIRECT_URL="$DIRECT_URL" \
+            OPENAI_API_KEY=mock WHOP_ENABLED=true WHOP_SANDBOX_ENABLED=false <<'OFFLINE'
+          initdb -D "$RUNNER_TEMP/pg" -U lab -A trust -E UTF8 --locale=C
+          pg_ctl start -D "$RUNNER_TEMP/pg" -o "-h 127.0.0.1 -k $RUNNER_TEMP -p 55438" -l "$RUNNER_TEMP/pg.log"
+          trap 'pg_ctl stop -D "$RUNNER_TEMP/pg" -m fast' EXIT
+          createdb -h 127.0.0.1 -p 55438 -U lab router_test_ai
+          node node_modules/prisma/build/index.js migrate deploy
+          export NODE_OPTIONS="--import=./scripts/router-offline.mjs --max-old-space-size=5120"
+          node --import tsx --test scripts/ai-router.test.ts scripts/ai-cost.test.ts scripts/subscription-v2-tools.test.ts scripts/whop-sandbox.test.ts
+          node --import tsx scripts/ai-router-integration.ts
+          node --import tsx scripts/router-scenarios.ts
+          node node_modules/typescript/bin/tsc --noEmit
+          OFFLINE

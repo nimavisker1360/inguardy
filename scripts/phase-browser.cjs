@@ -231,6 +231,9 @@ async function controls(browser){
     ["Compare 100 trades by behavior","gpt-6.3-astra",1440],
   ]){
     await page.setViewportSize({width,height:920});
+    await page.getByText("Shadow decisions",{exact:true}).waitFor();
+    await page.getByLabel("Minimum score · advanced").waitFor();
+    await page.getByLabel("AI Assistant GPT-6 Luna simple",{exact:true}).waitFor();
     await simulator.getByLabel("Sample request").fill(prompt);
     await simulator.getByRole("button",{name:"Simulate route"}).click();
     await simulator.getByText(model,{exact:true}).first().waitFor();
@@ -241,10 +244,22 @@ async function controls(browser){
   const send=(baseId,config)=>api.post(url,{headers:{origin:base},data:{base:baseId,config,reason:"Disposable lab switch exercise",confirm:true}});
   const config={...initial.book.config,paused:true,dayUsd:5,monthUsd:100,thresholds:[50,75,90,100],perUserConcurrent:1,concurrent:3,maxImages:0,maxInput:24000,maxOutput:1500,userDayUsd:1,userMonthUsd:4,featureBudgets:{"AI Coach":{dayUsd:2,monthUsd:20}}};
   await expectStatus(await send(initial.book.revision,{...config,thresholds:[20]}),400);
+  for (const invalid of [
+    {complexity:{standard:85,advanced:60}},
+    {matrix:{"AI Assistant":{"gpt-6-luna":{simple:0}}}},
+    {allowedModels:{"AI Assistant":["unknown"]}},
+    {allowedModels:{"AI Assistant":[]}}
+  ]) await expectStatus(await send(initial.book.revision,{...config,...invalid}),400);
   await expectStatus(await send(initial.book.revision,config),200);
   try{
     await expectStatus(await send(initial.book.revision,config),409);
     const state=await current();assert.ok(state.alerts.includes("Paid AI paused"));
+    assert.deepEqual(state.audit.find(v=>v.revision===initial.book.revision).config,initial.book.config);
+    await page.reload({waitUntil:"domcontentloaded"});
+    await page.getByText("Change history",{exact:true}).first().click();
+    await page.getByRole("button",{name:"Restore as draft"}).first().click();
+    await page.getByText("Review the restored draft and confirm before saving.").first().waitFor();
+    assert.equal((await current()).book.revision,state.book.revision);
     const review=action=>ordinary.api.post("/api/journal/pre-trade",{multipart:{action,setup:JSON.stringify({symbol:"EURUSD",direction:"BUY"})}});
     const blocked=await review("coach");await expectStatus(blocked,429);assert.equal((await blocked.json()).code,"paused");
     await expectStatus(await review("calculate"),200);await expectStatus(await review("draft"),201);
@@ -254,6 +269,43 @@ async function controls(browser){
     await expectStatus(await send((await current()).book.revision,initial.book.config),200);
   }
 }
+// Exercise the real HTTP boundary with a mock transport and a disposable user.
+async function journalQuote(browser){
+  const {api,userId}=await fixture(browser,390);
+  const key=randomUUID(), url="/api/dashboard/ai-chat";
+  const ask=(content,approvedCredits)=>api.post(url,{headers:{origin:base,"Idempotency-Key":key},data:{
+    language:"en",timeZone:"America/New_York",messages:[{role:"user",content}],approvedCredits
+  }});
+  const count=()=>db.aiUsageEvent.count({where:{userId}});
+  const enabled=process.env.AI_ROUTER_ENABLED;
+  process.env.AI_ROUTER_ENABLED="true";
+  try {
+    const local=await ask("نرخ برد ۲۰ معامله آخر طلا در سشن لندن طی ماه گذشته");
+    await expectStatus(local,200);
+    assert.equal((await local.json()).meta.model,"LOCAL");
+    const clarify=await ask("win rate last mysterious period");
+    await expectStatus(clarify,200);
+    assert.equal((await clarify.json()).meta.clarification,true);
+    const q="Summarize my journal today";
+    await expectStatus(await ask(q,-1),400);
+    const quote=await ask(q);
+    await expectStatus(quote,428);
+    const {credits}=await quote.json();
+    assert.ok(Number.isInteger(credits)&&credits>0);
+    await expectStatus(await ask(q,0),428);
+    assert.equal(await count(),0);
+    await expectStatus(await ask(q,credits),200);
+    await expectStatus(await ask(q,credits),409);
+    assert.equal(await count(),1);
+    const [event]=await db.aiUsageEvent.findMany({where:{userId}});
+    assert.equal(event.status,"SUCCESS");
+    assert.equal(event.creditCost,credits);
+    console.log("PASS local requests, clarification, HTTP quote, approval and replay");
+  } finally {
+    if(enabled==null)delete process.env.AI_ROUTER_ENABLED;
+    else process.env.AI_ROUTER_ENABLED=enabled;
+  }
+}
 async function run(){
   const next=require("next")({dev:false,hostname:"127.0.0.1",port:3198});
   await next.prepare();
@@ -261,7 +313,7 @@ async function run(){
   const server=require("http").createServer((req,res)=>handle(req,res));
   await new Promise(resolve=>server.listen(3198,"127.0.0.1",resolve));
   const browser=await chromium.launch({channel:"chrome",headless:true});
-  try{await controls(browser);if(process.env.ADMIN_ONLY)return;for(const width of [1440,390]){for(const sku of ["COACH_365D","FULL_PATH_365D"])await behavior(browser,width,sku);if(!process.env.BEHAVIOR_ONLY){await extended(browser,width);await flow(browser,width);}}}
+  try{await controls(browser);await journalQuote(browser);if(process.env.ADMIN_ONLY)return;for(const width of [1440,390]){for(const sku of ["COACH_365D","FULL_PATH_365D"])await behavior(browser,width,sku);if(!process.env.BEHAVIOR_ONLY){await extended(browser,width);await flow(browser,width);}}}
   catch(e){
     for(const ctx of browser.contexts())for(const p of ctx.pages())if(p.url().includes("journal"))console.log((await p.locator("body").innerText()).slice(850,1880));
     throw e;

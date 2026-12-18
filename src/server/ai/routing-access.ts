@@ -61,6 +61,7 @@ async function userAccess(q: RouteInput, userId: string) {
       weights: (usage.weights ??
         limits.config.weights) as CostConfig["weights"],
       modelWeights: usage.modelWeights,
+      matrix:usage.matrix,
     },
     credits: current.isUnlimited ? null : current.remaining,
   };

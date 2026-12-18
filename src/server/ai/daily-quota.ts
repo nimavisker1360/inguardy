@@ -398,7 +398,9 @@ async function inspect(
       const current = await settings(tx);
       const book = await priceBook(tx, access.sku, subscription?.id, current);
       const model = meter?.model ?? (process.env.OPENAI_MODEL?.trim() || sol);
-      const weight = trial || !feature ? 1 : creditPrice(book.config, feature as Action, model);
+      const weight = trial || !feature ? 1 : creditPrice(book.config, feature as Action, model,meter?.band);
+      const approved=action()?.approvedCredits;
+      if(feature && approved!=null && weight>approved) throw new Blocked("price-changed");
       if (meter?.quotedCredits != null && meter.quotedCredits !== weight)
         throw new Blocked("price-changed");
       const period: Usage["period"] = trial
@@ -469,6 +471,7 @@ async function inspect(
       if (!feature) allowance.features = overrides;
       else if (overrides[feature]) allowance = overrides[feature];
       allowance.weights = trial ? undefined : book.config.weights;
+      allowance.matrix = trial ? undefined : book.config.matrix;
       allowance.modelWeights = trial ? undefined : book.config.modelWeights;
       if (simulated)
         return { allowance: { ...allowance, simulated: true }, id: null };

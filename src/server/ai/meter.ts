@@ -5,9 +5,10 @@ import { createHash, randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { registry } from "@/server/payments/whop-sandbox/store";
-import { tariff, type Action, costConfig, type CostPolicy, type Tokens } from "@/lib/ai-cost";
+import { price, tariff, type Action, costConfig, type CostPolicy, type Tokens } from "@/lib/ai-cost";
 type Tx = Prisma.TransactionClient;
 export type Meter = {
+  band?:import("@/lib/ai-cost").Band;
   quotedCredits?: number;
   key: string;
   model: string;
@@ -19,6 +20,12 @@ export type Meter = {
 };
 type ActionScope = {
   language?: Language;
+  approvedCredits?:number;
+  requireQuote?:boolean;
+  quote?:{credits:number;model:string};
+  shadow?:ReturnType<typeof import("./router").shadowRecord>;
+  started?:number;
+  afterSettlement?:()=>Promise<void>;
   key?: string;
   route?: string;
   original?: Request;
@@ -133,6 +140,8 @@ export async function admit(
   feature: string,
 ) {
   if (cfg.paused || process.env.AI_KILL_SWITCH === "1") throw new Blocked("paused");
+  const models=cfg.allowedModels?.[feature as Action];
+  if (meter.band && models && !models.some(m=>m===meter.model)) throw new Blocked("unavailable");
   if (!tariff(meter.model) || meter.hold == null || !Number.isFinite(meter.hold) || meter.hold <= 0)
     throw new Blocked("unpriced");
   for(const [value,limit] of [[meter.input,cfg.maxInput],[meter.output,cfg.maxOutput],[meter.images ?? 0,cfg.maxImages]] as const) {
@@ -204,7 +213,34 @@ export async function finishScope(
   ok: boolean,
   tx: Tx = prisma,
 ) {
-  if (a.id) await settle(tx, a.id, !!(ok && a.delivered && !a.invalid));
+  if (!a.id) return;
+  const latency=a.started==null?null:Math.round(performance.now()-a.started);
+  await settle(tx,a.id,!!(ok && a.delivered && !a.invalid));
+  if(!a.shadow)return;
+  // Telemetry is best effort and outside the billing transaction. A failed insert
+  // must never roll back a settlement or trigger another request.
+  const log=a.shadow;
+  const id=a.id;
+  const report=async()=>{
+    const event=await prisma.aiUsageEvent.findUnique({where:{id},select:{
+      estimatedUsd:true,status:true,creditCost:true,policyRevision:true,input:true,cached:true,output:true,write30:true,write12:true
+    }});
+    if(!event||event.status==="PENDING")return;
+    const actualLegacyCostUsd=event.estimatedUsd==null?null:Number(event.estimatedUsd);
+    const estimatedRouterCostUsd=log.hypotheticalModel==="LOCAL"?0:
+      !log.hypotheticalModel||event.input==null||event.output==null||event.cached==null?null:
+      price(log.hypotheticalModel,{input:event.input,cached:event.cached,output:event.output,
+        write30:event.write30??0,write12:event.write12??0});
+    const estimatedSavingsUsd=actualLegacyCostUsd==null||estimatedRouterCostUsd==null?null:actualLegacyCostUsd-estimatedRouterCostUsd;
+    const data={...log,creditPolicyRevision:event.policyRevision,actualLegacyCostUsd,estimatedRouterCostUsd,estimatedSavingsUsd,
+      estimatedSavingsPercentage:estimatedSavingsUsd!=null&&actualLegacyCostUsd?100*estimatedSavingsUsd/actualLegacyCostUsd:null,
+      actualResponseLatencyMs:latency,estimatedCredits:log.hypotheticalModel?log.hypotheticalCredits:null,
+      actualCredits:event.status==="SUCCESS"?event.creditCost:0,status:event.status};
+    console.info(data);
+    await prisma.$executeRaw`INSERT INTO "AiRouterShadow"(report) VALUES (${JSON.stringify(data)}::jsonb)`;
+  };
+  if(tx===prisma)await report().catch(()=>{});
+  else a.afterSettlement=report;
 }
 export async function closeExpired(tx: Tx) {
   await tx.$executeRaw`UPDATE "AiUsageEvent" SET status='FAILED',"finishedAt"=clock_timestamp(),"providerStatus"=coalesce("providerStatus",'interrupted') WHERE status='PENDING' AND "policyRevision" IS NOT NULL AND "createdAt"<clock_timestamp()-interval '10 minutes'`;
@@ -228,6 +264,7 @@ export async function billedRequest(
     let ok = false;
     try {
       const r = await run();
+      if(scope.quote)return Response.json(scope.quote,{status:428,headers:{"Cache-Control":"no-store"}});
       if (scope.blocked)
         return Response.json(
           {
@@ -257,7 +294,10 @@ export async function billedRequest(
 }
 export function billedJob<T>(id: string, run: (a: ActionScope) => Promise<T>) {
   const a: ActionScope = { key: "job:" + id };
-  return storage.run(a, () => run(a));
+  return storage.run(a, async () => {
+    try { return await run(a); }
+    finally {await a.afterSettlement?.().catch(()=>{});}
+  });
 }
 export function newEventId() {
   return randomUUID();
