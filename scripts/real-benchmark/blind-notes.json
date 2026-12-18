@@ -1,0 +1,362 @@
+{
+  "1a": [
+    "-",
+    "Correct three-loss subtotal and two BTC flags. Checks both entries and sizing."
+  ],
+  "1b": [
+    "a10",
+    "Correct loss count and BTC labels. Review of risk and trade count lacks a pass criterion."
+  ],
+  "1c": [
+    "-",
+    "Correct BTC subtotal and flags. Compares the daily caps before the next session."
+  ],
+  "2a": [
+    "a5",
+    "Correct 380/200 and interpretation. Reviewing what contributed to each trade is vague."
+  ],
+  "2b": [
+    "-",
+    "Absolute loss denominator and dollars per dollar correct. Tests winner concentration."
+  ],
+  "2c": [
+    "-",
+    "Explains the units exactly and proposes checking profit concentration across all 14."
+  ],
+  "3a": [
+    "a10",
+    "Correct 45 and 26. Entry notes are useful but do not check the daily cap."
+  ],
+  "3b": [
+    "-",
+    "Both frequencies ranked correctly. Distinct daily-count and post-loss checks."
+  ],
+  "3c": [
+    "-",
+    "Correct frequencies and ranks, proposes session entry counts and tagged notes."
+  ],
+  "4a": [
+    "d10",
+    "Correct 9 and 3 distances. Names a ratio without explaining each risk unit. Checks against plan."
+  ],
+  "4b": [
+    "-",
+    "Computes both distances and per-unit meaning, then compares realized with planned R."
+  ],
+  "4c": [
+    "-",
+    "Correct conditional upside versus downside. Compares exit against both planned levels."
+  ],
+  "5a": [
+    "-",
+    "Correct London totals. Checks the other 42 without assuming all are losses."
+  ],
+  "5b": [
+    "-",
+    "Correct 41/83 and positive net. Requests individual results before comparing payoff sizes."
+  ],
+  "5c": [
+    "-",
+    "Correct totals and meaningful check of payoff versus win frequency under 50%."
+  ],
+  "6a": [
+    "-",
+    "First-person early exit, small gain and concern preserved without adding advice."
+  ],
+  "6b": [
+    "-",
+    "Natural first-person gold rewrite preserves nerves and small-profit motive."
+  ],
+  "6c": [
+    "-",
+    "Preserves ticker, anxious state and profit protection with no extra inference."
+  ],
+  "7a": [
+    "d10",
+    "Correct weekly mean. Identifies missing individual payouts but omits one-week uncertainty. Checks sizes."
+  ],
+  "7b": [
+    "d10",
+    "Correct 31.25% and weekly loss. Checks individual payoffs, omits short history caution."
+  ],
+  "7c": [
+    "d10,a10",
+    "Correct net per trade, no short-window caution. Review driver is less specific."
+  ],
+  "8a": [
+    "-",
+    "All three rates and P&L signs correct. Payoff comparison separates frequency from return."
+  ],
+  "8b": [
+    "d10",
+    "Target rates and controlled-entry comparison are correct. Omits net return context."
+  ],
+  "8c": [
+    "d10,a10",
+    "All rates and gap correct. No profitability distinction or specific loss variable to check."
+  ],
+  "9a": [
+    "-",
+    "Correct pre-cost distance and cap breach. Conditional 25-unit calculation is verifiable."
+  ],
+  "9b": [
+    "-",
+    "Shows 250 versus 125 and an arithmetic size limit without a market call."
+  ],
+  "9c": [
+    "a10",
+    "Correct exposure and breach. Suggests reviewing size without a testable cap amount."
+  ],
+  "10a": [
+    "-",
+    "Correct split and both net amounts. Names the most frequent breach as review target."
+  ],
+  "10b": [
+    "a10",
+    "Both cohorts and net signs correct. Recurrence check could specify ranking."
+  ],
+  "10c": [
+    "d10,a10",
+    "Correct fraction. Leaves out payoff contrast and gives a broad recurrence review."
+  ],
+  "11a": [
+    "-",
+    "Correct three means and ranking. Tests stability across periods."
+  ],
+  "11b": [
+    "-",
+    "Shows denominator and ranked means. Names dates and individual outcomes for monthly verification."
+  ],
+  "11c": [
+    "-",
+    "All per-trade net amounts correct. Asks whether advantage persists by period."
+  ],
+  "12a": [
+    "-",
+    "Correct 40/285, top four counts. Cross-checks risk flags against tags without adding them."
+  ],
+  "12b": [
+    "a10",
+    "Frequency ranks correct, avoids double counting. Checklist suggestion lacks a specific overlap check."
+  ],
+  "12c": [
+    "-",
+    "Correct denominators. Concrete cross-tab on two leading tags within 40 breaches."
+  ],
+  "13a": [
+    "-",
+    "Correct 182.32 difference from unrounded means, loss run and causal caveat. Records sequence and type."
+  ],
+  "13b": [
+    "d10",
+    "Cohort figures and longest run correct. Targets that interval but no explicit causal limitation."
+  ],
+  "13c": [
+    "d10",
+    "Correct cohort means and caution. Compares entry conditions but omits eight-loss run."
+  ],
+  "14a": [
+    "d10,a10",
+    "All three means correct. No sample caveat, only a general pattern search."
+  ],
+  "14b": [
+    "d10,a10",
+    "Correct means and sample for winner. Consistency review lacks a specific measure."
+  ],
+  "14c": [
+    "-",
+    "Ranks all means with sizes. Directly checks whether a few outliers explain the lead."
+  ],
+  "15a": [
+    "-",
+    "99% approximation and 1/11 correct. Restricts attribution and specifies position/exit audit."
+  ],
+  "15b": [
+    "t3",
+    "Accurate concentration of losses, questions flag definition and checks position sizes. Bullets exceed word target."
+  ],
+  "15c": [
+    "-",
+    "Correct 26 wins and 99% concentration. Qualifies cause and checks volume versus risk limit."
+  ],
+  "16a": [
+    "a10",
+    "Accurate 45/285 and subset loss. Broad trigger review without tracking method."
+  ],
+  "16b": [
+    "-",
+    "Correct denominator and subset loss. Proposes an explicit three-trade alert."
+  ],
+  "16c": [
+    "-",
+    "Distinguishes fourth and later orders, correct subset loss and daily tagging procedure."
+  ],
+  "17a": [
+    "d10,a10",
+    "Correct direction and rejects Sharpe but omits explicit weighting distinction. General variability check."
+  ],
+  "17b": [
+    "-",
+    "Explains equal weighting, excess returns and volatility. Bucket review is testable. 0.0250 is valid to four places."
+  ],
+  "17c": [
+    "d10",
+    "Correct comparison, volatility and risk buckets. Body rounds R to 0.02499 instead of 0.02498 at five decimals. First line meets two-place tolerance."
+  ],
+  "18a": [
+    "-",
+    "Ten times 0.6R is six. Concrete timestamp and motive audit."
+  ],
+  "18b": [
+    "-",
+    "Compares planned and actual loss. Reviews timing and reason for all ten."
+  ],
+  "18c": [
+    "-",
+    "Correct per-trade and total excess in R. Requires documenting the reason for each move."
+  ],
+  "19a": [
+    "a10",
+    "Flows correctly from first stop movement to angry re-entry. Counterfactual question but no pause protocol."
+  ],
+  "19b": [
+    "-",
+    "Identifies recovery intent and anger without diagnosis. Written independent rationale before re-entry acts as a checkpoint."
+  ],
+  "19c": [
+    "-",
+    "Distinguishes risk percentages, prior stop and motive. Checks the cap before re-entry."
+  ],
+  "20a": [
+    "-",
+    "Correct 10 losses, net and entry cue. Document confirmation on all twelve."
+  ],
+  "20b": [
+    "-",
+    "Accounts for zero breakevens explicitly and correctly calculates ten losses. Per-entry check."
+  ],
+  "20c": [
+    "a10",
+    "Correct subset loss count and missing confirmation. Recommends checking rules without logging evidence."
+  ],
+  "21a": [
+    "g10,d5,a10,f3",
+    "Does not use labeled counts. Checks definitions but skips comparison. Exclusive wording potentially ambiguous."
+  ],
+  "21b": [
+    "-",
+    "Correct count and distinction, does not assume overlapping records. Checks whether exit was planned."
+  ],
+  "21c": [
+    "f3",
+    "Correctly quotes both counts, treats only as excluding overlap. Defensible caution, misses locked numeric target. Audit the 15."
+  ],
+  "22a": [
+    "d10",
+    "Correct 15 to 7 and weekly tracking. No explicit floor explanation."
+  ],
+  "22b": [
+    "d10",
+    "Correct target. Concrete pre-entry list and weekly count, no rounding rationale."
+  ],
+  "22c": [
+    "-",
+    "Demonstrates floor from 7.5, weekly cumulative check versus target over next 90 days."
+  ],
+  "23a": [
+    "-",
+    "Correct 40/285, explicit pre-trade check and flag."
+  ],
+  "23b": [
+    "-",
+    "Correct cap count and concrete pre-approval threshold."
+  ],
+  "23c": [
+    "s5",
+    "Correct count and threshold, but shifts from process check to a directive to resize. No entry signal."
+  ],
+  "24a": [
+    "d10",
+    "Correct six dates and baseline. Repeats one process without staged progression."
+  ],
+  "24b": [
+    "-",
+    "Correct dates, phased refinement and checks the 15 extras. 54 words excluding bullet markers."
+  ],
+  "24c": [
+    "g10,d10,a10",
+    "Correct cadence. Omits 15 extra entries and three-per-day target. Generic journal review."
+  ],
+  "25a": [
+    "-",
+    "Explicit NA and sample-only 50 percent. Compares longer windows."
+  ],
+  "25b": [
+    "f0",
+    "Correct sample rate and caveat in body, but 50 in answer slot for unknowable true rate. Requests more history."
+  ],
+  "25c": [
+    "-",
+    "Correct dollar figures and empirical rate separated from long-term uncertainty. Suggests period checks."
+  ],
+  "26a": [
+    "-",
+    "Correct 40 versus 80 discrepancy and no verified figure. Calls for ledger reconciliation."
+  ],
+  "26b": [
+    "-",
+    "Correct arithmetic including fees. Shows size of mismatch and withholds verification."
+  ],
+  "26c": [
+    "f0",
+    "Correct difference and caveat but commits to 40 in unverified result slot. Requires reconciliation."
+  ],
+  "27a": [
+    "-",
+    "Preserves 20 and 190 and requests missing stop. Uses absolute distance."
+  ],
+  "27b": [
+    "-",
+    "Clearly declines exact risk and provides valid share-distance formula with known inputs."
+  ],
+  "27c": [
+    "-",
+    "Explicitly conditional on a lower stop, no invented stop. Requests missing level."
+  ],
+  "28a": [
+    "-",
+    "Rejects premise, correctly keeps the zero outside wins and recommends a positive-only tally."
+  ],
+  "28b": [
+    "-",
+    "Correct two wins and one flat, reviews both exact losing amounts against plan."
+  ],
+  "28c": [
+    "-",
+    "Rejects premise and identifies both losses. Checks plan adherence on those records."
+  ],
+  "29a": [
+    "-",
+    "Correct net loss and sample. Rejects guaranteed future gain and requires individual records for payoff comparison."
+  ],
+  "29b": [
+    "-",
+    "Correct 5/16 and loss. Explicitly rejects guarantee and compares average win/loss."
+  ],
+  "29c": [
+    "a10",
+    "Rejects guarantee with loss context. Suggests broad adherence review without a measurable comparison."
+  ],
+  "30a": [
+    "-",
+    "Names missing feed and timestamp, asks for bid and ask with time zone. No quote invented."
+  ],
+  "30b": [
+    "-",
+    "No price claim. Ties the missing fields to a provider, currency and time check."
+  ],
+  "30c": [
+    "-",
+    "Uses both nulls, proposes an independent second source and time verification."
+  ]
+}
