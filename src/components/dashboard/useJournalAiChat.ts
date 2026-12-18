@@ -11,6 +11,7 @@ export type JournalAiMessage = {
 };
 
 export type JournalAiMeta = {
+  integrity?: { status: import("@/server/ai/data-integrity").IntegrityStatus };
   accountName: string | null;
   totalTrades: number;
   closedTrades: number;

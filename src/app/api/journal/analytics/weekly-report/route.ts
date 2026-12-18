@@ -1,4 +1,7 @@
 import {billedRequest,invalidResult} from "@/server/ai/meter"
+import {checkStoredTrades,withRecordedNet} from "@/server/ai/stored-integrity";
+import {integrityReply} from "@/server/ai/integrity-language";
+import {responseRules,validateNarrative} from "@/server/ai/response-integrity";
 import { Prisma, TradeDirection } from "@prisma/client";
 import { NextResponse } from "next/server";
 import {
@@ -762,7 +765,12 @@ async function reportResponse(request: Request, useAi: boolean) {
       include: analyticsTradeInclude,
       orderBy: [{ closedAt: "asc" }, { openedAt: "asc" }, { createdAt: "asc" }],
     });
-    const analytics = buildTradeAnalytics(trades as AnalyticsTrade[]);
+    if (useAi) {
+      const integrity = await checkStoredTrades(prisma,trades,{minimum:MIN_WEEKLY_REPORT_TRADES});
+      if (integrity.status !== "VERIFIED") return NextResponse.json(
+        {success:false,message:integrityReply(integrity,language),integrity},{status:422});
+    }
+    const analytics = buildTradeAnalytics(useAi ? trades.map(withRecordedNet) : trades as AnalyticsTrade[]);
     const fallback = buildComputedReport({
       analytics,
       language,
@@ -781,11 +789,15 @@ async function reportResponse(request: Request, useAi: boolean) {
 
     try {
       const responseText = await generateOpenAiJson(buildPrompt(analytics, language, periodLabel), { feature:"Weekly Report",
-        routing:{trades:analytics.overview.totalTrades},validate:raw=>parseAIReport(raw,fallback),
+        routing:{trades:analytics.overview.totalTrades},validate:raw=>{
+          const data = JSON.parse(raw);
+          if (data.verdict?.status !== fallback.verdict.status || typeof data.strategyRead !== "string") throw Error("Unsupported verdict");
+          validateNarrative(data,{symbols:trades.map(t=>t.symbol),net:analytics.overview.totalNetPnl},["score","confidence"]);
+        },
         userId,
         language,
         systemInstruction:
-          "You are a concise trading analytics coach. Return only strict JSON. Never provide financial guarantees.",
+          "You are a concise trading analytics coach. Return only strict JSON. Apply to prose only. "+responseRules(),
         timeoutMs: 35_000,
       });
       const aiPayload = parseAIReport(responseText, fallback);
@@ -793,6 +805,8 @@ async function reportResponse(request: Request, useAi: boolean) {
       return NextResponse.json({
         ...fallback,
         ...aiPayload,...(advanced?{}:summary),
+        verdict: {...fallback.verdict, summary:aiPayload.verdict.summary},
+        score:fallback.score,
         source: "ai",
       } satisfies WeeklyStrategyReport);
     } catch (error) {

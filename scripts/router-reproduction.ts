@@ -39,6 +39,8 @@ async function reproduce() {
       symbol,
       profitLoss,
       openedAt: new Date(time + "Z"),
+      closedAt: new Date(Date.parse(time + "Z") + 1000),
+      commission: 0,
       status: "CLOSED",
       direction: "BUY",
     })),

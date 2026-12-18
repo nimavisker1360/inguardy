@@ -1,4 +1,5 @@
 import {runBalance} from "@/server/ai-backtest/allowance"
+import { jobScope } from "@/server/ai-backtest/job-scope";
 import {planLimits} from "@/server/market/policy"
 import prisma from "@/lib/prisma";
 import {
@@ -22,7 +23,7 @@ export async function getRemainingUsage(userId: string, feature: Key) {
           : limits.concurrent;
     const used = await prisma.aiBacktestJob.count({
       where: {
-        userId,
+        ...jobScope(userId),
         ...(feature === "parallel"
           ? { status: { in: ["running", "queued"] } }
           : {

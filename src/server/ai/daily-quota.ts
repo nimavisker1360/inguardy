@@ -11,7 +11,8 @@ import {
   type Meter,
 } from "./meter";
 import { spent, rollingReset } from "./credits";
-import type { Language } from "./classifier";
+import { defaults, type Language } from "./classifier";
+import { canUse } from "./router";
 import { chatText } from "./journal-language";
 import { costHold, creditPrice, sol, type Action } from "@/lib/ai-cost";
 import {
@@ -176,18 +177,27 @@ async function inspect(
   meter?: Meter,
 ) {
   const sandbox = entitlement(userId);
+  if (meter?.sandboxOwner !== undefined && meter.sandboxOwner !== (sandbox?.owner ?? null))
+    throw new Blocked("scope-changed");
   const subscription = await getActiveSubscription(userId);
   const access = await getUserEntitlements(userId, subscription);
+  if ((sandbox?.owner ?? null) !== personalSandbox(userId) || access.scope !== (sandbox ? "sandbox" : "production"))
+    throw new Blocked("scope-changed");
   const sku =
     !subscription && !feature && previewSlug
       ? (await latest(access.scope)).policy[previewSlug]
       : undefined;
   const rights = sku ?? access.rights;
   const grant = rights.credits;
+  const rules = subscription?.plan.aiAnalysis ? aiRules.parse(subscription.plan.aiRules) : {};
+  const disabledActions = Object.entries(rules).filter(([, rule]) => !rule?.enabled).map(([name]) => name);
   const entitlementEnabled =
     allowed(rights, "credits") &&
     (!feature ||
-      (Object.hasOwn(toolMap, feature) && allowed(rights, toolMap[feature])));
+      (Object.hasOwn(toolMap, feature) &&
+        (meter?.tasks?.length ? meter.tasks : [defaults[feature as Action]]).every(task =>
+          canUse(rights, {feature: feature as Action, task, level: 1, images: meter?.images ?? 0}, disabledActions))));
+  if (feature && !entitlementEnabled) throw new Blocked("subscription");
   const overrideBase =
     !access.legacy && (subscription || sku)
       ? (grant.limit ?? (grant.mode === "unlimited" ? 1 : 0))
@@ -197,7 +207,6 @@ async function inspect(
       owner = sandbox.owner;
     const plan = subscription?.plan;
     const policyNow = await policy(prisma);
-    const rules = plan?.aiAnalysis ? aiRules.parse(plan.aiRules) : {};
     const zones = new Set([
       policyNow.zone,
       ...Object.values(rules).flatMap((r) => (r ? [r.zone] : [])),
@@ -291,7 +300,7 @@ async function inspect(
       const overrides: Record<string, Usage> = {};
       for (const [name, rule] of Object.entries(rules))
         if (rule) overrides[name] = read(name, rule);
-      if (!feature) allowance.features = overrides;
+      if (!feature) Object.assign(allowance, { features: overrides, disabledActions });
       else if (overrides[feature]) allowance = overrides[feature];
       if (
         feature &&
@@ -334,7 +343,7 @@ async function inspect(
       : null;
   const plan = subscription?.plan ?? simulated;
   let enabled = !!plan?.aiAnalysis;
-  if (!enabled) {
+  if (!enabled && !plan) {
     const owner = await prisma.user.findUnique({
       where: { id: userId },
       select: { role: true, email: true },
@@ -456,7 +465,7 @@ async function inspect(
       const overrides: Record<string, Usage> = {};
       if (plan && enabled && !trial) {
         for (const [name, rule] of Object.entries(
-          aiRules.parse(plan.aiRules),
+          rules,
         )) {
           if (rule && (!feature || feature === name))
             overrides[name] = await featureUsage(
@@ -468,7 +477,7 @@ async function inspect(
             );
         }
       }
-      if (!feature) allowance.features = overrides;
+      if (!feature) Object.assign(allowance, { features: overrides, disabledActions });
       else if (overrides[feature]) allowance = overrides[feature];
       allowance.weights = trial ? undefined : book.config.weights;
       allowance.matrix = trial ? undefined : book.config.matrix;
@@ -503,6 +512,7 @@ async function inspect(
         )
           return { allowance, id: null };
       }
+      if (personalSandbox(userId)) throw new Blocked("scope-changed");
       const op = meter ?? {
         model,
         key: newEventId(),

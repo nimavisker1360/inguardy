@@ -8,7 +8,11 @@ const require = createRequire(import.meta.url);
 const { route } = require("../../src/server/ai/router.ts");
 const { matrix, classify } = require("../../src/server/ai/classifier.ts");
 const { effective } = require("../../src/lib/entitlements.ts");
-const { costConfig, creditPrice } = require("../../src/lib/ai-cost.ts");
+const {
+  costConfig,
+  creditPrice,
+  legacyRouter,
+} = require("../../src/lib/ai-cost.ts");
 const {
   MONTHLY_AI_DAILY_LIMIT,
   YEARLY_AI_DAILY_LIMIT,
@@ -77,7 +81,13 @@ assert.equal(tasks.length, 43);
 export const actions = Object.fromEntries(
   tasks.map(([task]) => [task, classify({ task, prompt: "" }).feature]),
 );
-export function replay(s, plan = plans[7], hint = true) {
+// Keep the published benchmark reproducible after a change of default.
+export function replay(
+  s,
+  plan = plans[7],
+  hint = true,
+  routerPolicy = legacyRouter,
+) {
   return route(
     {
       prompt: s.question,
@@ -88,7 +98,7 @@ export function replay(s, plan = plans[7], hint = true) {
       maxOutput: s.cap,
     },
     {
-      config,
+      config: { ...config, routerPolicy },
       rights: plan.rights,
       credits: plan.current,
       budget: null,

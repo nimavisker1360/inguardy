@@ -1,12 +1,12 @@
 import { type Action } from "@/lib/ai-cost";
 import { registered, type ModelId } from "@/lib/ai-models";
-import type { Signals } from "./classifier";
+import { classify, type Signals } from "./classifier";
 import { chatText } from "./journal-language";
-import { flags, retryable, shadowRecord, type RouteInput } from "./router";
+import { authorizationTasks, flags, retryable, shadowRecord, type RouteInput } from "./router";
 import { decideForUser, previewForUser } from "./routing-access";
-import { settle } from "./meter";
+import { validateClaims } from "./response-integrity";
 import prisma from "@/lib/prisma";
-import { action, evidence, requestKey } from "./meter";
+import { action, evidence, invalidResult, requestKey, settle } from "./meter";
 import { inputCeiling, costHold, metered, price, sol } from "@/lib/ai-cost";
 import { consumeUsage } from "@/server/entitlements/usage";
 import { personalSandbox } from "@/server/payments/whop-sandbox/personal";
@@ -79,7 +79,8 @@ export function validateOutput(
       !Object.keys(data).length
     )
       throw Error("invalid");
-  }
+    validateClaims(data);
+  } else validateClaims(text);
   validate?.(text);
 }
 async function requestOpenAi(
@@ -88,12 +89,16 @@ async function requestOpenAi(
   format: "json" | "text",
 ) {
   const apiKey = process.env.OPENAI_API_KEY?.trim();
+  if (!options.feature || options.feature === "Other")
+    throw new OpenAiClientError("A billable AI feature is required");
   const test = personalSandbox(options.userId);
   if (!apiKey && !test) {
     throw new OpenAiClientError("OPENAI_API_KEY is not configured", 500);
   }
 
   const ctx = action();
+  if (ctx?.sandboxOwner !== undefined && ctx.sandboxOwner !== test)
+    throw new OpenAiClientError("AI scope changed");
   // Scheduled tasks cannot silently charge an account. Only interactive handlers and user jobs establish a scope.
   if (!ctx || ctx.id || options.scheduled)
     throw new OpenAiClientError("An interactive AI action is required", 500);
@@ -210,6 +215,8 @@ async function requestOpenAi(
       ...options,
       meter: {
         ...op,
+        sandboxOwner: test,
+        tasks: authorizationTasks(q, check?.task ?? classify(q).task),
         model,
         quotedCredits: quote,
         band: check?.band,
@@ -220,6 +227,10 @@ async function requestOpenAi(
       },
     });
     ctx.id = id;
+    if (!!test !== id.startsWith("sandbox.") || personalSandbox(options.userId) !== test) {
+      ctx.blocked = "scope-changed";
+      throw new OpenAiClientError("AI scope changed");
+    }
     ctx.started = performance.now();
     try {
       return await attempt(id, body, model);
@@ -426,9 +437,10 @@ async function requestOpenAi(
           actual.replace(/-\d{4}-\d\d-\d\d$/, "") !== model
         )
           throw Error("inconsistent usage");
-        validateOutput(text, format, options.validate);
       }
+      validateOutput(text, format, options.validate);
     } catch {
+      invalidResult();
       await evidence(id, actual, "invalid", http, u, estimatedUsd);
       throw new ProviderFailure(http, "invalid");
     }

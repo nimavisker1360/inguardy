@@ -1,4 +1,6 @@
 import {billedRequest} from "@/server/ai/meter"
+import { checkStoredTrades } from "@/server/ai/stored-integrity";
+import { integrityReply } from "@/server/ai/integrity-language";
 import { personalSandbox } from "@/server/payments/whop-sandbox/personal";
 import { registry } from "@/server/payments/whop-sandbox/store";
 import { NextResponse } from "next/server";
@@ -129,6 +131,11 @@ async function runPost(request: Request, context: RouteContext) {
     }
     const view = await loadTradeCoachContext(user.id, id);
     const { action, language } = parsed.data;
+    if (action === "suggest" && !view.own) {
+      const integrity = await checkStoredTrades(prisma,[view.trade]);
+      if (integrity.status !== "VERIFIED") return NextResponse.json(
+        {ok:false,error:integrityReply(integrity,language),integrity},{status:422});
+    }
 
     const owner = personalSandbox(user.id);
     if (owner) {

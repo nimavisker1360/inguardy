@@ -1,4 +1,9 @@
-import type { Action } from "@/lib/ai-cost";
+import {
+  legacyRouter,
+  smartRouter,
+  type Action,
+  type RouterPolicy,
+} from "@/lib/ai-cost";
 
 // The integer here is the default tier, not a provider override.
 export const matrix = {
@@ -448,9 +453,167 @@ function intent(s: string, n: number, images: number, frames: number): Task {
   if (/faq|سوالات متداول/u.test(s)) return "faq";
   return "generalChat";
 }
+export const conflict =
+  /contradic|conflicting|inconsisten|discrepanc|reconcil|تناقض|متناقض|مغایرت|ناسازگار|تعارض|متضارب|çelişk|tutarsız|противореч|расхожд|矛盾|不一致/u;
+const certainty =
+  /guarantee|certain (?:future|return)|قطعی|تضمین|مضمون|ضمان|garanti|garantiz|гарант|保证|必赚/u;
+const emotion =
+  /fear|fomo|revenge|anxi|anger|panic|ترس|انتقام|اضطراب|خشم|خوف|قلق|غضب|korku|intikam|miedo|venganza|страх|месть|恐惧|报复/u;
+const attribution =
+  /cause|causal|impact|influence|effect|attribut|تأثیر|تاثیر|اثر|علت|علل|أثر|تأثير|سبب|etki|impacto|efecto|влияни|причин|影响|原因/u;
+const multiFactor =
+  /multi[ -]?factor|interactions? between|چند ?عامل|چند ?فاکتور|عوامل متعدد|متعدد العوامل|çok faktör|multifactor|многофактор|多因素|多因子/u;
+const analysis =
+  /\b(?:analy[sz]|assess|evaluat|review|identif|interpret|suggest|recommend|coach|advi[cs]e|feedback|improve|why\b)|تحلیل|بررسی|ارزیابی|پیشنهاد|چرا|راهنمایی|حلل|تحليل|(?<!\p{L})راجع|لماذا|analiz|öner|incele|neden|eval[uú]|revis[ae]|por qué|анализ|проверь|почему|分析|复盘|评估|为什么/u;
+const explain =
+  /explain|what does|meaning|توضیح|یعنی|اشرح|ما معنى|açıkla|explica|объяс|解释/u;
+const risk = /risk|ریسک|مخاطر|riesgo|риск|风险/u;
+const compareStrategies =
+  /contrast|trade[ -]?offs?|multi[ -]?strateg|چند استراتژی|مفاضلة|متعدد الاستراتيج|нескольк.{0,10}стратег|多策略/u;
+const numerical =
+  /\b(?:statistics|numerical comparison|trade stats|mean|median|variance|standard deviation|sum|percent(?:age)?|total|difference)\b|آمار|مقایسه عددی|انحراف معیار|میانگین|جمع کل|چند درصد|إحصائيات|统计/u;
+const calculation =
+  /calculat|comput|how many|number of|محاسبه|حساب کن|چند|تعداد|احسب|hesapla|рассчит|вычисли|计算/u;
+const rewrite =
+  /simplif|rewrite|rephras|بازنویسی|ساده سازی|أعد صياغ|sadeleştir|simplifica|перепиш|改写/u;
+
+// Extract the requested work before looking for a metric in its subject.
+// A query for a number and a request to interpret that number are distinct.
+function smartIntent(s: string, charts: number, frames: number): Task {
+  const inferred = intent(s, 0, charts, frames);
+  if (
+    charts ||
+    inferred === "translation" ||
+    inferred === "checklistValidation" ||
+    inferred === "standardChart" ||
+    inferred === "basicRecommendation"
+  )
+    return inferred;
+  if (
+    /process plan|improvement plan|برنامه رشد|خطة نمو/u.test(s) &&
+    /milestone|day|روز|مرحلة/u.test(s)
+  )
+    return "growthPlan";
+  const interpret = analysis.test(s) || /is this (?:a|an)\b/u.test(s);
+  const numbersOnly =
+    !interpret && !summary.test(s) && !explain.test(s) && !rewrite.test(s);
+  // A calendar adjective on a metric is not a report request.
+  if (
+    inferred === "monthlyReport" &&
+    numbersOnly &&
+    requestedMetrics(s).length &&
+    !/report|گزارش|تقرير|rapor|informe|отчет|月报/u.test(s) &&
+    !certainty.test(s) &&
+    !conflict.test(s)
+  )
+    return "tradingStatistics";
+  if (
+    matrix[inferred] === 3 ||
+    inferred === "preTrade" ||
+    inferred === "postTrade" ||
+    inferred === "weeklyReport" ||
+    inferred === "playbookImprovement"
+  )
+    return inferred;
+  if (conflict.test(s)) return "postTrade";
+  if (certainty.test(s)) return "riskExplanation";
+  if (numbersOnly) {
+    if (
+      /lot siz|اندازه پوزیشن|حجم پوزیشن|حجم لات/u.test(s) ||
+      localMetrics.some(
+        ([pattern, key]) => key === "positionSize" && pattern.test(s),
+      )
+    )
+      return "positionSize";
+    if (
+      matrix[inferred] > 0 &&
+      ((numerical.test(s) && (calculation.test(s) || comparison.test(s))) ||
+        (calculation.test(s) && /\d+\s*[+*/×÷−-]\s*\d+/u.test(s)) ||
+        (comparison.test(s) &&
+          /\d+(?:\.\d+)?\s*%?\s*(?:and|vs|with|و|با)\s*\d/u.test(s)))
+    )
+      return "tradingStatistics";
+  }
+  if (rewrite.test(s)) return "journalSummary";
+  if (
+    /review|مرور|بررسی|revis[ae]|incele|مراجعة|обзор|复盘/u.test(s) &&
+    /\bweek|هفته|hafta|أسبوع|semana|недел|周/u.test(s)
+  )
+    return "weeklyReport";
+  if (
+    strategies.test(s) &&
+    (compareStrategies.test(s) || (comparison.test(s) && interpret))
+  )
+    return "strategyComparison";
+  if (
+    !interpret &&
+    (summary.test(s) || /daily (?:digest|report)|گزارش روزانه/u.test(s))
+  )
+    return inferred === "lessonSummary" ? inferred : "journalSummary";
+  if (inferred === "strategyGeneration" || inferred === "backtestRules")
+    return inferred;
+  if (emotion.test(s) && (interpret || attribution.test(s)))
+    return "psychology";
+  if (
+    behavior.test(s) &&
+    comparison.test(s) &&
+    risk.test(s) &&
+    /session|سشن|جلسه|جلسة|seans|sesión|сесси|时段/u.test(s)
+  )
+    return "deepBehavior";
+  if (behavior.test(s) && interpret)
+    return deep.test(s) ? "deepBehavior" : "behavior";
+  if (
+    risk.test(s) &&
+    /plan|entry|ورود|داده|حجم|entrada|تخطيط/u.test(s) &&
+    (interpret || /لازم|missing|needed|required/u.test(s))
+  )
+    return "preTrade";
+  if (interpret && /disciplin|انضباط|disiplin|дисциплин|纪律/u.test(s))
+    return "behavior";
+  if (
+    interpret &&
+    /error|mistake|breach|اشتباه|تخلف|проверь|ошиб|خطأ|错误/u.test(s)
+  )
+    return "postTrade";
+  if (interpret && /weakness|ضعف|ضعيف|debilidad|слабост|弱点/u.test(s))
+    return "playbookImprovement";
+  // A standalone request to compare groups calls for interpretation as well
+  // as any calculation in the next clause. A metric vs another stays local.
+  const [lead, next] = s.split(/[.?!؟。؛\n]/u, 2);
+  if (
+    interpret ||
+    (attribution.test(s) && why.test(s)) ||
+    (inferred === "generalChat" && comparison.test(s) && trade.test(s)) ||
+    (next?.trim() &&
+      comparison.test(lead) &&
+      !requestedMetrics(lead).length &&
+      !compareSeparator.test(lead))
+  )
+    return "tradingCoach";
+  if (explain.test(s) && risk.test(s)) return "riskExplanation";
+  if (
+    explain.test(s) ||
+    /^(?:what is (?:a |an )?|تعریف )(?:profit factor|win rate|drawdown|expectancy|ضریب سود|نرخ برد)[?؟. ]*$/u.test(
+      s,
+    )
+  )
+    return "education";
+  if (
+    (numerical.test(s) ||
+      /numerical comparisons?|statistical calculations?|محاسبات آماری/u.test(
+        s,
+      )) &&
+    inferred === "generalChat"
+  )
+    return "tradingStatistics";
+  return inferred;
+}
+
 export function classify(
   q: Signals,
   thresholds = { standard: 40, advanced: 75 },
+  version: RouterPolicy = smartRouter,
 ) {
   const s = digits(
     q.prompt
@@ -473,15 +636,32 @@ export function classify(
     q.timeframes ?? 0,
     new Set(s.match(/\b(?:m(?:1|5|15|30)|h[124]|d1|w1|[145]\s?[hm])\b/g)).size,
   );
+  const legacy = version === legacyRouter;
+  const text = legacy
+    ? s
+    : s
+        .replace(/[\u064b-\u065f]/gu, "")
+        .replace(/\s+/gu, " ")
+        .trim();
+  const fixed =
+    q.feature && q.feature !== "AI Assistant" ? defaults[q.feature] : undefined;
+  if (q.task !== undefined && !Object.hasOwn(matrix, q.task))
+    throw Error("Unknown task");
+  // Endpoints provide trusted tasks. A generic assistant hint carries no
+  // domain information and must not mask a local query or a restricted tool.
+  const hint = !legacy && q.task === "generalChat" ? undefined : q.task;
   const task =
-    q.task ??
-    (q.feature && q.feature !== "AI Assistant"
-      ? defaults[q.feature]
-      : intent(s, trades, charts, frames));
-  if (!Object.hasOwn(matrix, task)) throw Error("Unknown task");
+    hint ??
+    fixed ??
+    (legacy
+      ? intent(s, trades, charts, frames)
+      : smartIntent(text, charts, frames));
   const feature = q.feature ?? features[task] ?? "AI Assistant";
   const language = detectLanguage(s, q.language);
-  const base = matrix[task];
+  const base =
+    legacy || !fixed || !matrix[task]
+      ? matrix[task]
+      : Math.max(matrix[task], matrix[fixed]);
   const factors: string[] = [];
   let score = [0, 15, 48, 80][base];
   const add = (b: boolean, n: number, why: string) => {
@@ -492,30 +672,59 @@ export function classify(
   };
   add(charts > 1, 35, "multiple charts");
   add(frames > 1, 30, "multiple timeframes");
-  add(trades >= 30, trades >= 100 ? 30 : 12, "trade history");
-  add((q.historyBytes ?? 0) > 64000, 18, "large context");
-  add((q.strategyRules ?? 0) > 5, 20, "strategy rules");
-  add(q.reasoning === "deep" || deep.test(s), 23, "deep reasoning");
-  add(q.accuracy === "high", 15, "high accuracy");
-  add(s.length > 1200, 12, "long prompt");
-  add(language !== "en" && /[a-z]{4,}/.test(s), 4, "mixed language");
+  let safetyFloor = 1;
+  if (legacy) {
+    add(trades >= 30, trades >= 100 ? 30 : 12, "trade history");
+    add((q.historyBytes ?? 0) > 64000, 18, "large context");
+    add((q.strategyRules ?? 0) > 5, 20, "strategy rules");
+    add(q.reasoning === "deep" || deep.test(s), 23, "deep reasoning");
+    add(q.accuracy === "high", 15, "high accuracy");
+    add(s.length > 1200, 12, "long prompt");
+    add(language !== "en" && /[a-z]{4,}/.test(s), 4, "mixed language");
+  } else if (base) {
+    const inconsistent = conflict.test(text);
+    const causal =
+      (emotion.test(text) || behavior.test(text)) && attribution.test(text);
+    const complex =
+      multiFactor.test(text) ||
+      (strategies.test(text) && compareStrategies.test(text));
+    if (inconsistent || causal || complex) safetyFloor = 3;
+    else if (certainty.test(text)) safetyFloor = 2;
+    add(inconsistent, 35, "conflicting evidence");
+    add(causal, 30, "behavioral attribution");
+    add(complex, 30, "joint analysis");
+    add((q.strategyRules ?? 0) > 5, 18, "strategy rules");
+    add(q.reasoning === "deep" || deep.test(text), 27, "deep reasoning");
+    add(q.accuracy === "high", 12, "high accuracy");
+  }
   const local = base === 0 && !charts;
-  const floor = local
+  const minimum = local
     ? 0
     : Math.max(
         base,
         charts ? 2 : 1,
         charts > 1 || frames > 1 ? 3 : 1,
         q.accuracy === "high" ? 2 : 1,
+        safetyFloor,
       );
   const level = local
     ? 0
     : Math.max(
-        floor,
+        minimum,
         score >= thresholds.advanced ? 3 : score >= thresholds.standard ? 2 : 1,
       );
   return {
     task,
+    // The journal can show locally computed figures separately from prose.
+    // A conflict or a prediction presented as certain has no verified value.
+    numericMode:
+      legacy || !level || task === "translation" || rewrite.test(text)
+        ? "none"
+        : conflict.test(text) || certainty.test(text)
+          ? "unverified"
+          : requestedMetrics(text).length || calculation.test(text)
+            ? "local"
+            : "none",
     feature,
     language,
     images,
@@ -523,7 +732,7 @@ export function classify(
     trades,
     frames,
     level,
-    floor,
+    floor: legacy ? minimum : level,
     score: local ? 0 : Math.min(score, 100),
     reason: [task, ...factors].join(" · "),
     capabilities: local

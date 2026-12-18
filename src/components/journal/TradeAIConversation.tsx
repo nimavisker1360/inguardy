@@ -1,5 +1,5 @@
 "use client";
-import {AIUsageIndicator,useAiAccess,refreshCredits} from "@/components/AIUsageIndicator";
+import {AIUsageIndicator,useChatAccess,refreshCredits} from "@/components/AIUsageIndicator";
 
 import { useEffect, useState, type FormEvent } from "react";
 import { Bot, Loader2, Send, Sparkles } from "lucide-react";
@@ -23,11 +23,11 @@ function number(value: string | number | null | undefined) {
 }
 
 export function TradeAIConversation({ trade, enabled }: { trade: PrismaTradeDto; enabled: boolean }) {
-  const allowed=useAiAccess(false, "Trade Chat");
   const { language } = useLanguage();
   const fa = language === "fa";
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
+  const {allowed,canAsk,notice}=useChatAccess("Trade Chat",input);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
@@ -63,7 +63,7 @@ export function TradeAIConversation({ trade, enabled }: { trade: PrismaTradeDto;
   }, [trade.id]);
 
   async function send(content: string) {
-    if(!allowed)return;
+    if(!canAsk(content))return;
     const trimmed = content.trim();
     if (!trimmed || sending || loading || !enabled) return;
     setSending(true);
@@ -114,7 +114,7 @@ export function TradeAIConversation({ trade, enabled }: { trade: PrismaTradeDto;
 
   return (
     <section className="mt-5 overflow-hidden rounded-xl border border-violet-200 bg-gradient-to-b from-violet-50 to-white dark:border-violet-500/25 dark:from-[#17152b] dark:to-[#0b1220]" dir={fa ? "rtl" : "ltr"}>
-      <div className="px-4"><AIUsageIndicator feature="Trade Chat"/></div>
+      <div className="px-4">{notice}<AIUsageIndicator feature="Trade Chat"/></div>
       <div className="border-b border-violet-200/70 px-4 py-3 dark:border-violet-500/20">
         <div className="flex items-center gap-2 text-sm font-semibold text-slate-950 dark:text-white">
           <span className="grid h-8 w-8 place-items-center rounded-lg bg-violet-600 text-white"><Bot className="h-4 w-4" /></span>
@@ -178,7 +178,7 @@ export function TradeAIConversation({ trade, enabled }: { trade: PrismaTradeDto;
           <>
             <form onSubmit={submit} className="flex gap-2">
               <input value={input} onChange={(event) => setInput(event.target.value)} maxLength={2000} aria-label={fa ? "پاسخ به AI" : "Answer AI"} placeholder={interviewComplete ? (fa ? "سؤال یا توضیح دیگری بنویسید…" : "Ask a follow-up or add context…") : (fa ? "پاسخ خود را اینجا بنویسید…" : "Write your answer here…")} className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-violet-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white" />
-              <button type="submit" disabled={!allowed||!input.trim() || sending} className="grid w-9 shrink-0 place-items-center rounded-lg bg-violet-600 text-white disabled:opacity-50" aria-label={fa ? "ارسال" : "Send"}><Send className="h-4 w-4" /></button>
+              <button type="submit" disabled={!canAsk(input)||!input.trim() || sending} className="grid w-9 shrink-0 place-items-center rounded-lg bg-violet-600 text-white disabled:opacity-50" aria-label={fa ? "ارسال" : "Send"}><Send className="h-4 w-4" /></button>
             </form>
             {!interviewComplete ? <button type="button" onClick={() => void send(fa ? "یادم نیست؛ لطفاً با اطلاعات موجود ادامه بده." : "I don't remember; please continue with the available information.")} disabled={!allowed||sending} className="text-[11px] text-slate-500 underline disabled:opacity-50 dark:text-slate-400">{fa ? "یادم نیست؛ سؤال بعدی" : "I don't remember · next question"}</button> : null}
           </>

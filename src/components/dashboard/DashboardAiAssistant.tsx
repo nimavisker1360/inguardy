@@ -1,13 +1,11 @@
 "use client";
-import { classify } from "@/server/ai/classifier";
-import {AIUsageIndicator,useAiAccess,useLocalJournal,refreshCredits} from "@/components/AIUsageIndicator";
+import {AIUsageIndicator,useChatAccess,refreshCredits} from "@/components/AIUsageIndicator";
 
 import Image from "next/image";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { ArrowRight, Expand, LoaderCircle, MessageSquarePlus, Send, X } from "lucide-react";
 import { journalAiPrompts, useJournalAiChat } from "@/components/dashboard/useJournalAiChat";
-import { aiDailyAllowanceLabel } from "@/lib/ai-daily-limit";
 import { cn } from "@/lib/utils";
 
 type DashboardAiAssistantProps = {
@@ -25,9 +23,7 @@ export function DashboardAiAssistant({
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
   const [animatedPlaceholder, setAnimatedPlaceholder] = useState("");
-  const allowed=useAiAccess(false, "AI Assistant");
-  const local = useLocalJournal();
-  const canAsk = (prompt: string) => allowed || (local && classify({prompt}).level === 0);
+  const {canAsk,notice}=useChatAccess("AI Assistant",input);
   const { messages, loading, ask, newChat } = useJournalAiChat({ language, accountId: activeAccountId });
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -146,11 +142,11 @@ export function DashboardAiAssistant({
         >
           {loading ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <ArrowRight className={cn("h-4 w-4", isRtl && "rotate-180")} />}
         </button>
-      </form><div className="w-full max-w-[520px]"><AIUsageIndicator feature="AI Assistant"/></div>
+      </form><div className="w-full max-w-[520px]">{!open && notice}<AIUsageIndicator feature="AI Assistant"/></div>
 
       <div className="mt-3 flex max-w-[680px] flex-wrap justify-center gap-2">
         {journalAiPrompts[language].map((prompt) => (
-          <button disabled={!allowed} key={prompt} type="button" onClick={() => void askQuestion(prompt)} className="dashboard-home-chip">
+          <button disabled={!canAsk(prompt)} key={prompt} type="button" onClick={() => void askQuestion(prompt)} className="dashboard-home-chip">
             {prompt}
           </button>
         ))}
@@ -277,7 +273,7 @@ export function DashboardAiAssistant({
                   {loading ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Send className={cn("h-4 w-4", isRtl && "rotate-180")} />}
                 </button>
               </form>
-              <p className="mt-2 text-center text-xs text-slate-500 dark:text-slate-400">{aiDailyAllowanceLabel(language)}</p>
+              {notice}
               <p className="mt-2 text-center text-[10px] text-slate-400">
                 {isRtl ? "پاسخ‌ها فقط بر اساس ژورنال شما هستند و توصیه مالی محسوب نمی‌شوند." : "Answers use your journal only and are not financial advice."}
               </p>

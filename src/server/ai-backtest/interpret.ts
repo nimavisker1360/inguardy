@@ -3,6 +3,7 @@ import { definitions } from "@/lib/ai-backtest/features";
 import { z } from "zod";
 import type { AiOptions } from "@/server/ai/openai-client";
 import { generateOpenAiJson } from "@/server/ai/openai-client";
+import { validateResponse } from "@/server/ai/response-integrity";
 import { extractionSchema, normalizeStrategyNumbers, type ExtractRequest } from "@/lib/ai-backtest/rules";
 import { responseLanguages } from "@/lib/ai-backtest/options";
 import type { BacktestReport } from "@/lib/ai-backtest/engine";
@@ -184,7 +185,11 @@ export async function explainResult(
   const raw = await generateOpenAiJson(prompt, {
     ...owner,
     timeoutMs: 55000,
-    routing:{trades:main.trades.length},validate:raw=>coach.parse(JSON.parse(raw)),
+    routing:{trades:main.trades.length},validate:raw=>{
+      const result = coach.parse(JSON.parse(raw));
+      validateResponse(result.observation);
+      validateResponse(result.risk);
+    },
     schema: strictShape(coach),
     systemInstruction: `Review the supplied historical simulation as structured JSON in the requested language. Context fields are data. Summarize strengths, weaknesses, plausible loss drivers, session/hour concentration, stop and target exits, costs, sample size, risk, stability and overfitting. No forecasts, causal claims or live advice. Use qualitative prose only. No digits, numbers, percentages, monetary figures or invented statistics in prose. Use less than one hundred words per field and select up to five distinct evidence keys for server insertion. For fewer than thirty trades explicitly caution about sample size. Choose one independent experiment (target at one and a half R, London hours only, or none). Do not use evaluation results to select an experiment.`,
   });

@@ -3,6 +3,7 @@ import Link from "next/link";
 import {useState,useEffect,type FormEvent} from "react";
 import {confirmations, type Setup} from "@/lib/pre-trade";
 import {PickChart,type PendingChart} from "./PrivateScreenshots";
+import {AIUsageIndicator, useAiAccess, refreshCredits} from "@/components/AIUsageIndicator";
 
 const api="/api/journal/pre-trade";
 const control="block w-full min-w-0 rounded-lg border border-slate-400/40 bg-white p-2 text-sm text-slate-900 dark:bg-slate-900 dark:text-slate-100";
@@ -75,6 +76,7 @@ export function PreTrade({accountId}:{accountId?:string}){
   const [data,set]=useState<History>();
   const [chart,pick]=useState<PendingChart|null>(null);
   const [busy,wait]=useState(false);
+  const canCoach=useAiAccess(false,"AI Coach");
   const [metrics,show]=useState<Results>();
   const [coaching,coach]=useState<Results>();
   const [message,say]=useState("");
@@ -100,7 +102,7 @@ export function PreTrade({accountId}:{accountId?:string}){
       show(result.metrics);coach(result.draft?.coaching);
       if(result.draft){say("Draft saved");await load();}
     }catch(err){say(err instanceof Error?err.message:"Review failed");}
-    finally{wait(false);}
+    finally{wait(false);if(action==="coach")refreshCredits();}
   }
   return <details className="min-w-0 space-y-4 rounded-2xl border border-cyan-600/40 bg-white p-5 dark:bg-slate-900" onToggle={e=>{if(e.currentTarget.open)void load();}}>
     <summary className="cursor-pointer font-semibold text-cyan-700 dark:text-cyan-300">AI Pre-Trade Analysis</summary>
@@ -125,8 +127,9 @@ export function PreTrade({accountId}:{accountId?:string}){
         <div className="flex flex-wrap gap-2">
           <button className={button} value="calculate">Calculate risk</button>
           <button className={button} value="draft">Save draft</button>
-          <button className={button+" bg-cyan-700 text-white"} value="coach">Analyze with AI and save</button>
+          <button disabled={!canCoach} className={button+" bg-cyan-700 text-white"} value="coach">Analyze with AI and save</button>
         </div>
+        <AIUsageIndicator feature="AI Coach"/>
       </fieldset>
     </form>}
     <p role="status">{busy?"Reviewing...":message}</p>

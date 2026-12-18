@@ -218,7 +218,7 @@ function TaskStatus({
   onChange: (job: Summary, action: "retry" | "cancel") => void;
   pending: boolean;
 }) {
-  const allowed=useAiAccess(true, "AI Backtest");
+  const allowed=useAiAccess(true, job.kind === "explain" ? "Backtest Report" : "AI Backtest");
   return (
     <div role="status" className="space-y-2 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -262,6 +262,7 @@ export function AiBacktestWorkspace({
     offers.length ? selectOffer(initialSettings(accounts), offers[0]) : initialSettings(accounts),
   );
   const allowed=useAiAccess(true, "AI Backtest");
+  const canExplain=useAiAccess(true, "Backtest Report");
   const [dirty,setDirty]=useState(false);
   const discard=tx("تغییرات ذخیره نشده رها شوند؟","Discard unsaved changes to this backtest?");
   useLeaveGuard(dirty,discard);
@@ -1054,7 +1055,7 @@ export function AiBacktestWorkspace({
       </ol>
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_240px]">
         <main className="min-w-0 space-y-4">
-          <AIUsageIndicator feature="AI Backtest" backtest/>
+          <AIUsageIndicator feature={showForm ? "AI Backtest" : "Backtest Report"} backtest/>
           {balance&&showForm&&<section className={panel+" space-y-3"} aria-label="Run overview">
             <div className="flex flex-wrap items-center justify-between gap-2">
              <h2 className="font-semibold">{tx("پیش از اجرا","Before you run")}</h2>
@@ -1801,7 +1802,7 @@ export function AiBacktestWorkspace({
                   <button
                     className={primary}
                     type="button"
-                    disabled={pending||!allowed}
+                    disabled={pending||!canExplain}
                     onClick={() =>
                       withAction(async () => {
                         const job = await submit({ action: "explain", runId: detail.id, language: replyLanguage });

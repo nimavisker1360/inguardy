@@ -12,6 +12,7 @@ import { getActiveSubscription } from "@/lib/active-subscription";
 import { runBalance } from "./ai-backtest/allowance";
 import { audience } from "./academy/catalog";
 import { settings as costSettings } from "./ai/meter";
+import { priceRange } from "./ai/action-access";
 import { growthDays } from "@/lib/growth";
 import { personalSandbox } from "@/server/payments/whop-sandbox/personal";
 import type { Plan } from "@prisma/client";
@@ -276,6 +277,7 @@ export async function planGuide(rows: Plan[]): Promise<Guide> {
     protectedFull: !!protectedFull || current?.plan.tier === "FULL_PATH",
     growthDays,
     costs: Object.fromEntries(features.map((f) => [f, cost.config.weights[f]])),
+    costRanges: Object.fromEntries(features.map(f => [f, sandbox ? {min:1,max:1} : priceRange(f,cost.config)])),
     freeAccess: access(free),
     assessment: dna && entitled(free, "dna") ? slots.length : 0,
     placement: entitled(free, "placement") ? questions : 0,

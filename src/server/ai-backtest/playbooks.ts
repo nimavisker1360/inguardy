@@ -3,6 +3,8 @@ import {preserve,snapshot} from "@/lib/playbooks/edition"
 import { readAiAllowance } from "@/server/ai/daily-quota";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
+import { jobScope } from "./job-scope";
+import { personalSandbox } from "@/server/payments/whop-sandbox/personal";
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -87,7 +89,7 @@ export function bookFields(b: Blueprint) {
 }
 async function draft(userId: string, id: string) {
   const job = await prisma.aiBacktestJob.findFirst({
-    where: { id, userId, kind: { in: ["compose", "run"] } },
+    where: { id, ...jobScope(userId), kind: { in: ["compose", "run"] } },
     select: { id: true, kind: true, input: true, status: true, error: true, attempt: true },
   });
   if (!job) fail("This analysis is unavailable.", 404);
@@ -305,7 +307,8 @@ export async function loadForBacktest(userId: string, id: string) {
     playbookId: id,
     language: "auto",
   };
-  const requestKey = hash(["edition", edition.id, engineVersion, request.source]);
+  const sandboxOwner = personalSandbox(userId);
+  const requestKey = hash(["edition", edition.id, engineVersion, request.source, ...(sandboxOwner ? [sandboxOwner] : [])]);
   const job = await prisma.aiBacktestJob.upsert({
     where: { userId_kind_requestKey: { userId, kind: "extract", requestKey } },
     update: {},
@@ -316,7 +319,7 @@ export async function loadForBacktest(userId: string, id: string) {
       kind: "extract",
       stage: "reused",
       status: "completed",
-      input: json({ request, originalText: blueprint.description, editionId: edition.id }),
+      input: json({ request, originalText: blueprint.description, editionId: edition.id, sandboxOwner: sandboxOwner ?? undefined }),
       output: json(blueprint.extraction),
     },
     select: { id: true },
@@ -329,13 +332,13 @@ export async function history(userId: string, bookId?: string, runId?: string) {
       userId,
       strategy: { userId },
       strategyId: bookId,
-      ...(runId ? { simulations: { some: { runId } } } : {}),
+      ...(runId ? { simulations: { some: { runId, run: jobScope(userId) } } } : {}),
     },
     orderBy: { version: "desc" },
     take: 60,
     include: {
       simulations: {
-        where: { run: { userId, kind: "run", status: "completed" } },
+        where: { run: { ...jobScope(userId), kind: "run", status: "completed" } },
         orderBy: { createdAt: "desc" },
         take: 30,
         select: { runId: true, kind: true, run: { select: { input: true, createdAt: true } } },

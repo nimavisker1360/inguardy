@@ -19,6 +19,8 @@ import {
 } from "@/server/market/policy";
 import { MarketDataService } from "@/server/market/history-service";
 import { personalSandbox } from "@/server/payments/whop-sandbox/personal";
+import { checkAction } from "@/server/ai/action-access";
+import { jobScope } from "./job-scope";
 import { createHash, randomUUID } from "node:crypto";
 import { Prisma, type AiBacktestJob } from "@prisma/client";
 import { z } from "zod";
@@ -121,6 +123,11 @@ export function canRunExtraction(extraction: Extraction) {
 function jobFeature(kind:string){
   return kind==="compose"?"strategy":kind==="explain"?"explain":"backtest"
 }
+async function requireJobAction(userId: string, kind: string) {
+  if (kind === "run") return;
+  const feature = kind === "compose" ? "Create with AI" : kind === "explain" ? "Backtest Report" : "AI Backtest";
+  if (!await checkAction(userId, feature)) throw new BacktestRequestError("AI action unavailable.", 403);
+}
 async function queue(
   userId: string,
   kind: Kind,
@@ -128,6 +135,7 @@ async function queue(
   csv: string | null = null,
 ) {
   if(!await canAccessFeature(userId,jobFeature(kind))||("rules" in input&&input.rules.dataSource.kind!=="csv"&&!await canAccessFeature(userId,"history")))throw new BacktestRequestError("Feature unavailable.",403)
+  await requireJobAction(userId, kind);
   const capacity=await jobLimits(userId);const limits = await planLimits(userId);
   if(kind==="run"&&!capacity.runs)throw new BacktestRequestError("Simulation access unavailable.",403)
   if ("rules" in input)
@@ -144,6 +152,7 @@ async function queue(
   const identity =
     "rules" in input
       ? {
+          sandboxOwner: sandboxOwner ?? undefined,
           parentId: input.parentId,
           grid: input.grid || undefined,
           rules: input.rules,
@@ -168,11 +177,11 @@ async function queue(
     if (
       kind === "compose" &&
       (await tx.aiBacktestJob.count({
-        where: { userId, kind, createdAt: { gte: new Date(Date.now() - 60000) } },
+        where: { ...jobScope(userId), kind, createdAt: { gte: new Date(Date.now() - 60000) } },
       })) >= capacity.draftsPerMinute
     )
       throw new BacktestRequestError("Wait a minute before requesting another draft.", 429);
-    const active = await tx.aiBacktestJob.count({ where: { userId, status: { in: ["queued", "running"] } } });
+    const active = await tx.aiBacktestJob.count({ where: { ...jobScope(userId), status: { in: ["queued", "running"] } } });
     if (active >= (Math.min(limits.concurrent??Infinity,capacity.concurrent)))
       throw new BacktestRequestError("Please wait for an existing backtest task to finish.", 429);
     const since = new Date(Date.now() - 86_400_000);
@@ -181,7 +190,7 @@ async function queue(
       limits.ai !== undefined &&
       (await tx.aiBacktestJob.count({
         where: {
-          userId,
+          ...jobScope(userId),
           kind: { in: ["extract", "explain", "compose"] },
           OR: [{ stage: null }, { stage: { not: "reused" } }],
           createdAt: { gte: since },
@@ -286,7 +295,7 @@ export async function queueRun(userId: string, data: unknown) {
   const { extractionId, settings, strategy, reuseRunId } = parsed.data;
   let csv = parsed.data.csv;
   const extraction = await prisma.aiBacktestJob.findFirst({
-    where: { id: extractionId, userId, kind: "extract", status: "completed" },
+    where: { id: extractionId, ...jobScope(userId), kind: "extract", status: "completed" },
     select: { output: true, input: true },
   });
   if (!extraction) throw new BacktestRequestError("Review a completed strategy extraction first.", 404);
@@ -305,7 +314,7 @@ export async function queueRun(userId: string, data: unknown) {
   }
   if (!csv && reuseRunId && settings.dataSource.kind === "csv") {
     const previous = await prisma.aiBacktestJob.findFirst({
-      where: { id: reuseRunId, userId, kind: "run" },
+      where: { id: reuseRunId, ...jobScope(userId), kind: "run" },
       select: { csv: true, input: true },
     });
     const previousRules = (previous?.input as unknown as RunInput | undefined)?.rules;
@@ -364,7 +373,7 @@ export async function queueRun(userId: string, data: unknown) {
 export async function compareFrame(userId:string,id:string,timeframe:Rules["timeframe"]){
  if(!await canAccessFeature(userId,"backtest","advanced") || (await planLimits(userId)).advanced===false)
   throw new BacktestRequestError("Advanced analysis required.",403)
- const base=await prisma.aiBacktestJob.findFirst({where:{id,userId,status:"completed",kind:"run"},select:{input:true}})
+ const base=await prisma.aiBacktestJob.findFirst({where:{id,...jobScope(userId),status:"completed",kind:"run"},select:{input:true}})
  if(!base)throw new BacktestRequestError("Report unavailable.",404)
  const source=base.input as unknown as RunInput
  if(source.engineVersion!==engineVersion||source.rules.dataSource.kind!=="inguardy"||source.rules.timeframe===timeframe)
@@ -382,7 +391,7 @@ export async function optimizerAccess(userId:string){
 }
 export async function branchRun(userId: string, id: string, action: "london" | "target" | "repeat" | "optimize" | "grid" | "confirm") {
   const parent = await prisma.aiBacktestJob.findFirst({
-    where: { id, userId, kind: "run", status: "completed" },
+    where: { id, ...jobScope(userId), kind: "run", status: "completed" },
     select: { input: true, csv: true },
   });
   if (!parent) throw new BacktestRequestError("Report unavailable.", 404);
@@ -392,7 +401,7 @@ export async function branchRun(userId: string, id: string, action: "london" | "
     throw new BacktestRequestError("Review this legacy run in the current engine first.");
   if(action==="grid"||action==="confirm"){
     if(!await optimizerAccess(userId))throw new BacktestRequestError("Optimizer unavailable.",403);
-    const record=await prisma.aiBacktestJob.findFirstOrThrow({where:{id,userId},select:{output:true}});
+    const record=await prisma.aiBacktestJob.findFirstOrThrow({where:{id,...jobScope(userId)},select:{output:true}});
     const report=record.output as unknown as RunOutput;
     if(action==="confirm"){
       const choice=report.optimization?.test;
@@ -424,7 +433,7 @@ export async function branchRun(userId: string, id: string, action: "london" | "
 
 export async function queueExplanation(userId: string, runId: string, language: ExplainInput["language"]) {
   const run = await prisma.aiBacktestJob.findFirst({
-    where: { id: runId, userId, kind: "run", status: "completed" },
+    where: { id: runId, ...jobScope(userId), kind: "run", status: "completed" },
     select: { id: true },
   });
   if (!run) throw new BacktestRequestError("This completed test is unavailable.", 404);
@@ -434,7 +443,7 @@ export async function queueExplanation(userId: string, runId: string, language: 
 export async function listJobs(userId: string) {
   return prisma.aiBacktestJob
     .findMany({
-      where: { userId, kind: { in: ["extract", "run"] } },
+      where: { ...jobScope(userId), kind: { in: ["extract", "run"] } },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: 40,
       select: { ...summarySelect, input: true },
@@ -459,10 +468,17 @@ export async function listJobs(userId: string) {
 }
 
 export async function changeJob(userId: string, id: string, action: "cancel" | "retry") {
+  if (action === "retry") {
+    const target = await prisma.aiBacktestJob.findFirst({
+      where: { id, ...jobScope(userId) }, select: { kind: true },
+    });
+    if (!target) throw new BacktestRequestError("This task is unavailable.", 404);
+    await requireJobAction(userId, target.kind);
+  }
   const capacity=await jobLimits(userId); const limits = await planLimits(userId);
   await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`ai-backtest:${userId}`}, 0))`;
-    const job = await tx.aiBacktestJob.findFirst({ where: { id, userId }, select: summarySelect });
+    const job = await tx.aiBacktestJob.findFirst({ where: { id, ...jobScope(userId) }, select: summarySelect });
     if (!job) throw new BacktestRequestError("This task is unavailable.", 404);
     if (action === "retry") {
       if(!await canAccessFeature(userId,jobFeature(job.kind),undefined,tx))throw new BacktestRequestError("Feature unavailable.",403)
@@ -476,7 +492,7 @@ export async function changeJob(userId: string, id: string, action: "cancel" | "
       }
       if (!["failed", "cancelled"].includes(job.status) || job.attempt >= 3)
         throw new BacktestRequestError("This task cannot be retried. Create a revised test.", 409);
-      const active = await tx.aiBacktestJob.count({ where: { userId, status: { in: ["queued", "running"] } } });
+      const active = await tx.aiBacktestJob.count({ where: { ...jobScope(userId), status: { in: ["queued", "running"] } } });
       if (active >= (Math.min(limits.concurrent??Infinity,capacity.concurrent)))
         throw new BacktestRequestError("Please wait for an existing backtest task to finish.", 429);
     }
@@ -501,7 +517,7 @@ export async function readJob(
   },
 ) {
   const job = await prisma.aiBacktestJob.findFirst({
-    where: { id, userId },
+    where: { id, ...jobScope(userId) },
     select: { ...summarySelect, input: true, output: true },
   });
   if (!job) throw new BacktestRequestError("This task is unavailable.", 404);
@@ -709,7 +725,8 @@ export async function processNextBacktestJob() {
     };
     let output: unknown;
     const stamp=(job.input as {sandboxOwner?:string}).sandboxOwner;
-    if(stamp && personalSandbox(job.userId)!==stamp)throw Error("Sandbox session ended");
+    context.sandboxOwner = stamp ?? null;
+    if(personalSandbox(job.userId)!==(stamp ?? null))throw Error("Sandbox session changed");
     const required=jobFeature(job.kind)
     if(job.kind==="compose"&&(job.input as unknown as ComposeInput).bookId&&!await canAccessFeature(job.userId,'strategy','advanced'))throw new BacktestRequestError("Revising a strategy requires advanced generation.",403)
     if(!await canAccessFeature(job.userId,required)||!(await jobLimits(job.userId)).concurrent) throw new BacktestRequestError("Feature unavailable",403)
@@ -742,7 +759,7 @@ export async function processNextBacktestJob() {
         rules.dataSource.kind === "inguardy" ? await MarketDataService.shared(rules, job.userId) : null;
       const parent = !request.alternate && request.parentId
         ? await prisma.aiBacktestJob.findFirst({
-            where: { userId: job.userId, id: request.parentId, status: "completed", kind: "run" },
+            where: { ...jobScope(job.userId), id: request.parentId, status: "completed", kind: "run" },
             select: { output: true },
           })
         : null;
@@ -868,7 +885,7 @@ export async function processNextBacktestJob() {
       await advance("explaining_result");
       const { runId, language } = job.input as unknown as ExplainInput;
       const run = await prisma.aiBacktestJob.findFirst({
-        where: { id: runId, userId: job.userId, kind: "run", status: "completed" },
+        where: { id: runId, ...jobScope(job.userId), kind: "run", status: "completed" },
         select: { input: true, output: true },
       });
       if (!run?.output) throw new Error("The completed run is unavailable.");

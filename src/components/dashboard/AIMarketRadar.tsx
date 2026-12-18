@@ -22,7 +22,6 @@ import { useEffect, useMemo, useState } from "react";
 import { TradingViewAdvancedChart } from "@/components/dashboard/TradingViewAdvancedChart";
 import { SmartAIChart } from "@/components/market-radar/SmartAIChart";
 import { Button } from "@/components/ui/button";
-import { aiDailyAllowanceLabel } from "@/lib/ai-daily-limit";
 import { readHistoricalCsv } from "@/lib/historical-csv";
 import type { ChartTimeframe } from "@/lib/chart-analysis";
 import { useLanguage } from "@/lib/language-context";
@@ -84,11 +83,6 @@ type ZonesResponse = {
 type ZonesApiResponse =
   | (ZonesResponse & {
       ok: true;
-      analysisAccess?: {
-        aiAnalysisEnabled: boolean;
-        hasUsedFreeAnalysis: boolean;
-        canAnalyze: boolean;
-      };
     })
   | {
       ok: false;
@@ -180,8 +174,6 @@ const COPY = {
     strong: "Strong",
     medium: "Medium",
     weak: "Weak",
-    freeAnalysisAvailable: "You can run 1 free AI analysis. Upgrade to Pro for daily AI access.",
-    freeAnalysisUsed: "You have used your free AI analysis. Upgrade to Pro for daily AI access.",
     educational: "Educational only. Not financial advice or a buy/sell signal. TradingView is unchanged and not scraped.",
     tabs: {
       summary: "Summary",
@@ -228,8 +220,6 @@ const COPY = {
     strong: "قوی",
     medium: "متوسط",
     weak: "ضعیف",
-    freeAnalysisAvailable: "یک تحلیل رایگان دارید. برای دسترسی روزانه به هوش مصنوعی، اشتراک Pro را فعال کنید.",
-    freeAnalysisUsed: "تحلیل رایگان خود را استفاده کرده‌اید. برای دسترسی روزانه به هوش مصنوعی، اشتراک Pro را فعال کنید.",
     educational: "این تحلیل آموزشی است و توصیه مالی یا سیگنال خرید و فروش نیست. چارت TradingView تغییر نمی کند و از آن داده خوانده نمی شود.",
     tabs: {
       summary: "خلاصه",
@@ -509,15 +499,11 @@ function formatCopilotJournal({
 }
 
 export function AIMarketRadar({
-  aiAnalysisEnabled,
-  hasUsedFreeAnalysis: initialHasUsedFreeAnalysis,
   providerAnalysisAvailable,
 }: {
-  aiAnalysisEnabled: boolean;
-  hasUsedFreeAnalysis: boolean;
   providerAnalysisAvailable: boolean;
 }) {
-  const { language } = useLanguage();const allowed=useAiAccess(false, "Market Radar");
+  const { language } = useLanguage();const allowed=useAiAccess(false, "Market Zones");
   const copy = COPY[language];
   const [selectedSymbol, setSelectedSymbol] = useState("OANDA:XAUUSD");
   const [selectedTimeframe, setSelectedTimeframe] = useState("60");
@@ -529,11 +515,9 @@ export function AIMarketRadar({
   const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
   const [message, setMessage] = useState("");
   const [copied, setCopied] = useState(false);
-  const [hasUsedFreeAnalysis, setHasUsedFreeAnalysis] = useState(initialHasUsedFreeAnalysis);
   const [hasHydratedStoredState, setHasHydratedStoredState] = useState(false);
   const [historicalFile, setHistoricalFile] = useState<File | null>(null);
   const [historyAuthorized, setHistoryAuthorized] = useState(false);
-  const canRequestAnalysis = aiAnalysisEnabled || !hasUsedFreeAnalysis;
   const historicalResult = zonesResult?.marketDataProviderConfigured === false;
   const direction = language === "fa" ? "rtl" : "ltr";
 
@@ -589,11 +573,7 @@ export function AIMarketRadar({
   async function requestZones(action: CopilotActionKey) {
     setActiveAction(action);
 
-    if (!canRequestAnalysis) {
-      setStatus("error");
-      setMessage(copy.freeAnalysisUsed);
-      return;
-    }
+    if (!allowed) return;
 
     setStatus("loading");
     setMessage("");
@@ -642,11 +622,6 @@ export function AIMarketRadar({
       });
       setResultTab(action === "journal" ? "journal" : action === "zones" || action === "sr" ? "zones" : action === "bullish" || action === "bearish" ? "scenarios" : "summary");
 
-      if (data.analysisAccess) {
-        setHasUsedFreeAnalysis(data.analysisAccess.hasUsedFreeAnalysis);
-      } else if (!aiAnalysisEnabled) {
-        setHasUsedFreeAnalysis(true);
-      }
       setStatus("idle");
     } catch (error) {
       setStatus("error");
@@ -763,7 +738,7 @@ export function AIMarketRadar({
         </div>
       </section>
 
-      <AIUsageIndicator feature="Market Radar"/>
+      <AIUsageIndicator feature="Market Zones"/>
       <section className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_440px] xl:items-start">
         <div className="min-w-0 rounded-lg border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-[#0F172A]">
           <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -832,12 +807,6 @@ export function AIMarketRadar({
             <CompactMetric title={copy.timeframe} value={selectedTimeframeLabel} />
           </div>
 
-          <div className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs leading-5 text-amber-800 dark:text-amber-100">
-            <div className="flex items-start gap-2">
-              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{aiAnalysisEnabled ? aiDailyAllowanceLabel(language) : hasUsedFreeAnalysis ? copy.freeAnalysisUsed : copy.freeAnalysisAvailable}</span>
-            </div>
-          </div>
 
           <div className="mt-3 space-y-2 rounded-lg border border-slate-200 p-3 text-xs dark:border-slate-800">
             <label className="block font-semibold">
@@ -867,7 +836,7 @@ export function AIMarketRadar({
                   type="button"
                   variant={action.key === "full" ? "default" : "outline"}
                   onClick={() => requestZones(action.key)}
-                  disabled={status === "loading" || !allowed|| !canRequestAnalysis || (historicalFile ? !historyAuthorized : !providerAnalysisAvailable)}
+                  disabled={status === "loading" || !allowed || (historicalFile ? !historyAuthorized : !providerAnalysisAvailable)}
                   className={cn(
                     "h-auto min-h-9 justify-center gap-1.5 rounded-lg px-2 py-2 text-[11px] font-bold leading-4",
                     activeAction === action.key && action.key !== "full"

@@ -5,6 +5,7 @@ import { buildTradeCoachComparison, coachActionText, type CoachRow, type Compari
 import { generateOpenAiJson } from "@/server/ai/openai-client";
 
 const tradeInclude = {
+  account: { select: { currency:true, balance:true } },
   strategyReview: { include: { strategy: true } },
   checklists: { include: { answers: true } },
 } satisfies Prisma.TradeInclude;

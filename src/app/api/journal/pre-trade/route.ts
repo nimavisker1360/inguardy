@@ -4,6 +4,7 @@ import {getCurrentUserId,unauthorizedResponse} from "@/lib/server-auth";
 import {requireFeatureAccess,subscriptionAccessResponse} from "@/lib/subscription";
 import {setupSchema} from "@/lib/pre-trade";
 import {reviewSetup,coachSetup} from "@/server/ai/pre-trade";
+import {integrityReply} from "@/server/ai/integrity-language";
 import {aiQuotaResponse} from "@/server/ai/daily-quota";
 import {billedRequest} from "@/server/ai/meter";
 import {hasChartRoom,boundedForm,chartFile,chartRoot,InvalidChart} from "@/server/private-chart";
@@ -34,6 +35,8 @@ export async function POST(req:Request){
     const metrics=await reviewSetup(userId,setup);
     if(!metrics) return reply({error:"Account or playbook unavailable"},404);
     if(action==="calculate") return reply({metrics});
+    if(action==="coach" && metrics.integrity.status!=="VERIFIED")
+      return reply({error:integrityReply(metrics.integrity,"en"),integrity:metrics.integrity},422);
     const file=form.get("file");
     const limit=file?(await requireFeatureAccess(userId,"screenshots")).limits.maxScreenshots:null;
     const bytes=file?await chartFile(file):null;

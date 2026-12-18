@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>اینگاردی | ارزیابی مسیریاب</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f4;color:#132f34;font:15px/1.95 Tahoma,Arial,sans-serif}
+main,header>div{max-width:1210px;margin:auto;padding:24px 30px}header{background:#0d2e35;color:white;border-top:5px solid #5ed4af}header small{color:#a2e7d4}header p{color:#dbe9e7;margin:6px 0}h1{font-size:clamp(24px,4vw,35px);line-height:1.45;margin:18px 0 8px}h2{font-size:19px;margin:0 0 10px}h3{font-size:15px}p{margin:6px 0 12px}.line,.row,.legend{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.line{justify-content:space-between}.brand{letter-spacing:3px;color:#96eed3}a{color:#096a59;text-underline-offset:4px}button,input,select{font:inherit;color:inherit;border:1px solid #bdcecb;border-radius:9px;background:white;padding:6px 14px;max-width:100%}button,select{cursor:pointer}button[aria-pressed=true]{background:#114a4d;border-color:#114a4d;color:white}button:hover{border-color:#057769}button:focus-visible,select:focus,input:focus{outline:3px solid #ffbe69}.card,article{padding:20px;background:#fff;border:1px solid #dce6e3;border-radius:16px;min-width:0}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:20px 0}.grid b{display:block;font:700 28px/1.7 Arial;text-align:right;direction:ltr;font-variant-numeric:tabular-nums}.grid small,.note{color:#526966;font-size:13px}.good{color:#067359}.bad{color:#a74a0c}article{margin-bottom:18px}.legend{font-size:13px;gap:18px}.legend span:before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--c);margin-left:6px}.plot{margin-top:15px;display:grid;grid-template-columns:1fr 1fr;gap:26px}.bar{display:flex;direction:ltr;height:14px;border-radius:5px;overflow:hidden;background:#edf1f0}.bar i{display:block;width:var(--w);background:var(--c)}.plot .line{margin:7px 0 3px;font-size:13px}.scroller{overflow:auto;max-height:540px}table{border-collapse:separate;border-spacing:0;width:100%;font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}td,th{padding:10px 12px;border-bottom:1px solid #dfebe7;text-align:right}th{position:sticky;top:0;background:#e8f1ef;color:#345b54}tr.hot td{background:#e0f6ee;color:#095344;font-weight:bold}tr:hover td{background:#fbf5da}td{direction:ltr}.tag{font-size:12px;border-radius:8px;background:#24484c;padding:3px 12px}.call{border-right:4px solid #e4a545;padding:10px 14px;background:#fff6e5;color:#6a471c;font-size:14px;margin:14px 0}nav{margin:18px 0}.ltr{direction:ltr;text-align:left}footer{margin-bottom:40px}.legend i{font-style:normal}#detail{white-space:pre-line;overflow-wrap:anywhere}.sep{border-top:1px solid #dde8e4;margin-top:15px;padding-top:12px}bdi{unicode-bidi:isolate}
+@media(max-width:760px){main,header>div{padding:18px 13px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}article,.card{padding:13px}.grid b{font-size:23px}.plot{grid-template-columns:1fr;gap:12px}button,input,select{font-size:13px;padding:6px 9px}body{font-size:14px}.line{gap:6px}}@media print{.scroller{max-height:none;overflow:visible}table{font-size:9px}td,th{padding:3px}button{display:none}article{break-inside:avoid}}
+</style></head><body>
+<header><div><div class="line"><strong class="brand">INGUARDY</strong><span class="tag">مرحلهٔ ۴ · ۱۸ دسامبر ۲۰۲۶</span></div>
+<h1>هزینه و کیفیت انتخاب مدل</h1><p>۹۰ پاسخ ذخیره‌شده · ۳۰ سناریو · سه مدل · هفت زبان</p>
+<small>بازپخش آفلاین با هزینهٔ جدید صفر دلار و بدون کسر اعتبار مشتری</small></div></header>
+<main>
+<div class="line"><strong>مبنای مقایسه</strong><div class="row"><button data-group="matched" aria-pressed="true">۲۹ درخواست مشترک</button><button data-group="guarded_model_only" aria-pressed="false">۲۴ درخواست پس از بررسی ورودی</button></div></div>
+<div id="kpis" class="grid" aria-live="polite"></div>
+<div class="call" id="verdict"></div>
+<article><div class="line"><h2>شش روش روی دادهٔ یکسان</h2><div class="legend" dir="ltr"><span style="--c:#0b907d">Luna</span><span style="--c:#4271be">Sol</span><span style="--c:#ac5c2a">Astra</span></div></div>
+<div class="plot"><div><h3>توزیع مدل‌ها به درصد</h3><div id="mix"></div></div><div><h3>هزینهٔ ۱۰هزار درخواست به دلار</h3><div id="cost"></div></div></div>
+<div class="sep scroller" id="compare"></div>
+<p class="note">زمان‌ها برحسب میلی‌ثانیه و هزینه‌ها به دلارند. اعتبار فرضی با تحویل مستقل و موفق هر پاسخ محاسبه شده است. مرجع اقتصادی پاسخ واجد شرایط را پس از مشاهدهٔ نمره و هزینه انتخاب می‌کند.</p></article>
+<article><h2>بازبینی سناریوها</h2><select id="case" aria-label="سناریو"></select><div id="detail"></div>
+<p class="note">۵ پاسخ رفع ابهام اجرا و بررسی شدند و نمرهٔ کیفیت مدل نگرفتند. تولید برنامه با مدل در سناریوی ۲۴ مجوز ندارد. برنامهٔ تمرینی Full Path در دسترس است.</p></article>
+<article><h2>آزمون مسیرهای جدید</h2><p>در ۵۸۸ درخواست مصنوعی، ۵۳۹ مسیر و ۴۹۰ برچسب دقیق درست بودند. برای این نمونه‌ها پاسخ واقعی یا نمرهٔ کیفیت مدل نداریم.</p><div id="groups" class="scroller"></div>
+<p class="note">آزمون گروهی روی ۱۴ نوع وظیفه اجرا شد. مسیریاب‌های ثابت قبلاً به مجموعهٔ تاریخی دسترسی داشته‌اند. ارزیابی مستقل کیفیت مدل هنوز انجام نشده است.</p></article>
+<article><div class="line"><h2>پوشش ۴۳ وظیفه</h2><input type="search" id="search" placeholder="جست‌وجوی شناسهٔ وظیفه" aria-label="جست‌وجوی وظیفه"></div>
+<p class="note">ستون‌های دسترسی بر اساس شبیه‌سازی سیاست هستند. اجرای زنده تأیید نشده است.</p><div id="access" class="scroller"></div></article>
+<footer class="row"><a href="ai-router-optimized-audit-fa.md">گزارش فارسی</a><a href="ai-router-before-after.csv">مقایسهٔ CSV</a><a href="ai-router-access-matrix.csv">ماتریس دسترسی</a><a href="ai-router-quality-report.json">دادهٔ کامل JSON</a></footer>
+</main>
+<script>
+const data=__DATA__;
+const $=id=>document.getElementById(id), n=(x,k=2)=>x.toFixed(k), labels=['Luna ثابت','Sol ثابت','Astra ثابت','مسیریاب قبلی','مسیریاب بهینه','مرجع اقتصادی'];
+function table(id,columns,rows,highlight=-1){
+ const tbl=document.createElement('table'), head=tbl.createTHead().insertRow();
+ columns.forEach(c=>{const th=document.createElement('th'); th.textContent=c;head.append(th)});
+ const body=tbl.createTBody();rows.forEach((r,i)=>{const tr=body.insertRow();if(i===highlight)tr.className='hot';r.forEach(c=>tr.insertCell().textContent=c)});$(id).replaceChildren(tbl);
+}
+const bar=(w,c)=>'<i style="--w:'+w+'%;--c:'+c+'"></i>';
+function show(group){
+ document.querySelectorAll('button[data-group]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.group===group));
+ const r=data.comparison.filter(a=>a.cohort===group), a=r[3],b=r[4];
+ $('kpis').innerHTML=[['کیفیت از ۱۰۰',n(b.quality),n(a.quality),b.quality>=97],['هزینه در ۱۰هزار','$'+n(b.per10000USD),'$'+n(a.per10000USD),b.per10000USD<=10],['خطای بحرانی',b.criticalErrors,a.criticalErrors,!b.criticalErrors],['انتخاب اقتصادی',n(b.economicAccuracyPct)+'%',n(a.economicAccuracyPct)+'%',b.economicAccuracyPct>=80]].map(([key,v,p,ok])=>'<div class="card">'+key+'<b class="'+(ok?'good':'bad')+'">'+v+'</b><small>قبلی <bdi>'+p+'</bdi> · '+(ok?'قبول':'زیر هدف')+'</small></div>').join('');
+ $('verdict').textContent='کاهش هزینه نسبت به نسخهٔ قبلی '+n(100*(1-b.totalUSD/a.totalUSD))+'٪ است. سقف ۱۰ دلار و حداقل تطابق اقتصادی ۸۰٪ محقق نشدند. در آزمون جداگانهٔ قالب گفت‌وگوی کیفی، '+b.journalStressRejected+' متن قدیمی از '+b.requests+' متن رد شد.';
+ const max=Math.max(...r.map(x=>x.per10000USD));
+ const line=(i,t,bars)=>'<div class="line"><span>'+labels[i]+'</span><bdi dir="ltr">'+t+'</bdi></div><div class="bar">'+bars+'</div>';
+ $('mix').innerHTML=r.map((x,i)=>line(i,[x.lunaPct,x.solPct,x.astraPct].map(v=>n(v,1)).join(' / '),bar(x.lunaPct,'#0b907d')+bar(x.solPct,'#4271be')+bar(x.astraPct,'#ac5c2a'))).join('');
+ $('cost').innerHTML=r.map((x,i)=>line(i,'$'+n(x.per10000USD),bar(x.per10000USD*100/max,i===4?'#087663':'#708b99'))).join('');
+ table('compare',['روش','کیفیت','دقت عددی ٪','بحرانی','توهم ٪','هزینهٔ کل','۱۰۰۰','۱۰هزار','میانگین','P95','اقتصادی ٪','اعتبار فرضی'],r.map((x,i)=>[labels[i],n(x.quality),n(x.numericalAccuracyPct),x.criticalErrors,x.hallucinationPct,n(x.totalUSD,7),n(x.per1000USD,4),n(x.per10000USD),n(x.meanMs,1),x.p95Ms,n(x.economicAccuracyPct),x.simulatedCreditsIfDelivered]),4);
+}
+function selectCase(){
+ const s=data.scenarios[$('case').selectedIndex],detail=$('detail');detail.replaceChildren();
+ const lines=[s.question,s.disposition==='blocked'?'مسدود به دلیل مجوز · صفر اعتبار':s.local?s.local.text:'مدل قبلی و جدید به‌ترتیب '+s.previous.selected+' و '+s.optimized.selected];
+ lines.forEach(l=>{let p=document.createElement('p');p.dir='auto';p.textContent=l;detail.append(p)});
+ const node=document.createElement('div');node.id='caseTable';node.className='scroller';detail.append(node);
+ table('caseTable',['پاسخ آرشیو','کیفیت','صلاحیت','دلار','زمان ms'],Object.entries(s.responses).sort().map(([m,v])=>[m,v.quality,v.qualified?'قبول':'رد',n(v.usd,7),v.latencyMs]));
+}
+function access(){
+ const rows=data.access.filter(x=>x.feature.toLowerCase().includes($('search').value.trim().toLowerCase()));
+ table('access',['شناسه','پاسخ آرشیوی','مجاز از ۱۵','Coach','Full Path'],rows.map(x=>[x.feature,x.archiveN,x.allowedProfiles,x.coach,x.full]));
+}
+document.querySelectorAll('button[data-group]').forEach(b=>b.onclick=()=>show(b.dataset.group));show('matched');
+data.scenarios.forEach(s=>$('case').add(new Option(s.id+' · '+s.task+' · '+s.disposition)));$('case').value=$('case').options[25].value;$('case').onchange=selectCase;selectCase();
+table('groups',['گروه','نمونه','برچسب درست','مسیر درست','هر دو'],Object.entries(data.groups).map(([k,v])=>[k,v.n,v.taskCorrect,v.routeCorrect,v.both]));$('search').oninput=access;access();
+</script></body></html>

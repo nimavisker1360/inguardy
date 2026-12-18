@@ -2,6 +2,7 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AIRoutingSimulator } from "../src/components/admin/AIRoutingSimulator";
+import { RouterMatrix } from "../src/components/admin/RouterMatrix";
 import assert from "node:assert/strict";
 import { journalPeriod, journalZone, InvalidJournalPeriod } from "../src/server/ai/journal-period";
 import { chatText, localAnswer, replyInstruction, languageNames } from "../src/server/ai/journal-language";
@@ -25,6 +26,8 @@ import {
 import {
   price,
   costConfig,
+  legacyRouter,
+  smartRouter,
   costHold,
   imageQuote,
   metered,
@@ -284,7 +287,8 @@ const prompts: Record<string, string[]> = {
 for (const [task, examples] of Object.entries(prompts))
   for (const [i, prompt] of examples.entries())
     test(task + " | " + prompt, () => {
-      const c = classify({ prompt });
+      // These historical comparison prompts relied on trade count alone.
+      const c = classify({ prompt }, undefined, task === "deepBehavior" ? legacyRouter : undefined);
       assert.equal(c.task, task);
       assert.equal(c.language, ["en","fa","tr","ar","es","ru","zh"][i]);
       assert.equal(
@@ -308,10 +312,100 @@ const elevated = {
   reasoning: "deep" as const,
 };
 const high = decide(elevated);
-test("quality qualified chain", () =>
-  assert.deepEqual(high.fallback, [sol, luna]));
-test("chart quality floor", () =>
-  assert.deepEqual(decide({ task: "standardChart", trades: 150 }).fallback, [
+const rollback = { config: { ...config, routerPolicy: legacyRouter } } as const;
+test("the admin policy selector, simulator and shadow use the same version", () => {
+  const draft = costConfig.parse(rollback.config);
+  const html = renderToStaticMarkup(createElement(RouterMatrix, { draft, patch() {} }));
+  assert.ok(html.includes(smartRouter) && html.includes(legacyRouter));
+  assert.equal(costConfig.safeParse({ ...config, routerPolicy: "future" }).success, false);
+  for (const version of [smartRouter, legacyRouter] as const) {
+    const d = previewRoutes({ prompt: "", maxOutput: 90, ...elevated },
+      { ...access, config: { ...config, routerPolicy: version } }, [...modelIds]);
+    assert.equal(d.policyVersion, version);
+    assert.equal(d.executable.policyVersion, version);
+    assert.equal(shadowRecord(d, sol).policyVersion, version);
+    assert.equal(d.selected, version === legacyRouter ? astra : sol);
+  }
+});
+test("neither data volume nor prompt padding changes eligibility for any task", () => {
+  for (const task of groups.flatMap(g => g.split(" ")) as Task[]) {
+    const d = decide({ task });
+    for (const n of [29, 30, 99, 100, 100000]) {
+      const large = decide({ task, trades: n, historyBytes: 90000, prompt: "note ".repeat(3000) });
+      assert.equal(large.score, d.score, task);
+      assert.equal(large.selected, d.selected, task);
+      assert.equal(large.band, d.band, task);
+      assert.equal(large.floor, d.level);
+    }
+  }
+  assert.equal(decide({ prompt: "Compare 500 trades by behavior" }).selected, sol);
+  assert.equal(decide({ prompt: "خلاصه ژورنال ۸۰۰ معامله BTCUSD" }).selected, luna);
+  assert.equal(decide({ prompt: "Analyze 1500 trades" }).selected, sol);
+  assert.equal(decide({ prompt: "x".repeat(5000) }, { config: { ...config, maxInput: 5000 } }).decision, "request-size");
+});
+test("local arithmetic never consumes a budget or a credit, even with a generic hint", () => {
+  for (const prompt of [
+    "Compare win rate in May vs June", "Count trades last month", "Calculate position size for EURUSD",
+    "حجم معامله را حساب کن", "محاسبه افت سرمایه", "Profit factor for my last 300 trades",
+    "Calculate the variance", "Risk/reward for gold", "Compare 28% and 35%", "统计交易笔数",
+    "Monthly profit factor", "Calculate lot size", "Statistical calculations", "محاسبات آماری",
+  ]) {
+    const d = decide({ prompt, task: "generalChat", accuracy: "high", reasoning: "deep" },
+      { credits: 0, budget: 0, available: [], paused: true });
+    assert.equal(d.selected, "LOCAL", prompt);
+    assert.equal(d.decision, "allowed");
+    assert.equal(d.requiredCredits + d.hold! + d.estimatedUsd!, 0);
+    assert.deepEqual(d.fallback, []);
+  }
+});
+test("mixed requests preserve the explanation and safety floor without hints", () => {
+  for (const [prompt, model] of [
+    ["Explain my win rate yesterday", luna],
+    ["لخّص يوم التداول واذكر نسبة الفوز", luna],
+    ["Simplify this text about profit factor", luna],
+    ["Review my trading week and calculate drawdown", sol],
+    ["نرخ برد این ماه را تحلیل کن", sol],
+    ["What does my risk/reward mean?", sol],
+    ["Analyze strategy performance", sol],
+    ["Give feedback on my profit factor and recent losses", sol],
+    ["Explain the impact of fear on my entries", astra],
+    ["Review conflicting account totals and verify net P&L", astra],
+    ["Analyze multi-factor interactions between signal quality and risk", astra],
+    ["Optimize an advanced strategy", astra],
+    ["Compare complex strategies by their trade-offs", astra],
+  ] as const) assert.equal(decide({ prompt }).selected, model, prompt);
+});
+test("minimum quality survives custom thresholds, model outages, credits and budget", () => {
+  const cfg = costConfig.parse({ ...config, complexity: { standard: 70, advanced: 99 } });
+  const conflict = { prompt: "Audit inconsistent balances", task: "postTrade" as const };
+  assert.equal(decide(conflict, { config: cfg, available: [sol, luna] }).decision, "unavailable");
+  assert.equal(decide({ task: "education", feature: "Trade Review" }).selected, sol);
+  assert.equal(decide({ task: "weeklyReport" }, { available: [luna] }).decision, "unavailable");
+  assert.equal(decide({ task: "psychology" }, { config: cfg, budget: 0.01 }).decision, "budget");
+  assert.equal(decide({ task: "deepBehavior" }, { credits: 0 }).decision, "credits");
+  assert.equal(decide({ task: "postTrade", reasoning: "deep" }, { available: [sol] }).decision, "unavailable");
+  assert.equal(decide({ task: "postTrade", reasoning: "deep" }, { config: cfg }).selected, sol);
+  assert.equal(decide({ task: "deepBehavior" }, { rights: { ...rights, behavior: { mode: "basic" } } }).decision, "subscription");
+  assert.equal(decide({ task: "growthPlan", feature: "AI Assistant" }).decision, "subscription");
+});
+test("least quoted eligible model wins, independently of model order and credit prices", () => {
+  const q = { prompt: "Hello", maxOutput: 10, bytes: (id: string) => id === luna ? 12000 : 100 };
+  const d = route(q, access);
+  assert.ok(d.comparison[0].estimatedUsd! > d.comparison[1].estimatedUsd!);
+  assert.equal(d.selected, sol);
+  assert.deepEqual(d.fallback, []);
+  const priceBook = { weights: config.weights, modelWeights: {
+    "AI Assistant": { [luna]: 2, [sol]: 4, [astra]: 5 },
+  } };
+  assert.equal(route(q, { ...access, priceBook, credits: 2 }).selected, luna);
+  assert.equal(route(q, { ...access, priceBook, credits: 1 }).decision, "credits");
+  const cfg = costConfig.parse({ ...config, allowedModels: { "AI Assistant": [astra, sol] } });
+  assert.equal(decide({}, { config: cfg }).selected, sol);
+});
+test("legacy quality qualified chain", () =>
+  assert.deepEqual(decide(elevated, rollback).fallback, [sol, luna]));
+test("legacy chart quality floor", () =>
+  assert.deepEqual(decide({ task: "standardChart", trades: 150 }, rollback).fallback, [
     sol,
   ]));
 test("Astra only for combined evidence", () =>
@@ -332,9 +426,9 @@ test("complex rules", () =>
       .selected,
     astra,
   ));
-test("mixed text", () =>
+test("legacy mixed text", () =>
   assert.match(
-    decide({ prompt: "ژورنال EURUSD را خلاصه کن" }).reason,
+    decide({ prompt: "ژورنال EURUSD را خلاصه کن" }, rollback).reason,
     /mixed/,
   ));
 test("unavailable", () =>
@@ -429,7 +523,8 @@ for (const [n, v] of [
   [503, true],
 ] as const)
   test("provider " + n, () => assert.equal(retryable(n, "http"), v));
-for (const kind of ["timeout", "invalid", "network"])
+test("invalid output is terminal", () => assert.ok(!retryable(200, "invalid")));
+for (const kind of ["timeout", "network"])
   test(kind, () => assert.ok(retryable(null, kind)));
 for (const text of ["", " ", "[]", "{}", "true", "broken", "null"])
   test("reject " + JSON.stringify(text), () =>
@@ -578,7 +673,7 @@ for (const [lang,prompt,label] of [
   if(lang!=="en") assert.notEqual(chatText(lang,"limit"),chatText("en","limit"));
 });
 
-const weighted = costConfig.parse({...config, modelWeights:{
+const weighted = costConfig.parse({...config, routerPolicy:legacyRouter, modelWeights:{
   "AI Assistant":{[luna]:1,[sol]:2,[astra]:5},
   "Trade Review":{[sol]:3},
 }});
@@ -593,7 +688,7 @@ test("feature/model policy changes the eligible chain and exact hold in credits"
   assert.equal(decide({task:"winRate"},{config:weighted}).requiredCredits,0);
   assert.equal(decide(elevated,{config:weighted,trial:true,credits:1}).requiredCredits,1);
   assert.equal(decide(elevated,{config:weighted,priceBook:config}).requiredCredits,1);
-  assert.equal(decide(elevated,{config,priceBook:weighted,credits:5}).requiredCredits,5);
+  assert.equal(decide(elevated,{...rollback,priceBook:weighted,credits:5}).requiredCredits,5);
 });
 test("administrator model price validation",()=>{
   for(const row of [{unknown:1},{[luna]:-1},{[sol]:0},{[sol]:1.5},{[astra]:1001}])
@@ -615,7 +710,7 @@ test("shadow and control center show blocked and enabled alternatives separately
 });
 
 test("complexity thresholds and feature-specific restrictions preserve task floors",()=>{
-  const custom=costConfig.parse({...config,complexity:{standard:20,advanced:60},
+  const custom=costConfig.parse({...rollback.config,complexity:{standard:20,advanced:60},
     allowedModels:{"AI Assistant":[sol,astra]},
     matrix:{"AI Assistant":{[sol]:{standard:3},[astra]:{advanced:5}}}});
   const a={config:custom,credits:10};

@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { verifyCandles } from "./data-integrity";
+import { responseRules, validateResponse } from "./response-integrity";
 import {invalidResult} from './meter'
 import { generateOpenAiJson } from "@/server/ai/openai-client";
 import { AiQuotaError } from "@/server/ai/daily-quota";
@@ -156,10 +158,11 @@ async function explainMarketZonesWithGemini({
   historical: boolean;
 }) {
   const prompt = buildZonesPrompt({ symbol, timeframe, result, historical });
-  const responseText = await generateOpenAiJson(prompt, { feature:"Market Zones", validate:parseAiSummary,routing:{charts:1,timeframes:1},
+  const responseText = await generateOpenAiJson(prompt, { feature:"Market Zones",
+    validate:raw=>validateResponse(parseAiSummary(raw),{symbols:[symbol]}),routing:{charts:1,timeframes:1},
     userId,
     language,
-    systemInstruction: MARKET_ZONES_SYSTEM_INSTRUCTION,
+    systemInstruction: MARKET_ZONES_SYSTEM_INSTRUCTION+" The server displays levels separately. "+responseRules(),
     timeoutMs: 25_000,
   });
 
@@ -195,6 +198,7 @@ export async function analyzeMarketZones({
         })
       );
   if (providerCandles.length < 40) throw new Error("Insufficient candle data for analysis");
+  verifyCandles(providerCandles,normalizedTimeframe,Boolean(historicalCandles));
   const candles = providerCandles.map(toNumericCandle);
 
   const algorithmicResult = detectMarketZones(candles, { language, maxZones: 14 });

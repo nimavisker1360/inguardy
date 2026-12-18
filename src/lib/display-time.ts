@@ -79,6 +79,8 @@ export type Usage = {
   matrix?: import("./ai-cost").CostConfig["matrix"];
   modelWeights?: import("./ai-cost").CostConfig["modelWeights"];
   localJournal?: boolean;
+  disabledActions?: string[];
+  blockedChatTasks?: Record<string, string[]>;
   creditRanges?: Record<string, { min: number; max: number }>;
   simulated?: boolean;
   used?:number; timezone?:string; monthlyLimit?:number|null; features?:Record<string,Usage>;

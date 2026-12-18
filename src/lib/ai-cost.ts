@@ -31,7 +31,12 @@ export const bands = ["simple","standard","advanced","multiTimeframe","optimizat
 export type Band = typeof bands[number];
 export const proposalRates = [1,2,5,8,10] as const;
 const cutoff=z.number().int().min(1).max(100);
+export const legacyRouter = "router-2026-12-18.3";
+export const smartRouter = "router-2026-12-18.4";
+export const routerPolicies = [smartRouter, legacyRouter] as const;
+export type RouterPolicy = typeof routerPolicies[number];
 export const costConfig = z.strictObject({
+  routerPolicy: z.enum(routerPolicies).optional(),
   weights: z.record(key, creditUnits),
   modelWeights: z.partialRecord(key, z.partialRecord(z.enum(modelIds), creditUnits)).optional(),
   allowedModels:z.partialRecord(key,z.array(z.enum(modelIds)).min(1).max(3).refine(a=>new Set(a).size===a.length)).optional(),

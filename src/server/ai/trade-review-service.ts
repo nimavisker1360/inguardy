@@ -1,7 +1,9 @@
 import { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
+import { responseRules, validateNarrative } from "./response-integrity";
+import { recordedNet } from "./data-integrity";
 import { generateOpenAiJson } from "@/server/ai/openai-client";
-import { buildTradeReviewPrompt } from "@/server/ai/trade-review-prompt";
+import { buildTradeReviewPrompt, TRADE_REVIEW_SYSTEM_INSTRUCTION } from "./trade-review-prompt";
 import {
   parseTradeAIReviewJson,
   type TradeAIReviewResponse,
@@ -73,7 +75,7 @@ function buildStructuredTradeData(trade: TradeForReview) {
       takeProfit: decimalToString(trade.takeProfit),
       lotSize: decimalToString(trade.lotSize),
       riskAmount: decimalToString(trade.riskAmount),
-      profitLoss: decimalToString(trade.profitLoss),
+      netProfitLoss: trade.status === "CLOSED" ? recordedNet(trade) : null,
       commission: decimalToString(trade.commission),
       swap: decimalToString(trade.swap),
       riskReward: decimalToString(trade.rr),
@@ -168,7 +170,10 @@ export function serializeTradeAIReview(review: TradeAIReviewResponse & {
 
 export async function generateTradeAIReview(trade: TradeForReview, language: "en" | "fa") {
   const prompt = buildTradeReviewPrompt(buildStructuredTradeData(trade));
-  const responseText = await generateOpenAiJson(prompt, { feature:"Trade Review", validate:parseTradeAIReviewJson, userId: trade.userId, language });
+  const responseText = await generateOpenAiJson(prompt, { feature:"Trade Review",
+    systemInstruction: TRADE_REVIEW_SYSTEM_INSTRUCTION+" Apply these rules to prose only. "+responseRules(),
+    validate: raw=>validateNarrative(parseTradeAIReviewJson(raw),{symbols:[trade.symbol],net:trade.status==="CLOSED"?recordedNet(trade):null},["score","confidence"]),
+    userId: trade.userId, language });
 
   return parseTradeAIReviewJson(responseText);
 }

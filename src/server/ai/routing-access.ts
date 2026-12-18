@@ -27,8 +27,9 @@ export function remainingBudget(
   return limits.length ? Math.max(0, Math.min(...limits)) : null;
 }
 // Estimates never reserve. The authoritative check stays in claimAiRequest under budgetLock.
-async function snapshot(feature: Action, userId?: string) {
+async function snapshot(q: RouteInput, userId?: string) {
   const [{ config }, p] = await Promise.all([settings(), policy(prisma)]);
+  const { feature } = classify(q, config.complexity, config.routerPolicy);
   const w = await windowAt(prisma, p.zone);
   const [total, mine, part] = await Promise.all([
     totals(prisma, w),
@@ -40,22 +41,23 @@ async function snapshot(feature: Action, userId?: string) {
       : undefined,
   ]);
   return {
+    feature,
     config,
     budget: remainingBudget(config, feature, total, mine, part),
     paused: process.env.AI_KILL_SWITCH === "1",
   };
 }
 async function userAccess(q: RouteInput, userId: string) {
-  const { feature } = classify(q);
   const [{ rights }, usage, limits] = await Promise.all([
     getUserEntitlements(userId),
     readAiAllowance(userId),
-    snapshot(feature, userId),
+    snapshot(q, userId),
   ]);
-  const current = usage.features?.[feature] ?? usage;
+  const current = usage.features?.[limits.feature] ?? usage;
   return {
     ...limits,
     rights,
+    disabledActions: usage.disabledActions,
     trial: usage.period === "trial",
     priceBook: {
       weights: (usage.weights ??
@@ -81,10 +83,9 @@ export async function simulate(
   credits?: number,
   budget?: number,
 ) {
-  const { feature } = classify(q);
   const [{ policy: book }, limits] = await Promise.all([
     latest("production"),
-    snapshot(feature),
+    snapshot(q),
   ]);
   const rights = book[sku];
   const max =

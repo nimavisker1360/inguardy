@@ -4,6 +4,8 @@ import { CircleHelp } from "lucide-react";
 import { displayTime, type DisplayClock, countdown, type Usage } from "@/lib/display-time";
 import { useLanguage } from "@/lib/language-context";
 import { useClock } from "./LocalTime";
+import { classify } from "@/server/ai/classifier";
+import { chatText } from "@/server/ai/journal-language";
 
 function validUsage(d: Usage | null): d is Usage {
   return !!d && typeof d.planName === "string" && typeof d.isUnlimited === "boolean"
@@ -144,6 +146,7 @@ export function useAiAccess(backtest = false,feature='') {
     subscribe,
     () =>
       !current.checking &&
+      (!feature || !!current.data?.creditRanges?.[feature]) &&
       (!backtest || !current.data?.backtest || !!current.data.backtest.remaining) &&
       !!((current.data?.features?.[feature]??current.data)?.isUnlimited ||
         ((current.data?.features?.[feature]??current.data)?.remaining??0) >=
@@ -151,8 +154,19 @@ export function useAiAccess(backtest = false,feature='') {
     () => false,
   );
 }
-export function useLocalJournal() {
-  return useSyncExternalStore(subscribe, () => !!current.data?.localJournal, () => false);
+export function useChatAccess(feature: "AI Assistant" | "Trade Chat", input: string) {
+  const allowed = useAiAccess(false, feature);
+  const {data,checking} = useSyncExternalStore(subscribe, () => current, server);
+  const blocked = data?.blockedChatTasks?.[feature];
+  const canAsk = (prompt: string) => {
+    const intent = classify({prompt});
+    if (checking || blocked?.includes(intent.task)) return false;
+    return allowed || (feature === "AI Assistant" && !!data?.localJournal && intent.level === 0);
+  };
+  const intent = classify({prompt:input});
+  const notice = input.trim() && blocked?.includes(intent.task) ?
+    <p role="status" dir="auto" className="text-xs">{chatText(intent.language, "blocked")}</p> : null;
+  return {allowed,canAsk,notice};
 }
 export function AIUsageIndicator({
   feature="",
@@ -212,7 +226,8 @@ export function AIUsageIndicator({
     >
       <div className="flex flex-wrap gap-2">
       <a className="font-semibold text-blue-700 underline dark:text-blue-300" href="/dashboard/ai-usage">{text("AI Usage","مصرف هوش مصنوعی")}</a>
-      {feature&&<span>{text("Action cost","هزینه اقدام")} · {charge} {text("credits","اعتبار")}</span>}
+      {feature && (range ? <span>{text("Action cost","هزینه اقدام")} · {charge} {text("credits","اعتبار")}</span>
+        : <span>{text("AI action unavailable", "این قابلیت هوش مصنوعی در دسترس نیست")}</span>)}
       {feature === "AI Assistant" && data?.localJournal && <span>{text("Local statistics are free.", "آمار محلی رایگان است.")}</span>}
       </div>
       {data?.simulated && <strong className="block text-amber-700 dark:text-amber-300">

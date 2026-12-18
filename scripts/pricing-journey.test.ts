@@ -123,6 +123,11 @@ test("only available sections, real counts and priced AI tools appear", () => {
     advanced: true,
   };
   const data = { ...guide, growthDays: 30, costs: { "AI Coach": 2 } };
+  const projected = comparison({
+    ...data, costRanges: { "AI Coach": { min: 2, max: 5 }, "AI Assistant": null },
+  }, coach, p, false).flatMap(g => g.rows);
+  assert.equal(projected.find(r => r.key === "coach")?.values[1], "Shared Credits · 2–5");
+  assert(!projected.find(r => r.key === "assistant")?.values[1]);
   const groups = comparison(data, coach, p, false);
   assert.equal(groups.length, 11);
   const rows = groups.flatMap((g) => g.rows);

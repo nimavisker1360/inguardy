@@ -1,11 +1,14 @@
 "use client";
-import { useState } from "react";
+import React, { useState } from "react";
 import { modelIds, modelRegistry } from "@/lib/ai-models";
 import {
   actionKeys,
   actions,
   bands,
   proposalRates,
+  routerPolicies,
+  smartRouter,
+  type RouterPolicy,
   type CostConfig,
   type Action,
 } from "@/lib/ai-cost";
@@ -26,6 +29,32 @@ export function RouterMatrix({
       <legend className="px-2 font-semibold">
         Smart router · complexity and model access
       </legend>
+      <label className="grid gap-1">
+        Routing policy
+        <select
+          className={field}
+          value={draft.routerPolicy ?? smartRouter}
+          onChange={(e) =>
+            patch({ routerPolicy: e.target.value as RouterPolicy })
+          }
+        >
+          {routerPolicies.map((version) => (
+            <option key={version} value={version}>
+              {version} ·{" "}
+              {version === smartRouter
+                ? "Lowest cost above quality floor"
+                : "Previous policy"}
+            </option>
+          ))}
+        </select>
+      </label>
+      {(draft.routerPolicy ?? smartRouter) === smartRouter && (
+        <p>
+          Scores can raise the minimum model tier. Trade count and text length
+          do not raise scores. If no eligible model is available, the request is
+          blocked.
+        </p>
+      )}
       <div className="flex flex-wrap gap-4">
         {(["standard", "advanced"] as const).map((k) => (
           <label key={k} className="grid gap-1">

@@ -1,4 +1,9 @@
 import { action, billedRequest } from "@/server/ai/meter";
+import { aiRules } from "@/server/ai/feature-rules";
+import { getUserEntitlements } from "@/server/entitlements";
+import { allowed } from "@/lib/entitlements";
+import { canUse } from "@/server/ai/router";
+import { classify } from "@/server/ai/classifier";
 import { detectLanguage, languages, type Language } from "@/server/ai/classifier";
 import { chatText } from "@/server/ai/journal-language";
 import { InvalidJournalPeriod } from "@/server/ai/journal-period";
@@ -68,7 +73,15 @@ async function runPost(request: Request) {
     responseLanguage = detectLanguage(parsed.data.messages.at(-1)!.content, parsed.data.language);
     const scope = action();
     if (scope) {scope.language = responseLanguage;scope.requireQuote=true;scope.approvedCredits=parsed.data.approvedCredits;}
-    await requireFeatureAccess(user.id, "aiAnalysis");
+    const access = await requireFeatureAccess(user.id, "aiAnalysis");
+    const {rights} = await getUserEntitlements(user.id);
+    const plan = access.subscription?.plan;
+    const rules = plan?.aiAnalysis ? aiRules.parse(plan.aiRules) : {};
+    const disabled = Object.entries(rules).filter(([, rule]) => !rule?.enabled).map(([name]) => name);
+    const intent = classify({feature:"AI Assistant",prompt:parsed.data.messages.at(-1)!.content});
+    if (!allowed(rights, "assistant") || (plan && !plan.aiAnalysis) ||
+      disabled.includes("AI Assistant") || !canUse(rights,intent,disabled))
+      return NextResponse.json({ok:false,error:chatText(responseLanguage,"blocked")},{status:403});
     const result = await answerJournalQuestion({
       userId: user.id,
       accountId: parsed.data.accountId,

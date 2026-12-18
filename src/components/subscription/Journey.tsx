@@ -371,7 +371,7 @@ export function Journey({
                       " روزه",
                   ),
                 plan.access?.behavior === "advanced" &&
-                  quotaFor(plan, "Discipline Coach").enabled &&
+                  guide.costRanges?.["Discipline Coach"] !== null && quotaFor(plan, "Discipline Coach").enabled &&
                   t("Advanced Behavioral Analysis", "تحلیل رفتاری پیشرفته"),
                 guide.radar !== "none" &&
                   plan.access?.radar === "advanced" &&
@@ -404,7 +404,7 @@ export function Journey({
               has("journal", "trades") &&
                 t("Smart Trading Journal", "ژورنال هوشمند معاملات"),
               has("sync") && t("MT5 Synchronization", "همگام‌سازی MT5"),
-              quotaFor(plan, "AI Coach").enabled &&
+              guide.costRanges?.["AI Coach"] !== null && quotaFor(plan, "AI Coach").enabled &&
                 t("AI Trading Coach", "مربی هوشمند معامله‌گری"),
               has("risk", "tilt") &&
                 t("Risk Guardian & Tilt Check", "محافظ ریسک و کنترل هیجان"),
@@ -413,7 +413,7 @@ export function Journey({
               plan.access?.checklists === "unlimited" &&
                 t("Unlimited Checklists", "چک‌لیست نامحدود"),
               plan.analytics && t("Performance Analytics", "تحلیل عملکرد"),
-              quotaFor(plan, "AI Backtest").enabled &&
+              guide.costRanges?.["AI Backtest"] !== null && quotaFor(plan, "AI Backtest").enabled &&
                 has("runs") &&
                 t("AI Backtesting", "بک‌تست هوشمند"),
               has("challenges", "sync") &&

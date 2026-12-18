@@ -90,6 +90,7 @@ async function run() {
           status: "CLOSED" as const,
           symbol: i % 4 < 2 ? "XAUUSD" : "EURUSD",
           session: i % 3 ? "London" : "New York",
+          commission: 0,
           profitLoss: [5, -8, -4, 0, 9, 11, -3, 6, 8, 17, -1][i % 11],
           rr: ((i % 8) + 1) / 3,
           openedAt,

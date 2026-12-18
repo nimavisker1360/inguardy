@@ -38,7 +38,7 @@ async function runPost(request: Request) {
       return jsonError("Invalid symbol or timeframe", 400);
     }
 
-    const analysisAccess = await claimMarketRadarAnalysis(user.id);
+    const analysisAccess = await claimMarketRadarAnalysis(user.id, "Market Radar");
     const result = await analyzeMarket({ userId: user.id, ...body.data });
 
     return NextResponse.json({

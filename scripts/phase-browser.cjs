@@ -12,8 +12,9 @@ global.fetch=async (input,init)=>{
   const u=new URL(typeof input==="string"?input:input.url||input.href);
   if(u.origin===base)return realFetch(input,init);
   if(u.hostname!=="api.openai.com") throw Error("Offline test");
-  const text=JSON.stringify(String(init?.body).includes("weekly")?{strategyRead:"Mock weekly review",score:71,questions:["Review?"]}:{setupSummary:0,riskWarnings:0,missingConfirmations:1,emotionalRisk:0,strategyCompliance:0,suggestedReview:0,questionsBeforeEntry:1});
-  return Response.json({status:"completed",model:"gpt-6.2-sol",usage:{input_tokens:100,output_tokens:100},output:[{type:"message",content:[{type:"output_text",text}]}]});
+  const body=JSON.parse(init.body);
+  const text=body.text?.format ? JSON.stringify(String(init.body).includes("weekly")?{verdict:{status:"profitable",summary:"Check the sample."},strategyRead:"Mock weekly review",score:71,questions:["Review?"]}:{setupSummary:0,riskWarnings:0,missingConfirmations:1,emotionalRisk:0,strategyCompliance:0,suggestedReview:0,questionsBeforeEntry:1}) : "Review the journal before making a decision.";
+  return Response.json({status:"completed",model:body.model,usage:{input_tokens:100,output_tokens:100,total_tokens:200},output:[{type:"message",content:[{type:"output_text",text}]}]});
 };
 process.env.OPENAI_API_KEY="mock";
 async function fixture(browser,width,slug="FULL_PATH_365D",role="USER"){
@@ -144,9 +145,10 @@ async function extended(browser,width) {
   const weekly="/api/journal/analytics/weekly-report?dateFrom=2026-03-23&dateTo=";
   const sample=async end=>{const res=await api.post(weekly+end);await expectStatus(res,200);return res.json();};
   const account=await db.tradingAccount.create({data:{userId,name:"Journal"}});
-  const day=new Date("2026-03-25T14:00:00Z"),trade={userId,accountId:account.id,symbol:"TEST",direction:"SELL",status:"CLOSED",openedAt:day,closedAt:day,profitLoss:20};
-  await db.trade.createMany({data:Array.from({length:19},()=>trade)});
-  assert.equal((await sample("2026-03-29")).ready,false);
+  const day=new Date("2026-03-25T14:00:00Z"),trade={userId,accountId:account.id,symbol:"TEST",direction:"SELL",status:"CLOSED",openedAt:day,closedAt:day,profitLoss:20,commission:0,entryPrice:100,lotSize:1};
+  await db.trade.createMany({data:Array.from({length:19},(_,i)=>({...trade,openedAt:new Date(+day-(i+1)*60000)}))});
+  await expectStatus(await api.post(weekly+"2026-03-29"),422);
+  assert.equal((await (await api.get(weekly+"2026-03-29")).json()).ready,false);
   await db.trade.create({data:trade});
   assert.equal((await sample("2026-03-28")).ready,false);
   assert.equal((await sample("2099-03-29")).ready,false);
@@ -202,10 +204,12 @@ async function behavior(browser,width,slug){
   assert.equal(await page.getByRole("button",{name:"Weekly Report",exact:true}).count(),advanced?1:0);
   if(!advanced){
     const day=new Date("2026-03-24T12:00:00Z");
-    const add=()=>db.trade.create({data:{userId,accountId:account.id,symbol:"TEST",direction:"SELL",status:"CLOSED",openedAt:day,closedAt:day,profitLoss:10}});
+    let seq=0;
+    const add=()=>db.trade.create({data:{userId,accountId:account.id,symbol:"TEST",direction:"SELL",status:"CLOSED",openedAt:new Date(+day-(++seq)*60000),closedAt:day,profitLoss:10,commission:0,entryPrice:100,lotSize:1}});
     await Promise.all(Array.from({length:19},add));
     const week=async()=>{const res=await api.post("/api/journal/analytics/weekly-report?dateFrom=2026-03-23&dateTo=2026-03-29");await expectStatus(res,200);return res.json()};
-    assert.equal((await week()).ready,false);await add();
+    await expectStatus(await api.post("/api/journal/analytics/weekly-report?dateFrom=2026-03-23&dateTo=2026-03-29"),422);
+    assert.equal((await (await api.get("/api/journal/analytics/weekly-report?dateFrom=2026-03-23&dateTo=2026-03-29")).json()).ready,false);await add();
     const done=await week();assert.equal(done.source,"ai");assert.deepEqual(done.questions,[]);
   }
   console.log("12 27 60 psychology edits, weights, simulation, history",slug,width,"weekly controls",await page.getByRole("button",{name:"Weekly Report",exact:true}).count());
@@ -228,7 +232,9 @@ async function controls(browser){
     ["تعداد معاملات امروز من چقدر است؟","LOCAL",390],
     [sample.prompt,"gpt-6-luna",1440],
     ["Bu hafta neden kaybettim?","gpt-6.2-sol",390],
-    ["Compare 100 trades by behavior","gpt-6.3-astra",1440],
+    // Volume alone no longer forces escalation in v4. Causal attribution still does.
+    ["Compare 100 trades by behavior","gpt-6.2-sol",1440],
+    ["Analyze deeply how fear caused my losses","gpt-6.3-astra",1440],
   ]){
     await page.setViewportSize({width,height:920});
     await page.getByText("Shadow decisions",{exact:true}).waitFor();
@@ -260,7 +266,8 @@ async function controls(browser){
     await page.getByRole("button",{name:"Restore as draft"}).first().click();
     await page.getByText("Review the restored draft and confirm before saving.").first().waitFor();
     assert.equal((await current()).book.revision,state.book.revision);
-    const review=action=>ordinary.api.post("/api/journal/pre-trade",{multipart:{action,setup:JSON.stringify({symbol:"EURUSD",direction:"BUY"})}});
+    const account=await db.tradingAccount.create({data:{userId:ordinary.userId,name:"Pause fixture",currency:"USD",balance:10000}});
+    const review=action=>ordinary.api.post("/api/journal/pre-trade",{multipart:{action,setup:JSON.stringify({symbol:"EURUSD",direction:"BUY",accountId:account.id,entry:1.1,stop:1.09,target:1.12})}});
     const blocked=await review("coach");await expectStatus(blocked,429);assert.equal((await blocked.json()).code,"paused");
     await expectStatus(await review("calculate"),200);await expectStatus(await review("draft"),201);
     assert.equal(await db.aiUsageEvent.count({where:{userId:ordinary.userId}}),0);
@@ -286,7 +293,11 @@ async function journalQuote(browser){
     const clarify=await ask("win rate last mysterious period");
     await expectStatus(clarify,200);
     assert.equal((await clarify.json()).meta.clarification,true);
-    const q="Summarize my journal today";
+    await expectStatus(await ask("Design a 30-day process plan with milestones."),403);
+    const conflict=await ask("Statement Profit = $80, Ledger Profit = $40");
+    await expectStatus(conflict,200);
+    assert.equal((await conflict.json()).meta.integrity.status,"CONFLICTING_DATA");
+    const q="Explain slippage in plain language.";
     await expectStatus(await ask(q,-1),400);
     const quote=await ask(q);
     await expectStatus(quote,428);

@@ -98,7 +98,7 @@ export async function GET(req: Request) {
       alerts.push("Projected spend exceeds the monthly cap");
     return reply({
       zone,
-      routing: { flags: flags(), models: activeModels(), policyVersion, pricingVersion },
+      routing: { flags: flags(), models: activeModels(), policyVersion: book.config.routerPolicy ?? policyVersion, pricingVersion },
       t,
       book,
       models,

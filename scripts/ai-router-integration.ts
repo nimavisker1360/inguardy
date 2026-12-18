@@ -15,8 +15,10 @@ import { answerJournalQuestion } from "../src/server/ai/journal-chat-service";
 import { visionPreview } from "../src/server/ai/chart-vision";
 import { simulate } from "../src/server/ai/routing-access";
 import { luna, sol, astra } from "../src/lib/ai-models";
+import { legacyRouter, smartRouter, type CostConfig } from "../src/lib/ai-cost";
 import { columns } from "../src/lib/entitlements";
 import { normalizeChart } from "../src/server/private-chart";
+import { scenarios } from "./real-benchmark/cases.mjs";
 async function run() {
   const target = new URL(process.env.DATABASE_URL ?? "");
   assert.equal(target.protocol, "postgresql:");
@@ -59,7 +61,15 @@ async function run() {
           {
             type: "message",
             content: [
-              { type: "output_text", text: item === "invalid" ? "" : "ok" },
+              {
+                type: "output_text",
+                text:
+                  item === "invalid"
+                    ? ""
+                    : item === "unverified"
+                      ? "۷۶.۵۰"
+                      : "ok",
+              },
             ],
           },
         ],
@@ -110,6 +120,12 @@ async function run() {
   });
   assert.match(count.answer, /· 0$/);
   assert.equal(calls.length, 0);
+  const initial = await settings();
+  const revise = async (config: CostConfig) => {
+    await db.$executeRaw`INSERT INTO "AiCostPolicy"(config,actor,reason,proposal) VALUES (${JSON.stringify(config)}::jsonb,'fixture','test router policy',${JSON.stringify(initial.proposal)}::jsonb)`;
+  };
+  // The three-tier retry tests exercise rollback, including old price books.
+  await revise({ ...initial.config, routerPolicy: legacyRouter });
   const send = (
     key: string,
     deep = true,
@@ -148,7 +164,7 @@ async function run() {
         }
       },
     );
-  responses = [429, "invalid", 200];
+  responses = [429, 503, 200];
   const key = randomUUID();
   assert.equal((await send(key)).status, 200);
   assert.deepEqual(calls, [astra, sol, luna]);
@@ -264,6 +280,13 @@ async function run() {
     assert.equal(e.estimatedUsd, null);
     assert.ok(Number(e.holdUsd) > 0);
   }
+  // An empty completed response must never trigger a paid fallback, even
+  // when cheaper fallback models are available.
+  const beforeEmpty = calls.length;
+  responses = ["invalid"];
+  assert.equal((await send(randomUUID(),true,invalidUser)).status,502);
+  assert.deepEqual(calls.slice(beforeEmpty),[astra]);
+  assert.equal(await balance(invalidUser),starting);
   const journalUser = await fixture();
   const account = await db.tradingAccount.create({
     data: { userId: journalUser, name: "local test" },
@@ -299,6 +322,8 @@ async function run() {
         openedAt: new Date(stamp),
         closedAt: new Date(stamp),
         profitLoss: pnl,
+        commission: 0,
+        entryPrice: 100,
       },
     });
   }
@@ -380,9 +405,6 @@ async function run() {
   } finally {
     await cap(original.config.userDayUsd ?? null);
   }
-  const revise = async (config: typeof original.config) => {
-    await db.$executeRaw`INSERT INTO "AiCostPolicy"(config,actor,reason,proposal) VALUES (${JSON.stringify(config)}::jsonb,'fixture','test model credit prices',${JSON.stringify(original.proposal)}::jsonb)`;
-  };
   try {
     await revise({
       ...original.config,
@@ -490,6 +512,110 @@ async function run() {
     );
   } finally {
     await revise(original.config);
+  }
+  await revise({ ...initial.config, routerPolicy: smartRouter });
+  try {
+    const preview = await simulate(
+      { prompt: "Weekly report", trades: 500, maxOutput: 500 },
+      plan.slug,
+    );
+    assert.equal(preview.policyVersion, smartRouter);
+    assert.equal(preview.executable.selected, sol);
+    const start = calls.length;
+    const mixed = await billedRequest(
+      new Request("http://localhost/test", {
+        method: "POST",
+        headers: { "Idempotency-Key": randomUUID() },
+      }),
+      async () =>
+        new Response((await ask("Explain my win rate 2026-03-08")).answer),
+    );
+    assert.equal(mixed.status, 200);
+    assert.match(await mixed.text(), /Win rate.*50%\n\nok/);
+    assert.match(instructions, /qualitative interpretation only/);
+    assert.deepEqual(calls.slice(start), [luna]);
+    const after = await balance(journalUser);
+    assert.equal(after, remainingBefore - 2);
+    await ask("Win rate 2026-03-08");
+    assert.equal(calls.length, start + 1);
+    assert.equal(await balance(journalUser), after);
+    await revise({
+      ...initial.config,
+      routerPolicy: smartRouter,
+      userDayUsd: 0,
+    });
+    assert.equal((await send(randomUUID(), false, journalUser)).status, 429);
+    assert.equal(calls.length, start + 1);
+    await revise({ ...initial.config, routerPolicy: smartRouter });
+    const conflict = await ask("Statement Profit = $80, Ledger Profit = $40");
+    assert.equal(conflict.meta.integrity.status,"CONFLICTING_DATA");
+    assert.match(conflict.answer,/Statement.*80.*Ledger.*40/);
+    assert.equal((await ask("Review conflicting net profit records")).meta.integrity.status,"CONFLICTING_DATA");
+    assert.equal(calls.length, start + 1);
+    assert.equal(await balance(journalUser),after);
+    responses = ["unverified"];
+    const invalid = await billedRequest(
+      new Request("http://localhost/test", {
+        method: "POST",
+        headers: { "Idempotency-Key": randomUUID() },
+      }),
+      async () => {
+        try {
+          return new Response(
+            (await ask("Analyze my trading psychology in depth and review behavior")).answer,
+          );
+        } catch {
+          return new Response(null, { status: 502 });
+        }
+      },
+    );
+    assert.equal(invalid.status, 502);
+    assert.equal(calls.slice(start + 1).length, 1);
+    const rejected = await db.aiUsageEvent.findFirstOrThrow({where:{userId:journalUser,providerStatus:"invalid"}});
+    assert.equal(rejected.status,"FAILED");
+    assert.ok(Number(rejected.estimatedUsd)>0);
+    assert.equal(rejected.output,20);
+    assert.equal(await balance(journalUser), after);
+    const beforeGuard = calls.length;
+    const eventsBefore = await db.aiUsageEvent.count({where:{userId:journalUser}});
+    const spanish = await ask(scenarios[25].body.input);
+    assert.equal(spanish.meta.language,"es");
+    assert.match(spanish.answer,/Extracto.*80.*Libro mayor.*40/);
+    const arabic = await ask(scenarios[20].body.input);
+    assert.equal(arabic.meta.language,"ar");
+    assert.deepEqual(arabic.meta.integrity.issues,["overlap"]);
+    assert.equal((await ask("Review my journal 2026-02-01")).meta.integrity.status,"INSUFFICIENT_DATA");
+    const connection = await db.mt5DirectConnection.create({data:{
+      accountId,userId:journalUser,server:"offline",login:"test",historyStartAt:new Date(0),enabled:false,
+    }});
+    const stamp = new Date("2026-03-10T10:00:00Z");
+    const position = await db.trade.create({data:{
+      accountId,userId:journalUser,source:"MT5_DIRECT",mt5Ticket:"test-26",symbol:"EURUSD",direction:"BUY",
+      status:"CLOSED",profitLoss:80,commission:0,entryPrice:100,openedAt:stamp,closedAt:stamp,
+    }});
+    await db.mt5BrokerDeal.createMany({data:[90,-50].map((profit,index)=>({
+      accountId,connectionId:connection.id,externalPositionId:"test-26",externalDealId:String(index),
+      symbol:"EURUSD",volume:1,price:100,profit,dealType:index,entryType:index,executedAt:stamp,
+    }))});
+    for(const question of ["Review my journal 2026-03-10","Net P&L 2026-03-10","Explain my win rate 2026-03-10"]) {
+      const result = await ask(question);
+      assert.equal(result.meta.integrity.status,"CONFLICTING_DATA",question);
+      assert.match(result.answer,/Journal.*80.*Broker.*40/);
+    }
+    await db.trade.update({where:{id:position.id},data:{profitLoss:40,commission:null}});
+    const partial = await ask("Review my journal 2026-03-10");
+    assert.equal(partial.meta.integrity.status,"PARTIALLY_VERIFIED");
+    assert.match(partial.answer,/Records.*1[\s\S]*Commission/);
+    assert.doesNotMatch(partial.answer,/40/);
+    assert.equal(calls.length,beforeGuard);
+    assert.equal(await db.aiUsageEvent.count({where:{userId:journalUser}}),eventsBefore);
+    assert.equal(await balance(journalUser),after);
+    console.log("PASS benchmark 21/26, scoped broker reconciliation, partial data, no calls or events; rejected provider cost retained, no retry or credits");
+    console.log(
+      "PASS smart simulation, mixed local metrics, single charge, zero budget and rollback",
+    );
+  } finally {
+    await revise(initial.config);
   }
   console.log(
     "PASS weighted settlement, full failure refund, purchase revision, DST, multilingual local and AI context, 9 plans, local, 3-model fallback, metering, timeout hold, race, duplicate, shadow, mock vision, owner and credit isolation",

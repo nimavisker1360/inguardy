@@ -1,0 +1,646 @@
+﻿Feature,Subscription,Allowed,Blocked Reason,Primary Model,Fallback Model,Credit Cost,Daily Limit,Monthly Limit,Feature Flag,Production Availability,Action,Permission,SKU,Target Model,Trial Lifetime,Growth Curriculum,Scope,Sol-only Smart Decision,Catalog Price USD,archiveScenarios,archiveResponses,matchedModelOnlyCount
+winRate,Guest,NO,authentication-required,NONE,NONE,0,0,NONE,local:assistant,blocked by policy,LOCAL,assistant,GUEST,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+profitFactor,Guest,NO,authentication-required,NONE,NONE,0,0,NONE,local:assistant,blocked by policy,LOCAL,assistant,GUEST,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+drawdown,Guest,NO,authentication-required,NONE,NONE,0,0,NONE,local:assistant,blocked by policy,LOCAL,assistant,GUEST,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+riskReward,Guest,NO,authentication-required,NONE,NONE,0,0,NONE,local:assistant,blocked by policy,LOCAL,assistant,GUEST,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+positionSize,Guest,NO,authentication-required,NONE,NONE,0,0,NONE,local:risk,blocked by policy,LOCAL,risk,GUEST,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+tradingStatistics,Guest,NO,authentication-required,NONE,NONE,0,0,NONE,local:assistant,blocked by policy,LOCAL,assistant,GUEST,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+riskGuardian,Guest,NO,authentication-required,NONE,NONE,0,0,NONE,local:risk,blocked by policy,LOCAL,risk,GUEST,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+checklistValidation,Guest,NO,authentication-required,NONE,NONE,0,0,NONE,local:checklists,blocked by policy,LOCAL,checklists,GUEST,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+backtestEngine,Guest,NO,authentication-required,NONE,NONE,0,0,NONE,local:backtest+parallel+runs,blocked by policy,LOCAL,backtest+parallel+runs,GUEST,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+indicators,Guest,NO,authentication-required,NONE,NONE,0,0,NONE,local:replay,blocked by policy,LOCAL,replay,GUEST,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+quizScoring,Guest,NO,authentication-required,NONE,NONE,0,0,NONE,local:foundationQuiz,blocked by policy,LOCAL,foundationQuiz,GUEST,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+subscriptionMath,Guest,YES,,LOCAL,NONE,0,0,NONE,local:public,public arithmetic,LOCAL,public,GUEST,LOCAL,N/A,NO,offline,allowed,N/A,,0,0
+generalChat,Guest,NO,authentication-required,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,blocked by policy,AI Assistant,assistant,GUEST,gpt-6-luna,N/A,NO,offline,subscription,N/A,30,3,0
+faq,Guest,NO,authentication-required,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,blocked by policy,AI Assistant,assistant,GUEST,gpt-6-luna,N/A,NO,offline,subscription,N/A,,0,0
+translation,Guest,NO,authentication-required,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,blocked by policy,AI Assistant,assistant,GUEST,gpt-6-luna,N/A,NO,offline,subscription,N/A,,0,0
+journalSummary,Guest,NO,authentication-required,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,blocked by policy,AI Assistant,assistant,GUEST,gpt-6-luna,N/A,NO,offline,subscription,N/A,1|3|5|6,12,4
+tradeClassification,Guest,NO,authentication-required,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,blocked by policy,AI Assistant,assistant,GUEST,gpt-6-luna,N/A,NO,offline,subscription,N/A,,0,0
+simplePlaybook,Guest,NO,authentication-required,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,Create with AI,strategy,GUEST,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,,0,0
+checklistGeneration,Guest,NO,authentication-required,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,blocked by policy,AI Assistant,assistant,GUEST,gpt-6-luna,N/A,NO,offline,subscription,N/A,,0,0
+education,Guest,NO,authentication-required,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,blocked by policy,AI Assistant,assistant,GUEST,gpt-6-luna,N/A,NO,offline,subscription,N/A,2,3,1
+lessonSummary,Guest,NO,authentication-required,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,blocked by policy,AI Assistant,assistant,GUEST,gpt-6-luna,N/A,NO,offline,subscription,N/A,,0,0
+basicRecommendation,Guest,NO,authentication-required,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,blocked by policy,AI Assistant,assistant,GUEST,gpt-6-luna,N/A,NO,offline,subscription,N/A,22,3,1
+preTrade,Guest,NO,authentication-required,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,AI Coach,coach,GUEST,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,9|27,6,1
+postTrade,Guest,NO,authentication-required,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,Trade Review,review,GUEST,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,12|26|28,9,2
+psychology,Guest,NO,authentication-required,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,Trade Review,review,GUEST,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,19|20|21,9,2
+tradingCoach,Guest,NO,authentication-required,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,AI Coach,coach,GUEST,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,8|11|17|23|29,15,5
+standardChart,Guest,NO,authentication-required,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,Market Zones,zones,GUEST,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,,0,0
+strategyGeneration,Guest,NO,authentication-required,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,Create with AI,strategy,GUEST,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,,0,0
+backtestRules,Guest,NO,authentication-required,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,AI Backtest,backtest,GUEST,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,,0,0
+weeklyReport,Guest,NO,authentication-required,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,Weekly Report,weekly,GUEST,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,7,3,1
+playbookImprovement,Guest,NO,authentication-required,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,Create with AI,strategy+strategy.advanced,GUEST,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,18,3,1
+riskExplanation,Guest,NO,authentication-required,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,AI Assistant,assistant,GUEST,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,4|25,6,1
+behavior,Guest,NO,authentication-required,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,Discipline Coach,behavior,GUEST,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,10,3,1
+advancedMentor,Guest,NO,authentication-required,NONE,NONE,0,0,NONE,INGUARDY_MENTOR=off,not offered,AI Trading Mentor,mentor,GUEST,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,,0,0
+complexChart,Guest,NO,authentication-required,NONE,NONE,0,0,NONE,AI_VISION_ENABLED=off; preview-only,blocked by policy,Market Zones,zones,GUEST,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,,0,0
+multiTimeframe,Guest,NO,authentication-required,NONE,NONE,0,0,NONE,AI_VISION_ENABLED=off; preview-only,blocked by policy,Market Zones,zones,GUEST,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,,0,0
+advancedLiquidity,Guest,NO,authentication-required,NONE,NONE,0,0,NONE,TWELVE_DATA_LICENSED_USES required,blocked by policy,Market Radar,scan+radar.advanced,GUEST,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,,0,0
+optimization,Guest,NO,authentication-required,NONE,NONE,0,0,NONE,INGUARDY_OPTIMIZER=off,not offered,AI Backtest,backtest+optimizer,GUEST,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,,0,0
+deepBehavior,Guest,NO,authentication-required,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_ASTRA_ENABLED,blocked by policy,Discipline Coach,behavior+behavior.advanced,GUEST,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,13|15|16,9,3
+monthlyReport,Guest,NO,authentication-required,NONE,NONE,0,0,NONE,monthly.ready=false,not offered,AI Monthly Report,monthly,GUEST,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,,0,0
+growthPlan,Guest,NO,authentication-required,NONE,NONE,0,0,NONE,no-model-grant,not offered,AI Personalized Plan,NO_AI_GRANT,GUEST,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,24,3,0
+strategyComparison,Guest,NO,authentication-required,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_ASTRA_ENABLED,blocked by policy,AI Backtest,backtest+backtest.advanced,GUEST,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,14,3,1
+chartAndHistory,Guest,NO,authentication-required,NONE,NONE,0,0,NONE,AI_VISION_ENABLED=off; preview-only,blocked by policy,Market Zones,zones,GUEST,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,,0,0
+winRate,Free,NO,no-subscription,NONE,NONE,0,0,NONE,local:assistant,blocked by policy,LOCAL,assistant,FREE,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+profitFactor,Free,NO,no-subscription,NONE,NONE,0,0,NONE,local:assistant,blocked by policy,LOCAL,assistant,FREE,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+drawdown,Free,NO,no-subscription,NONE,NONE,0,0,NONE,local:assistant,blocked by policy,LOCAL,assistant,FREE,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+riskReward,Free,NO,no-subscription,NONE,NONE,0,0,NONE,local:assistant,blocked by policy,LOCAL,assistant,FREE,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+positionSize,Free,NO,no-subscription,NONE,NONE,0,0,NONE,local:risk,blocked by policy,LOCAL,risk,FREE,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+tradingStatistics,Free,NO,no-subscription,NONE,NONE,0,0,NONE,local:assistant,blocked by policy,LOCAL,assistant,FREE,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+riskGuardian,Free,NO,no-subscription,NONE,NONE,0,0,NONE,local:risk,blocked by policy,LOCAL,risk,FREE,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+checklistValidation,Free,NO,no-subscription,NONE,NONE,0,0,NONE,local:checklists,blocked by policy,LOCAL,checklists,FREE,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+backtestEngine,Free,NO,no-subscription,NONE,NONE,0,0,NONE,local:backtest+parallel+runs,blocked by policy,LOCAL,backtest+parallel+runs,FREE,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+indicators,Free,NO,no-subscription,NONE,NONE,0,0,NONE,local:replay,blocked by policy,LOCAL,replay,FREE,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+quizScoring,Free,NO,no-subscription,NONE,NONE,0,0,NONE,local:foundationQuiz,blocked by policy,LOCAL,foundationQuiz,FREE,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+subscriptionMath,Free,YES,,LOCAL,NONE,0,0,NONE,local:public,public arithmetic,LOCAL,public,FREE,LOCAL,N/A,NO,offline,allowed,N/A,,0,0
+generalChat,Free,NO,no-subscription,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,blocked by policy,AI Assistant,assistant,FREE,gpt-6-luna,N/A,NO,offline,subscription,N/A,30,3,0
+faq,Free,NO,no-subscription,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,blocked by policy,AI Assistant,assistant,FREE,gpt-6-luna,N/A,NO,offline,subscription,N/A,,0,0
+translation,Free,NO,no-subscription,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,blocked by policy,AI Assistant,assistant,FREE,gpt-6-luna,N/A,NO,offline,subscription,N/A,,0,0
+journalSummary,Free,NO,no-subscription,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,blocked by policy,AI Assistant,assistant,FREE,gpt-6-luna,N/A,NO,offline,subscription,N/A,1|3|5|6,12,4
+tradeClassification,Free,NO,no-subscription,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,blocked by policy,AI Assistant,assistant,FREE,gpt-6-luna,N/A,NO,offline,subscription,N/A,,0,0
+simplePlaybook,Free,NO,no-subscription,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,Create with AI,strategy,FREE,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,,0,0
+checklistGeneration,Free,NO,no-subscription,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,blocked by policy,AI Assistant,assistant,FREE,gpt-6-luna,N/A,NO,offline,subscription,N/A,,0,0
+education,Free,NO,no-subscription,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,blocked by policy,AI Assistant,assistant,FREE,gpt-6-luna,N/A,NO,offline,subscription,N/A,2,3,1
+lessonSummary,Free,NO,no-subscription,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,blocked by policy,AI Assistant,assistant,FREE,gpt-6-luna,N/A,NO,offline,subscription,N/A,,0,0
+basicRecommendation,Free,NO,no-subscription,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,blocked by policy,AI Assistant,assistant,FREE,gpt-6-luna,N/A,NO,offline,subscription,N/A,22,3,1
+preTrade,Free,NO,no-subscription,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,AI Coach,coach,FREE,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,9|27,6,1
+postTrade,Free,NO,no-subscription,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,Trade Review,review,FREE,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,12|26|28,9,2
+psychology,Free,NO,no-subscription,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,Trade Review,review,FREE,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,19|20|21,9,2
+tradingCoach,Free,NO,no-subscription,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,AI Coach,coach,FREE,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,8|11|17|23|29,15,5
+standardChart,Free,NO,no-subscription,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,Market Zones,zones,FREE,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,,0,0
+strategyGeneration,Free,NO,no-subscription,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,Create with AI,strategy,FREE,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,,0,0
+backtestRules,Free,NO,no-subscription,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,AI Backtest,backtest,FREE,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,,0,0
+weeklyReport,Free,NO,no-subscription,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,Weekly Report,weekly,FREE,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,7,3,1
+playbookImprovement,Free,NO,no-subscription,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,Create with AI,strategy+strategy.advanced,FREE,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,18,3,1
+riskExplanation,Free,NO,no-subscription,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,AI Assistant,assistant,FREE,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,4|25,6,1
+behavior,Free,NO,no-subscription,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,Discipline Coach,behavior,FREE,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,10,3,1
+advancedMentor,Free,NO,no-subscription,NONE,NONE,0,0,NONE,INGUARDY_MENTOR=off,not offered,AI Trading Mentor,mentor,FREE,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,,0,0
+complexChart,Free,NO,no-subscription,NONE,NONE,0,0,NONE,AI_VISION_ENABLED=off; preview-only,blocked by policy,Market Zones,zones,FREE,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,,0,0
+multiTimeframe,Free,NO,no-subscription,NONE,NONE,0,0,NONE,AI_VISION_ENABLED=off; preview-only,blocked by policy,Market Zones,zones,FREE,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,,0,0
+advancedLiquidity,Free,NO,no-subscription,NONE,NONE,0,0,NONE,TWELVE_DATA_LICENSED_USES required,blocked by policy,Market Radar,scan+radar.advanced,FREE,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,,0,0
+optimization,Free,NO,no-subscription,NONE,NONE,0,0,NONE,INGUARDY_OPTIMIZER=off,not offered,AI Backtest,backtest+optimizer,FREE,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,,0,0
+deepBehavior,Free,NO,no-subscription,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_ASTRA_ENABLED,blocked by policy,Discipline Coach,behavior+behavior.advanced,FREE,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,13|15|16,9,3
+monthlyReport,Free,NO,no-subscription,NONE,NONE,0,0,NONE,monthly.ready=false,not offered,AI Monthly Report,monthly,FREE,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,,0,0
+growthPlan,Free,NO,no-subscription,NONE,NONE,0,0,NONE,no-model-grant,not offered,AI Personalized Plan,NO_AI_GRANT,FREE,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,24,3,0
+strategyComparison,Free,NO,no-subscription,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_ASTRA_ENABLED,blocked by policy,AI Backtest,backtest+backtest.advanced,FREE,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,14,3,1
+chartAndHistory,Free,NO,no-subscription,NONE,NONE,0,0,NONE,AI_VISION_ENABLED=off; preview-only,blocked by policy,Market Zones,zones,FREE,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,,0,0
+winRate,Trial,YES,,LOCAL,NONE,0,N/A,NONE,local:assistant,role policy; runtime unverified,LOCAL,assistant,trial,LOCAL,1,NO,offline,allowed,N/A,,0,0
+profitFactor,Trial,YES,,LOCAL,NONE,0,N/A,NONE,local:assistant,role policy; runtime unverified,LOCAL,assistant,trial,LOCAL,1,NO,offline,allowed,N/A,,0,0
+drawdown,Trial,YES,,LOCAL,NONE,0,N/A,NONE,local:assistant,role policy; runtime unverified,LOCAL,assistant,trial,LOCAL,1,NO,offline,allowed,N/A,,0,0
+riskReward,Trial,YES,,LOCAL,NONE,0,N/A,NONE,local:assistant,role policy; runtime unverified,LOCAL,assistant,trial,LOCAL,1,NO,offline,allowed,N/A,,0,0
+positionSize,Trial,YES,,LOCAL,NONE,0,N/A,NONE,local:risk,role policy; runtime unverified,LOCAL,risk,trial,LOCAL,1,NO,offline,allowed,N/A,,0,0
+tradingStatistics,Trial,YES,,LOCAL,NONE,0,N/A,NONE,local:assistant,role policy; runtime unverified,LOCAL,assistant,trial,LOCAL,1,NO,offline,allowed,N/A,,0,0
+riskGuardian,Trial,YES,,LOCAL,NONE,0,N/A,NONE,local:risk,role policy; runtime unverified,LOCAL,risk,trial,LOCAL,1,NO,offline,allowed,N/A,,0,0
+checklistValidation,Trial,YES,,LOCAL,NONE,0,N/A,NONE,local:checklists,role policy; runtime unverified,LOCAL,checklists,trial,LOCAL,1,NO,offline,allowed,N/A,,0,0
+backtestEngine,Trial,YES,,LOCAL,NONE,0,N/A,NONE,local:backtest+parallel+runs,role policy; runtime unverified,LOCAL,backtest+parallel+runs,trial,LOCAL,1,NO,offline,allowed,N/A,,0,0
+indicators,Trial,YES,,LOCAL,NONE,0,N/A,NONE,local:replay,role policy; runtime unverified,LOCAL,replay,trial,LOCAL,1,NO,offline,allowed,N/A,,0,0
+quizScoring,Trial,YES,,LOCAL,NONE,0,N/A,NONE,local:foundationQuiz,role policy; runtime unverified,LOCAL,foundationQuiz,trial,LOCAL,1,NO,offline,allowed,N/A,,0,0
+subscriptionMath,Trial,YES,,LOCAL,NONE,0,N/A,NONE,local:public,public arithmetic,LOCAL,public,trial,LOCAL,1,NO,offline,allowed,N/A,,0,0
+generalChat,Trial,YES,,gpt-6-luna,NONE,1,N/A,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,role policy; runtime unverified,AI Assistant,assistant,trial,gpt-6-luna,1,NO,offline,allowed,N/A,30,3,0
+faq,Trial,YES,,gpt-6-luna,NONE,1,N/A,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,role policy; runtime unverified,AI Assistant,assistant,trial,gpt-6-luna,1,NO,offline,allowed,N/A,,0,0
+translation,Trial,YES,,gpt-6-luna,NONE,1,N/A,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,role policy; runtime unverified,AI Assistant,assistant,trial,gpt-6-luna,1,NO,offline,allowed,N/A,,0,0
+journalSummary,Trial,YES,,gpt-6-luna,NONE,1,N/A,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,role policy; runtime unverified,AI Assistant,assistant,trial,gpt-6-luna,1,NO,offline,allowed,N/A,1|3|5|6,12,4
+tradeClassification,Trial,YES,,gpt-6-luna,NONE,1,N/A,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,role policy; runtime unverified,AI Assistant,assistant,trial,gpt-6-luna,1,NO,offline,allowed,N/A,,0,0
+simplePlaybook,Trial,YES,,gpt-6.2-sol,NONE,1,N/A,NONE,AI_ROUTER_ENABLED; Sol,role policy; runtime unverified,Create with AI,strategy,trial,gpt-6.2-sol,1,NO,offline,allowed,N/A,,0,0
+checklistGeneration,Trial,YES,,gpt-6-luna,NONE,1,N/A,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,role policy; runtime unverified,AI Assistant,assistant,trial,gpt-6-luna,1,NO,offline,allowed,N/A,,0,0
+education,Trial,YES,,gpt-6-luna,NONE,1,N/A,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,role policy; runtime unverified,AI Assistant,assistant,trial,gpt-6-luna,1,NO,offline,allowed,N/A,2,3,1
+lessonSummary,Trial,YES,,gpt-6-luna,NONE,1,N/A,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,role policy; runtime unverified,AI Assistant,assistant,trial,gpt-6-luna,1,NO,offline,allowed,N/A,,0,0
+basicRecommendation,Trial,YES,,gpt-6-luna,NONE,1,N/A,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,role policy; runtime unverified,AI Assistant,assistant,trial,gpt-6-luna,1,NO,offline,allowed,N/A,22,3,1
+preTrade,Trial,YES,,gpt-6.2-sol,NONE,1,N/A,NONE,AI_ROUTER_ENABLED; Sol,role policy; runtime unverified,AI Coach,coach,trial,gpt-6.2-sol,1,NO,offline,allowed,N/A,9|27,6,1
+postTrade,Trial,YES,,gpt-6.2-sol,NONE,1,N/A,NONE,AI_ROUTER_ENABLED; Sol,role policy; runtime unverified,Trade Review,review,trial,gpt-6.2-sol,1,NO,offline,allowed,N/A,12|26|28,9,2
+psychology,Trial,YES,,gpt-6.2-sol,NONE,1,N/A,NONE,AI_ROUTER_ENABLED; Sol,role policy; runtime unverified,Trade Review,review,trial,gpt-6.2-sol,1,NO,offline,allowed,N/A,19|20|21,9,2
+tradingCoach,Trial,YES,,gpt-6.2-sol,NONE,1,N/A,NONE,AI_ROUTER_ENABLED; Sol,role policy; runtime unverified,AI Coach,coach,trial,gpt-6.2-sol,1,NO,offline,allowed,N/A,8|11|17|23|29,15,5
+standardChart,Trial,YES,,gpt-6.2-sol,NONE,1,N/A,NONE,AI_ROUTER_ENABLED; Sol,role policy; runtime unverified,Market Zones,zones,trial,gpt-6.2-sol,1,NO,offline,allowed,N/A,,0,0
+strategyGeneration,Trial,YES,,gpt-6.2-sol,NONE,1,N/A,NONE,AI_ROUTER_ENABLED; Sol,role policy; runtime unverified,Create with AI,strategy,trial,gpt-6.2-sol,1,NO,offline,allowed,N/A,,0,0
+backtestRules,Trial,YES,,gpt-6.2-sol,NONE,1,N/A,NONE,AI_ROUTER_ENABLED; Sol,role policy; runtime unverified,AI Backtest,backtest,trial,gpt-6.2-sol,1,NO,offline,allowed,N/A,,0,0
+weeklyReport,Trial,YES,,gpt-6.2-sol,NONE,1,N/A,NONE,AI_ROUTER_ENABLED; Sol,role policy; runtime unverified,Weekly Report,weekly,trial,gpt-6.2-sol,1,NO,offline,allowed,N/A,7,3,1
+playbookImprovement,Trial,YES,,gpt-6.2-sol,NONE,1,N/A,NONE,AI_ROUTER_ENABLED; Sol,role policy; runtime unverified,Create with AI,strategy+strategy.advanced,trial,gpt-6.2-sol,1,NO,offline,allowed,N/A,18,3,1
+riskExplanation,Trial,YES,,gpt-6.2-sol,NONE,1,N/A,NONE,AI_ROUTER_ENABLED; Sol,role policy; runtime unverified,AI Assistant,assistant,trial,gpt-6.2-sol,1,NO,offline,allowed,N/A,4|25,6,1
+behavior,Trial,YES,,gpt-6.2-sol,NONE,1,N/A,NONE,AI_ROUTER_ENABLED; Sol,role policy; runtime unverified,Discipline Coach,behavior,trial,gpt-6.2-sol,1,NO,offline,allowed,N/A,10,3,1
+advancedMentor,Trial,NO,entitlement:mentor,NONE,NONE,0,N/A,NONE,INGUARDY_MENTOR=off,not offered,AI Trading Mentor,mentor,trial,gpt-6.3-astra,1,NO,offline,subscription,N/A,,0,0
+complexChart,Trial,NO,image-tokens-unverified,NONE,NONE,0,N/A,NONE,AI_VISION_ENABLED=off; preview-only,vision preview only,Market Zones,zones,trial,gpt-6.3-astra,1,NO,offline,unavailable,N/A,,0,0
+multiTimeframe,Trial,NO,image-tokens-unverified,NONE,NONE,0,N/A,NONE,AI_VISION_ENABLED=off; preview-only,vision preview only,Market Zones,zones,trial,gpt-6.3-astra,1,NO,offline,unavailable,N/A,,0,0
+advancedLiquidity,Trial,YES,,gpt-6.3-astra,NONE,1,N/A,NONE,TWELVE_DATA_LICENSED_USES required,role policy; runtime unverified,Market Radar,scan+radar.advanced,trial,gpt-6.3-astra,1,NO,offline,unavailable,N/A,,0,0
+optimization,Trial,NO,entitlement:backtest+optimizer,NONE,NONE,0,N/A,NONE,INGUARDY_OPTIMIZER=off,not offered,AI Backtest,backtest+optimizer,trial,gpt-6.3-astra,1,NO,offline,subscription,N/A,,0,0
+deepBehavior,Trial,YES,,gpt-6.3-astra,NONE,1,N/A,NONE,AI_ROUTER_ENABLED + AI_ASTRA_ENABLED,role policy; runtime unverified,Discipline Coach,behavior+behavior.advanced,trial,gpt-6.3-astra,1,NO,offline,unavailable,N/A,13|15|16,9,3
+monthlyReport,Trial,NO,entitlement:monthly,NONE,NONE,0,N/A,NONE,monthly.ready=false,not offered,AI Monthly Report,monthly,trial,gpt-6.3-astra,1,NO,offline,subscription,N/A,,0,0
+growthPlan,Trial,NO,planned-no-model-grant,NONE,NONE,0,N/A,NONE,no-model-grant,not offered,AI Personalized Plan,NO_AI_GRANT,trial,gpt-6.3-astra,1,NO,offline,subscription,N/A,24,3,0
+strategyComparison,Trial,NO,entitlement:backtest+backtest.advanced,NONE,NONE,0,N/A,NONE,AI_ROUTER_ENABLED + AI_ASTRA_ENABLED,blocked by policy,AI Backtest,backtest+backtest.advanced,trial,gpt-6.3-astra,1,NO,offline,subscription,N/A,14,3,1
+chartAndHistory,Trial,NO,image-tokens-unverified,NONE,NONE,0,N/A,NONE,AI_VISION_ENABLED=off; preview-only,vision preview only,Market Zones,zones,trial,gpt-6.3-astra,1,NO,offline,unavailable,N/A,,0,0
+winRate,Coach 30 Days,YES,,LOCAL,NONE,0,3,NONE,local:assistant,catalog grant; local,LOCAL,assistant,COACH_30D,LOCAL,N/A,NO,offline,allowed,49,,0,0
+profitFactor,Coach 30 Days,YES,,LOCAL,NONE,0,3,NONE,local:assistant,catalog grant; local,LOCAL,assistant,COACH_30D,LOCAL,N/A,NO,offline,allowed,49,,0,0
+drawdown,Coach 30 Days,YES,,LOCAL,NONE,0,3,NONE,local:assistant,catalog grant; local,LOCAL,assistant,COACH_30D,LOCAL,N/A,NO,offline,allowed,49,,0,0
+riskReward,Coach 30 Days,YES,,LOCAL,NONE,0,3,NONE,local:assistant,catalog grant; local,LOCAL,assistant,COACH_30D,LOCAL,N/A,NO,offline,allowed,49,,0,0
+positionSize,Coach 30 Days,YES,,LOCAL,NONE,0,3,NONE,local:risk,catalog grant; local,LOCAL,risk,COACH_30D,LOCAL,N/A,NO,offline,allowed,49,,0,0
+tradingStatistics,Coach 30 Days,YES,,LOCAL,NONE,0,3,NONE,local:assistant,catalog grant; local,LOCAL,assistant,COACH_30D,LOCAL,N/A,NO,offline,allowed,49,,0,0
+riskGuardian,Coach 30 Days,YES,,LOCAL,NONE,0,3,NONE,local:risk,catalog grant; local,LOCAL,risk,COACH_30D,LOCAL,N/A,NO,offline,allowed,49,,0,0
+checklistValidation,Coach 30 Days,YES,,LOCAL,NONE,0,3,NONE,local:checklists,catalog grant; local,LOCAL,checklists,COACH_30D,LOCAL,N/A,NO,offline,allowed,49,,0,0
+backtestEngine,Coach 30 Days,YES,,LOCAL,NONE,0,3,NONE,local:backtest+parallel+runs,catalog grant; local,LOCAL,backtest+parallel+runs,COACH_30D,LOCAL,N/A,NO,offline,allowed,49,,0,0
+indicators,Coach 30 Days,YES,,LOCAL,NONE,0,3,NONE,local:replay,catalog grant; local,LOCAL,replay,COACH_30D,LOCAL,N/A,NO,offline,allowed,49,,0,0
+quizScoring,Coach 30 Days,YES,,LOCAL,NONE,0,3,NONE,local:foundationQuiz,catalog grant; local,LOCAL,foundationQuiz,COACH_30D,LOCAL,N/A,NO,offline,allowed,49,,0,0
+subscriptionMath,Coach 30 Days,YES,,LOCAL,NONE,0,3,NONE,local:public,public arithmetic,LOCAL,public,COACH_30D,LOCAL,N/A,NO,offline,allowed,49,,0,0
+generalChat,Coach 30 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,COACH_30D,gpt-6-luna,N/A,NO,offline,allowed,49,30,3,0
+faq,Coach 30 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,COACH_30D,gpt-6-luna,N/A,NO,offline,allowed,49,,0,0
+translation,Coach 30 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,COACH_30D,gpt-6-luna,N/A,NO,offline,allowed,49,,0,0
+journalSummary,Coach 30 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,COACH_30D,gpt-6-luna,N/A,NO,offline,allowed,49,1|3|5|6,12,4
+tradeClassification,Coach 30 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,COACH_30D,gpt-6-luna,N/A,NO,offline,allowed,49,,0,0
+simplePlaybook,Coach 30 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Create with AI,strategy,COACH_30D,gpt-6.2-sol,N/A,NO,offline,allowed,49,,0,0
+checklistGeneration,Coach 30 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,COACH_30D,gpt-6-luna,N/A,NO,offline,allowed,49,,0,0
+education,Coach 30 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,COACH_30D,gpt-6-luna,N/A,NO,offline,allowed,49,2,3,1
+lessonSummary,Coach 30 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,COACH_30D,gpt-6-luna,N/A,NO,offline,allowed,49,,0,0
+basicRecommendation,Coach 30 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,COACH_30D,gpt-6-luna,N/A,NO,offline,allowed,49,22,3,1
+preTrade,Coach 30 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,AI Coach,coach,COACH_30D,gpt-6.2-sol,N/A,NO,offline,allowed,49,9|27,6,1
+postTrade,Coach 30 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Trade Review,review,COACH_30D,gpt-6.2-sol,N/A,NO,offline,allowed,49,12|26|28,9,2
+psychology,Coach 30 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Trade Review,review,COACH_30D,gpt-6.2-sol,N/A,NO,offline,allowed,49,19|20|21,9,2
+tradingCoach,Coach 30 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,AI Coach,coach,COACH_30D,gpt-6.2-sol,N/A,NO,offline,allowed,49,8|11|17|23|29,15,5
+standardChart,Coach 30 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Market Zones,zones,COACH_30D,gpt-6.2-sol,N/A,NO,offline,allowed,49,,0,0
+strategyGeneration,Coach 30 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Create with AI,strategy,COACH_30D,gpt-6.2-sol,N/A,NO,offline,allowed,49,,0,0
+backtestRules,Coach 30 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,AI Backtest,backtest,COACH_30D,gpt-6.2-sol,N/A,NO,offline,allowed,49,,0,0
+weeklyReport,Coach 30 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Weekly Report,weekly,COACH_30D,gpt-6.2-sol,N/A,NO,offline,allowed,49,7,3,1
+playbookImprovement,Coach 30 Days,NO,entitlement:strategy+strategy.advanced,NONE,NONE,0,3,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,Create with AI,strategy+strategy.advanced,COACH_30D,gpt-6.2-sol,N/A,NO,offline,subscription,49,18,3,1
+riskExplanation,Coach 30 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,AI Assistant,assistant,COACH_30D,gpt-6.2-sol,N/A,NO,offline,allowed,49,4|25,6,1
+behavior,Coach 30 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Discipline Coach,behavior,COACH_30D,gpt-6.2-sol,N/A,NO,offline,allowed,49,10,3,1
+advancedMentor,Coach 30 Days,NO,entitlement:mentor,NONE,NONE,0,3,NONE,INGUARDY_MENTOR=off,not offered,AI Trading Mentor,mentor,COACH_30D,gpt-6.3-astra,N/A,NO,offline,subscription,49,,0,0
+complexChart,Coach 30 Days,NO,image-tokens-unverified,NONE,NONE,0,3,NONE,AI_VISION_ENABLED=off; preview-only,vision preview only,Market Zones,zones,COACH_30D,gpt-6.3-astra,N/A,NO,offline,unavailable,49,,0,0
+multiTimeframe,Coach 30 Days,NO,image-tokens-unverified,NONE,NONE,0,3,NONE,AI_VISION_ENABLED=off; preview-only,vision preview only,Market Zones,zones,COACH_30D,gpt-6.3-astra,N/A,NO,offline,unavailable,49,,0,0
+advancedLiquidity,Coach 30 Days,NO,entitlement:scan+radar.advanced,NONE,NONE,0,3,NONE,TWELVE_DATA_LICENSED_USES required,blocked by policy,Market Radar,scan+radar.advanced,COACH_30D,gpt-6.3-astra,N/A,NO,offline,subscription,49,,0,0
+optimization,Coach 30 Days,NO,entitlement:backtest+optimizer,NONE,NONE,0,3,NONE,INGUARDY_OPTIMIZER=off,not offered,AI Backtest,backtest+optimizer,COACH_30D,gpt-6.3-astra,N/A,NO,offline,subscription,49,,0,0
+deepBehavior,Coach 30 Days,NO,entitlement:behavior+behavior.advanced,NONE,NONE,0,3,NONE,AI_ROUTER_ENABLED + AI_ASTRA_ENABLED,blocked by policy,Discipline Coach,behavior+behavior.advanced,COACH_30D,gpt-6.3-astra,N/A,NO,offline,subscription,49,13|15|16,9,3
+monthlyReport,Coach 30 Days,NO,entitlement:monthly,NONE,NONE,0,3,NONE,monthly.ready=false,not offered,AI Monthly Report,monthly,COACH_30D,gpt-6.3-astra,N/A,NO,offline,subscription,49,,0,0
+growthPlan,Coach 30 Days,NO,planned-no-model-grant,NONE,NONE,0,3,NONE,no-model-grant,not offered,AI Personalized Plan,NO_AI_GRANT,COACH_30D,gpt-6.3-astra,N/A,NO,offline,subscription,49,24,3,0
+strategyComparison,Coach 30 Days,NO,entitlement:backtest+backtest.advanced,NONE,NONE,0,3,NONE,AI_ROUTER_ENABLED + AI_ASTRA_ENABLED,blocked by policy,AI Backtest,backtest+backtest.advanced,COACH_30D,gpt-6.3-astra,N/A,NO,offline,subscription,49,14,3,1
+chartAndHistory,Coach 30 Days,NO,image-tokens-unverified,NONE,NONE,0,3,NONE,AI_VISION_ENABLED=off; preview-only,vision preview only,Market Zones,zones,COACH_30D,gpt-6.3-astra,N/A,NO,offline,unavailable,49,,0,0
+winRate,Coach 90 Days,YES,,LOCAL,NONE,0,3,NONE,local:assistant,catalog grant; local,LOCAL,assistant,COACH_90D,LOCAL,N/A,NO,offline,allowed,129,,0,0
+profitFactor,Coach 90 Days,YES,,LOCAL,NONE,0,3,NONE,local:assistant,catalog grant; local,LOCAL,assistant,COACH_90D,LOCAL,N/A,NO,offline,allowed,129,,0,0
+drawdown,Coach 90 Days,YES,,LOCAL,NONE,0,3,NONE,local:assistant,catalog grant; local,LOCAL,assistant,COACH_90D,LOCAL,N/A,NO,offline,allowed,129,,0,0
+riskReward,Coach 90 Days,YES,,LOCAL,NONE,0,3,NONE,local:assistant,catalog grant; local,LOCAL,assistant,COACH_90D,LOCAL,N/A,NO,offline,allowed,129,,0,0
+positionSize,Coach 90 Days,YES,,LOCAL,NONE,0,3,NONE,local:risk,catalog grant; local,LOCAL,risk,COACH_90D,LOCAL,N/A,NO,offline,allowed,129,,0,0
+tradingStatistics,Coach 90 Days,YES,,LOCAL,NONE,0,3,NONE,local:assistant,catalog grant; local,LOCAL,assistant,COACH_90D,LOCAL,N/A,NO,offline,allowed,129,,0,0
+riskGuardian,Coach 90 Days,YES,,LOCAL,NONE,0,3,NONE,local:risk,catalog grant; local,LOCAL,risk,COACH_90D,LOCAL,N/A,NO,offline,allowed,129,,0,0
+checklistValidation,Coach 90 Days,YES,,LOCAL,NONE,0,3,NONE,local:checklists,catalog grant; local,LOCAL,checklists,COACH_90D,LOCAL,N/A,NO,offline,allowed,129,,0,0
+backtestEngine,Coach 90 Days,YES,,LOCAL,NONE,0,3,NONE,local:backtest+parallel+runs,catalog grant; local,LOCAL,backtest+parallel+runs,COACH_90D,LOCAL,N/A,NO,offline,allowed,129,,0,0
+indicators,Coach 90 Days,YES,,LOCAL,NONE,0,3,NONE,local:replay,catalog grant; local,LOCAL,replay,COACH_90D,LOCAL,N/A,NO,offline,allowed,129,,0,0
+quizScoring,Coach 90 Days,YES,,LOCAL,NONE,0,3,NONE,local:foundationQuiz,catalog grant; local,LOCAL,foundationQuiz,COACH_90D,LOCAL,N/A,NO,offline,allowed,129,,0,0
+subscriptionMath,Coach 90 Days,YES,,LOCAL,NONE,0,3,NONE,local:public,public arithmetic,LOCAL,public,COACH_90D,LOCAL,N/A,NO,offline,allowed,129,,0,0
+generalChat,Coach 90 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,COACH_90D,gpt-6-luna,N/A,NO,offline,allowed,129,30,3,0
+faq,Coach 90 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,COACH_90D,gpt-6-luna,N/A,NO,offline,allowed,129,,0,0
+translation,Coach 90 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,COACH_90D,gpt-6-luna,N/A,NO,offline,allowed,129,,0,0
+journalSummary,Coach 90 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,COACH_90D,gpt-6-luna,N/A,NO,offline,allowed,129,1|3|5|6,12,4
+tradeClassification,Coach 90 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,COACH_90D,gpt-6-luna,N/A,NO,offline,allowed,129,,0,0
+simplePlaybook,Coach 90 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Create with AI,strategy,COACH_90D,gpt-6.2-sol,N/A,NO,offline,allowed,129,,0,0
+checklistGeneration,Coach 90 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,COACH_90D,gpt-6-luna,N/A,NO,offline,allowed,129,,0,0
+education,Coach 90 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,COACH_90D,gpt-6-luna,N/A,NO,offline,allowed,129,2,3,1
+lessonSummary,Coach 90 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,COACH_90D,gpt-6-luna,N/A,NO,offline,allowed,129,,0,0
+basicRecommendation,Coach 90 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,COACH_90D,gpt-6-luna,N/A,NO,offline,allowed,129,22,3,1
+preTrade,Coach 90 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,AI Coach,coach,COACH_90D,gpt-6.2-sol,N/A,NO,offline,allowed,129,9|27,6,1
+postTrade,Coach 90 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Trade Review,review,COACH_90D,gpt-6.2-sol,N/A,NO,offline,allowed,129,12|26|28,9,2
+psychology,Coach 90 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Trade Review,review,COACH_90D,gpt-6.2-sol,N/A,NO,offline,allowed,129,19|20|21,9,2
+tradingCoach,Coach 90 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,AI Coach,coach,COACH_90D,gpt-6.2-sol,N/A,NO,offline,allowed,129,8|11|17|23|29,15,5
+standardChart,Coach 90 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Market Zones,zones,COACH_90D,gpt-6.2-sol,N/A,NO,offline,allowed,129,,0,0
+strategyGeneration,Coach 90 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Create with AI,strategy,COACH_90D,gpt-6.2-sol,N/A,NO,offline,allowed,129,,0,0
+backtestRules,Coach 90 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,AI Backtest,backtest,COACH_90D,gpt-6.2-sol,N/A,NO,offline,allowed,129,,0,0
+weeklyReport,Coach 90 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Weekly Report,weekly,COACH_90D,gpt-6.2-sol,N/A,NO,offline,allowed,129,7,3,1
+playbookImprovement,Coach 90 Days,NO,entitlement:strategy+strategy.advanced,NONE,NONE,0,3,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,Create with AI,strategy+strategy.advanced,COACH_90D,gpt-6.2-sol,N/A,NO,offline,subscription,129,18,3,1
+riskExplanation,Coach 90 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,AI Assistant,assistant,COACH_90D,gpt-6.2-sol,N/A,NO,offline,allowed,129,4|25,6,1
+behavior,Coach 90 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Discipline Coach,behavior,COACH_90D,gpt-6.2-sol,N/A,NO,offline,allowed,129,10,3,1
+advancedMentor,Coach 90 Days,NO,entitlement:mentor,NONE,NONE,0,3,NONE,INGUARDY_MENTOR=off,not offered,AI Trading Mentor,mentor,COACH_90D,gpt-6.3-astra,N/A,NO,offline,subscription,129,,0,0
+complexChart,Coach 90 Days,NO,image-tokens-unverified,NONE,NONE,0,3,NONE,AI_VISION_ENABLED=off; preview-only,vision preview only,Market Zones,zones,COACH_90D,gpt-6.3-astra,N/A,NO,offline,unavailable,129,,0,0
+multiTimeframe,Coach 90 Days,NO,image-tokens-unverified,NONE,NONE,0,3,NONE,AI_VISION_ENABLED=off; preview-only,vision preview only,Market Zones,zones,COACH_90D,gpt-6.3-astra,N/A,NO,offline,unavailable,129,,0,0
+advancedLiquidity,Coach 90 Days,NO,entitlement:scan+radar.advanced,NONE,NONE,0,3,NONE,TWELVE_DATA_LICENSED_USES required,blocked by policy,Market Radar,scan+radar.advanced,COACH_90D,gpt-6.3-astra,N/A,NO,offline,subscription,129,,0,0
+optimization,Coach 90 Days,NO,entitlement:backtest+optimizer,NONE,NONE,0,3,NONE,INGUARDY_OPTIMIZER=off,not offered,AI Backtest,backtest+optimizer,COACH_90D,gpt-6.3-astra,N/A,NO,offline,subscription,129,,0,0
+deepBehavior,Coach 90 Days,NO,entitlement:behavior+behavior.advanced,NONE,NONE,0,3,NONE,AI_ROUTER_ENABLED + AI_ASTRA_ENABLED,blocked by policy,Discipline Coach,behavior+behavior.advanced,COACH_90D,gpt-6.3-astra,N/A,NO,offline,subscription,129,13|15|16,9,3
+monthlyReport,Coach 90 Days,NO,entitlement:monthly,NONE,NONE,0,3,NONE,monthly.ready=false,not offered,AI Monthly Report,monthly,COACH_90D,gpt-6.3-astra,N/A,NO,offline,subscription,129,,0,0
+growthPlan,Coach 90 Days,NO,planned-no-model-grant,NONE,NONE,0,3,NONE,no-model-grant,not offered,AI Personalized Plan,NO_AI_GRANT,COACH_90D,gpt-6.3-astra,N/A,NO,offline,subscription,129,24,3,0
+strategyComparison,Coach 90 Days,NO,entitlement:backtest+backtest.advanced,NONE,NONE,0,3,NONE,AI_ROUTER_ENABLED + AI_ASTRA_ENABLED,blocked by policy,AI Backtest,backtest+backtest.advanced,COACH_90D,gpt-6.3-astra,N/A,NO,offline,subscription,129,14,3,1
+chartAndHistory,Coach 90 Days,NO,image-tokens-unverified,NONE,NONE,0,3,NONE,AI_VISION_ENABLED=off; preview-only,vision preview only,Market Zones,zones,COACH_90D,gpt-6.3-astra,N/A,NO,offline,unavailable,129,,0,0
+winRate,Coach 180 Days,YES,,LOCAL,NONE,0,3,NONE,local:assistant,catalog grant; local,LOCAL,assistant,COACH_180D,LOCAL,N/A,NO,offline,allowed,239,,0,0
+profitFactor,Coach 180 Days,YES,,LOCAL,NONE,0,3,NONE,local:assistant,catalog grant; local,LOCAL,assistant,COACH_180D,LOCAL,N/A,NO,offline,allowed,239,,0,0
+drawdown,Coach 180 Days,YES,,LOCAL,NONE,0,3,NONE,local:assistant,catalog grant; local,LOCAL,assistant,COACH_180D,LOCAL,N/A,NO,offline,allowed,239,,0,0
+riskReward,Coach 180 Days,YES,,LOCAL,NONE,0,3,NONE,local:assistant,catalog grant; local,LOCAL,assistant,COACH_180D,LOCAL,N/A,NO,offline,allowed,239,,0,0
+positionSize,Coach 180 Days,YES,,LOCAL,NONE,0,3,NONE,local:risk,catalog grant; local,LOCAL,risk,COACH_180D,LOCAL,N/A,NO,offline,allowed,239,,0,0
+tradingStatistics,Coach 180 Days,YES,,LOCAL,NONE,0,3,NONE,local:assistant,catalog grant; local,LOCAL,assistant,COACH_180D,LOCAL,N/A,NO,offline,allowed,239,,0,0
+riskGuardian,Coach 180 Days,YES,,LOCAL,NONE,0,3,NONE,local:risk,catalog grant; local,LOCAL,risk,COACH_180D,LOCAL,N/A,NO,offline,allowed,239,,0,0
+checklistValidation,Coach 180 Days,YES,,LOCAL,NONE,0,3,NONE,local:checklists,catalog grant; local,LOCAL,checklists,COACH_180D,LOCAL,N/A,NO,offline,allowed,239,,0,0
+backtestEngine,Coach 180 Days,YES,,LOCAL,NONE,0,3,NONE,local:backtest+parallel+runs,catalog grant; local,LOCAL,backtest+parallel+runs,COACH_180D,LOCAL,N/A,NO,offline,allowed,239,,0,0
+indicators,Coach 180 Days,YES,,LOCAL,NONE,0,3,NONE,local:replay,catalog grant; local,LOCAL,replay,COACH_180D,LOCAL,N/A,NO,offline,allowed,239,,0,0
+quizScoring,Coach 180 Days,YES,,LOCAL,NONE,0,3,NONE,local:foundationQuiz,catalog grant; local,LOCAL,foundationQuiz,COACH_180D,LOCAL,N/A,NO,offline,allowed,239,,0,0
+subscriptionMath,Coach 180 Days,YES,,LOCAL,NONE,0,3,NONE,local:public,public arithmetic,LOCAL,public,COACH_180D,LOCAL,N/A,NO,offline,allowed,239,,0,0
+generalChat,Coach 180 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,COACH_180D,gpt-6-luna,N/A,NO,offline,allowed,239,30,3,0
+faq,Coach 180 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,COACH_180D,gpt-6-luna,N/A,NO,offline,allowed,239,,0,0
+translation,Coach 180 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,COACH_180D,gpt-6-luna,N/A,NO,offline,allowed,239,,0,0
+journalSummary,Coach 180 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,COACH_180D,gpt-6-luna,N/A,NO,offline,allowed,239,1|3|5|6,12,4
+tradeClassification,Coach 180 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,COACH_180D,gpt-6-luna,N/A,NO,offline,allowed,239,,0,0
+simplePlaybook,Coach 180 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Create with AI,strategy,COACH_180D,gpt-6.2-sol,N/A,NO,offline,allowed,239,,0,0
+checklistGeneration,Coach 180 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,COACH_180D,gpt-6-luna,N/A,NO,offline,allowed,239,,0,0
+education,Coach 180 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,COACH_180D,gpt-6-luna,N/A,NO,offline,allowed,239,2,3,1
+lessonSummary,Coach 180 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,COACH_180D,gpt-6-luna,N/A,NO,offline,allowed,239,,0,0
+basicRecommendation,Coach 180 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,COACH_180D,gpt-6-luna,N/A,NO,offline,allowed,239,22,3,1
+preTrade,Coach 180 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,AI Coach,coach,COACH_180D,gpt-6.2-sol,N/A,NO,offline,allowed,239,9|27,6,1
+postTrade,Coach 180 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Trade Review,review,COACH_180D,gpt-6.2-sol,N/A,NO,offline,allowed,239,12|26|28,9,2
+psychology,Coach 180 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Trade Review,review,COACH_180D,gpt-6.2-sol,N/A,NO,offline,allowed,239,19|20|21,9,2
+tradingCoach,Coach 180 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,AI Coach,coach,COACH_180D,gpt-6.2-sol,N/A,NO,offline,allowed,239,8|11|17|23|29,15,5
+standardChart,Coach 180 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Market Zones,zones,COACH_180D,gpt-6.2-sol,N/A,NO,offline,allowed,239,,0,0
+strategyGeneration,Coach 180 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Create with AI,strategy,COACH_180D,gpt-6.2-sol,N/A,NO,offline,allowed,239,,0,0
+backtestRules,Coach 180 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,AI Backtest,backtest,COACH_180D,gpt-6.2-sol,N/A,NO,offline,allowed,239,,0,0
+weeklyReport,Coach 180 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Weekly Report,weekly,COACH_180D,gpt-6.2-sol,N/A,NO,offline,allowed,239,7,3,1
+playbookImprovement,Coach 180 Days,NO,entitlement:strategy+strategy.advanced,NONE,NONE,0,3,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,Create with AI,strategy+strategy.advanced,COACH_180D,gpt-6.2-sol,N/A,NO,offline,subscription,239,18,3,1
+riskExplanation,Coach 180 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,AI Assistant,assistant,COACH_180D,gpt-6.2-sol,N/A,NO,offline,allowed,239,4|25,6,1
+behavior,Coach 180 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Discipline Coach,behavior,COACH_180D,gpt-6.2-sol,N/A,NO,offline,allowed,239,10,3,1
+advancedMentor,Coach 180 Days,NO,entitlement:mentor,NONE,NONE,0,3,NONE,INGUARDY_MENTOR=off,not offered,AI Trading Mentor,mentor,COACH_180D,gpt-6.3-astra,N/A,NO,offline,subscription,239,,0,0
+complexChart,Coach 180 Days,NO,image-tokens-unverified,NONE,NONE,0,3,NONE,AI_VISION_ENABLED=off; preview-only,vision preview only,Market Zones,zones,COACH_180D,gpt-6.3-astra,N/A,NO,offline,unavailable,239,,0,0
+multiTimeframe,Coach 180 Days,NO,image-tokens-unverified,NONE,NONE,0,3,NONE,AI_VISION_ENABLED=off; preview-only,vision preview only,Market Zones,zones,COACH_180D,gpt-6.3-astra,N/A,NO,offline,unavailable,239,,0,0
+advancedLiquidity,Coach 180 Days,NO,entitlement:scan+radar.advanced,NONE,NONE,0,3,NONE,TWELVE_DATA_LICENSED_USES required,blocked by policy,Market Radar,scan+radar.advanced,COACH_180D,gpt-6.3-astra,N/A,NO,offline,subscription,239,,0,0
+optimization,Coach 180 Days,NO,entitlement:backtest+optimizer,NONE,NONE,0,3,NONE,INGUARDY_OPTIMIZER=off,not offered,AI Backtest,backtest+optimizer,COACH_180D,gpt-6.3-astra,N/A,NO,offline,subscription,239,,0,0
+deepBehavior,Coach 180 Days,NO,entitlement:behavior+behavior.advanced,NONE,NONE,0,3,NONE,AI_ROUTER_ENABLED + AI_ASTRA_ENABLED,blocked by policy,Discipline Coach,behavior+behavior.advanced,COACH_180D,gpt-6.3-astra,N/A,NO,offline,subscription,239,13|15|16,9,3
+monthlyReport,Coach 180 Days,NO,entitlement:monthly,NONE,NONE,0,3,NONE,monthly.ready=false,not offered,AI Monthly Report,monthly,COACH_180D,gpt-6.3-astra,N/A,NO,offline,subscription,239,,0,0
+growthPlan,Coach 180 Days,NO,planned-no-model-grant,NONE,NONE,0,3,NONE,no-model-grant,not offered,AI Personalized Plan,NO_AI_GRANT,COACH_180D,gpt-6.3-astra,N/A,NO,offline,subscription,239,24,3,0
+strategyComparison,Coach 180 Days,NO,entitlement:backtest+backtest.advanced,NONE,NONE,0,3,NONE,AI_ROUTER_ENABLED + AI_ASTRA_ENABLED,blocked by policy,AI Backtest,backtest+backtest.advanced,COACH_180D,gpt-6.3-astra,N/A,NO,offline,subscription,239,14,3,1
+chartAndHistory,Coach 180 Days,NO,image-tokens-unverified,NONE,NONE,0,3,NONE,AI_VISION_ENABLED=off; preview-only,vision preview only,Market Zones,zones,COACH_180D,gpt-6.3-astra,N/A,NO,offline,unavailable,239,,0,0
+winRate,Coach 365 Days,YES,,LOCAL,NONE,0,10,NONE,local:assistant,catalog grant; local,LOCAL,assistant,COACH_365D,LOCAL,N/A,NO,offline,allowed,419,,0,0
+profitFactor,Coach 365 Days,YES,,LOCAL,NONE,0,10,NONE,local:assistant,catalog grant; local,LOCAL,assistant,COACH_365D,LOCAL,N/A,NO,offline,allowed,419,,0,0
+drawdown,Coach 365 Days,YES,,LOCAL,NONE,0,10,NONE,local:assistant,catalog grant; local,LOCAL,assistant,COACH_365D,LOCAL,N/A,NO,offline,allowed,419,,0,0
+riskReward,Coach 365 Days,YES,,LOCAL,NONE,0,10,NONE,local:assistant,catalog grant; local,LOCAL,assistant,COACH_365D,LOCAL,N/A,NO,offline,allowed,419,,0,0
+positionSize,Coach 365 Days,YES,,LOCAL,NONE,0,10,NONE,local:risk,catalog grant; local,LOCAL,risk,COACH_365D,LOCAL,N/A,NO,offline,allowed,419,,0,0
+tradingStatistics,Coach 365 Days,YES,,LOCAL,NONE,0,10,NONE,local:assistant,catalog grant; local,LOCAL,assistant,COACH_365D,LOCAL,N/A,NO,offline,allowed,419,,0,0
+riskGuardian,Coach 365 Days,YES,,LOCAL,NONE,0,10,NONE,local:risk,catalog grant; local,LOCAL,risk,COACH_365D,LOCAL,N/A,NO,offline,allowed,419,,0,0
+checklistValidation,Coach 365 Days,YES,,LOCAL,NONE,0,10,NONE,local:checklists,catalog grant; local,LOCAL,checklists,COACH_365D,LOCAL,N/A,NO,offline,allowed,419,,0,0
+backtestEngine,Coach 365 Days,YES,,LOCAL,NONE,0,10,NONE,local:backtest+parallel+runs,catalog grant; local,LOCAL,backtest+parallel+runs,COACH_365D,LOCAL,N/A,NO,offline,allowed,419,,0,0
+indicators,Coach 365 Days,YES,,LOCAL,NONE,0,10,NONE,local:replay,catalog grant; local,LOCAL,replay,COACH_365D,LOCAL,N/A,NO,offline,allowed,419,,0,0
+quizScoring,Coach 365 Days,YES,,LOCAL,NONE,0,10,NONE,local:foundationQuiz,catalog grant; local,LOCAL,foundationQuiz,COACH_365D,LOCAL,N/A,NO,offline,allowed,419,,0,0
+subscriptionMath,Coach 365 Days,YES,,LOCAL,NONE,0,10,NONE,local:public,public arithmetic,LOCAL,public,COACH_365D,LOCAL,N/A,NO,offline,allowed,419,,0,0
+generalChat,Coach 365 Days,YES,,gpt-6-luna,NONE,1,10,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,COACH_365D,gpt-6-luna,N/A,NO,offline,allowed,419,30,3,0
+faq,Coach 365 Days,YES,,gpt-6-luna,NONE,1,10,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,COACH_365D,gpt-6-luna,N/A,NO,offline,allowed,419,,0,0
+translation,Coach 365 Days,YES,,gpt-6-luna,NONE,1,10,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,COACH_365D,gpt-6-luna,N/A,NO,offline,allowed,419,,0,0
+journalSummary,Coach 365 Days,YES,,gpt-6-luna,NONE,1,10,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,COACH_365D,gpt-6-luna,N/A,NO,offline,allowed,419,1|3|5|6,12,4
+tradeClassification,Coach 365 Days,YES,,gpt-6-luna,NONE,1,10,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,COACH_365D,gpt-6-luna,N/A,NO,offline,allowed,419,,0,0
+simplePlaybook,Coach 365 Days,YES,,gpt-6.2-sol,NONE,1,10,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Create with AI,strategy,COACH_365D,gpt-6.2-sol,N/A,NO,offline,allowed,419,,0,0
+checklistGeneration,Coach 365 Days,YES,,gpt-6-luna,NONE,1,10,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,COACH_365D,gpt-6-luna,N/A,NO,offline,allowed,419,,0,0
+education,Coach 365 Days,YES,,gpt-6-luna,NONE,1,10,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,COACH_365D,gpt-6-luna,N/A,NO,offline,allowed,419,2,3,1
+lessonSummary,Coach 365 Days,YES,,gpt-6-luna,NONE,1,10,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,COACH_365D,gpt-6-luna,N/A,NO,offline,allowed,419,,0,0
+basicRecommendation,Coach 365 Days,YES,,gpt-6-luna,NONE,1,10,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,COACH_365D,gpt-6-luna,N/A,NO,offline,allowed,419,22,3,1
+preTrade,Coach 365 Days,YES,,gpt-6.2-sol,NONE,1,10,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,AI Coach,coach,COACH_365D,gpt-6.2-sol,N/A,NO,offline,allowed,419,9|27,6,1
+postTrade,Coach 365 Days,YES,,gpt-6.2-sol,NONE,1,10,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Trade Review,review,COACH_365D,gpt-6.2-sol,N/A,NO,offline,allowed,419,12|26|28,9,2
+psychology,Coach 365 Days,YES,,gpt-6.2-sol,NONE,1,10,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Trade Review,review,COACH_365D,gpt-6.2-sol,N/A,NO,offline,allowed,419,19|20|21,9,2
+tradingCoach,Coach 365 Days,YES,,gpt-6.2-sol,NONE,1,10,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,AI Coach,coach,COACH_365D,gpt-6.2-sol,N/A,NO,offline,allowed,419,8|11|17|23|29,15,5
+standardChart,Coach 365 Days,YES,,gpt-6.2-sol,NONE,1,10,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Market Zones,zones,COACH_365D,gpt-6.2-sol,N/A,NO,offline,allowed,419,,0,0
+strategyGeneration,Coach 365 Days,YES,,gpt-6.2-sol,NONE,1,10,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Create with AI,strategy,COACH_365D,gpt-6.2-sol,N/A,NO,offline,allowed,419,,0,0
+backtestRules,Coach 365 Days,YES,,gpt-6.2-sol,NONE,1,10,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,AI Backtest,backtest,COACH_365D,gpt-6.2-sol,N/A,NO,offline,allowed,419,,0,0
+weeklyReport,Coach 365 Days,YES,,gpt-6.2-sol,NONE,1,10,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Weekly Report,weekly,COACH_365D,gpt-6.2-sol,N/A,NO,offline,allowed,419,7,3,1
+playbookImprovement,Coach 365 Days,NO,entitlement:strategy+strategy.advanced,NONE,NONE,0,10,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,Create with AI,strategy+strategy.advanced,COACH_365D,gpt-6.2-sol,N/A,NO,offline,subscription,419,18,3,1
+riskExplanation,Coach 365 Days,YES,,gpt-6.2-sol,NONE,1,10,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,AI Assistant,assistant,COACH_365D,gpt-6.2-sol,N/A,NO,offline,allowed,419,4|25,6,1
+behavior,Coach 365 Days,YES,,gpt-6.2-sol,NONE,1,10,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Discipline Coach,behavior,COACH_365D,gpt-6.2-sol,N/A,NO,offline,allowed,419,10,3,1
+advancedMentor,Coach 365 Days,NO,entitlement:mentor,NONE,NONE,0,10,NONE,INGUARDY_MENTOR=off,not offered,AI Trading Mentor,mentor,COACH_365D,gpt-6.3-astra,N/A,NO,offline,subscription,419,,0,0
+complexChart,Coach 365 Days,NO,image-tokens-unverified,NONE,NONE,0,10,NONE,AI_VISION_ENABLED=off; preview-only,vision preview only,Market Zones,zones,COACH_365D,gpt-6.3-astra,N/A,NO,offline,unavailable,419,,0,0
+multiTimeframe,Coach 365 Days,NO,image-tokens-unverified,NONE,NONE,0,10,NONE,AI_VISION_ENABLED=off; preview-only,vision preview only,Market Zones,zones,COACH_365D,gpt-6.3-astra,N/A,NO,offline,unavailable,419,,0,0
+advancedLiquidity,Coach 365 Days,NO,entitlement:scan+radar.advanced,NONE,NONE,0,10,NONE,TWELVE_DATA_LICENSED_USES required,blocked by policy,Market Radar,scan+radar.advanced,COACH_365D,gpt-6.3-astra,N/A,NO,offline,subscription,419,,0,0
+optimization,Coach 365 Days,NO,entitlement:backtest+optimizer,NONE,NONE,0,10,NONE,INGUARDY_OPTIMIZER=off,not offered,AI Backtest,backtest+optimizer,COACH_365D,gpt-6.3-astra,N/A,NO,offline,subscription,419,,0,0
+deepBehavior,Coach 365 Days,NO,entitlement:behavior+behavior.advanced,NONE,NONE,0,10,NONE,AI_ROUTER_ENABLED + AI_ASTRA_ENABLED,blocked by policy,Discipline Coach,behavior+behavior.advanced,COACH_365D,gpt-6.3-astra,N/A,NO,offline,subscription,419,13|15|16,9,3
+monthlyReport,Coach 365 Days,NO,entitlement:monthly,NONE,NONE,0,10,NONE,monthly.ready=false,not offered,AI Monthly Report,monthly,COACH_365D,gpt-6.3-astra,N/A,NO,offline,subscription,419,,0,0
+growthPlan,Coach 365 Days,NO,planned-no-model-grant,NONE,NONE,0,10,NONE,no-model-grant,not offered,AI Personalized Plan,NO_AI_GRANT,COACH_365D,gpt-6.3-astra,N/A,NO,offline,subscription,419,24,3,0
+strategyComparison,Coach 365 Days,NO,entitlement:backtest+backtest.advanced,NONE,NONE,0,10,NONE,AI_ROUTER_ENABLED + AI_ASTRA_ENABLED,blocked by policy,AI Backtest,backtest+backtest.advanced,COACH_365D,gpt-6.3-astra,N/A,NO,offline,subscription,419,14,3,1
+chartAndHistory,Coach 365 Days,NO,image-tokens-unverified,NONE,NONE,0,10,NONE,AI_VISION_ENABLED=off; preview-only,vision preview only,Market Zones,zones,COACH_365D,gpt-6.3-astra,N/A,NO,offline,unavailable,419,,0,0
+winRate,Full Path 30 Days,YES,,LOCAL,NONE,0,3,NONE,local:assistant,catalog grant; local,LOCAL,assistant,FULL_PATH_30D,LOCAL,N/A,YES,offline,allowed,149,,0,0
+profitFactor,Full Path 30 Days,YES,,LOCAL,NONE,0,3,NONE,local:assistant,catalog grant; local,LOCAL,assistant,FULL_PATH_30D,LOCAL,N/A,YES,offline,allowed,149,,0,0
+drawdown,Full Path 30 Days,YES,,LOCAL,NONE,0,3,NONE,local:assistant,catalog grant; local,LOCAL,assistant,FULL_PATH_30D,LOCAL,N/A,YES,offline,allowed,149,,0,0
+riskReward,Full Path 30 Days,YES,,LOCAL,NONE,0,3,NONE,local:assistant,catalog grant; local,LOCAL,assistant,FULL_PATH_30D,LOCAL,N/A,YES,offline,allowed,149,,0,0
+positionSize,Full Path 30 Days,YES,,LOCAL,NONE,0,3,NONE,local:risk,catalog grant; local,LOCAL,risk,FULL_PATH_30D,LOCAL,N/A,YES,offline,allowed,149,,0,0
+tradingStatistics,Full Path 30 Days,YES,,LOCAL,NONE,0,3,NONE,local:assistant,catalog grant; local,LOCAL,assistant,FULL_PATH_30D,LOCAL,N/A,YES,offline,allowed,149,,0,0
+riskGuardian,Full Path 30 Days,YES,,LOCAL,NONE,0,3,NONE,local:risk,catalog grant; local,LOCAL,risk,FULL_PATH_30D,LOCAL,N/A,YES,offline,allowed,149,,0,0
+checklistValidation,Full Path 30 Days,YES,,LOCAL,NONE,0,3,NONE,local:checklists,catalog grant; local,LOCAL,checklists,FULL_PATH_30D,LOCAL,N/A,YES,offline,allowed,149,,0,0
+backtestEngine,Full Path 30 Days,YES,,LOCAL,NONE,0,3,NONE,local:backtest+parallel+runs,catalog grant; local,LOCAL,backtest+parallel+runs,FULL_PATH_30D,LOCAL,N/A,YES,offline,allowed,149,,0,0
+indicators,Full Path 30 Days,YES,,LOCAL,NONE,0,3,NONE,local:replay,catalog grant; local,LOCAL,replay,FULL_PATH_30D,LOCAL,N/A,YES,offline,allowed,149,,0,0
+quizScoring,Full Path 30 Days,YES,,LOCAL,NONE,0,3,NONE,local:foundationQuiz,catalog grant; local,LOCAL,foundationQuiz,FULL_PATH_30D,LOCAL,N/A,YES,offline,allowed,149,,0,0
+subscriptionMath,Full Path 30 Days,YES,,LOCAL,NONE,0,3,NONE,local:public,public arithmetic,LOCAL,public,FULL_PATH_30D,LOCAL,N/A,YES,offline,allowed,149,,0,0
+generalChat,Full Path 30 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,FULL_PATH_30D,gpt-6-luna,N/A,YES,offline,allowed,149,30,3,0
+faq,Full Path 30 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,FULL_PATH_30D,gpt-6-luna,N/A,YES,offline,allowed,149,,0,0
+translation,Full Path 30 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,FULL_PATH_30D,gpt-6-luna,N/A,YES,offline,allowed,149,,0,0
+journalSummary,Full Path 30 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,FULL_PATH_30D,gpt-6-luna,N/A,YES,offline,allowed,149,1|3|5|6,12,4
+tradeClassification,Full Path 30 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,FULL_PATH_30D,gpt-6-luna,N/A,YES,offline,allowed,149,,0,0
+simplePlaybook,Full Path 30 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Create with AI,strategy,FULL_PATH_30D,gpt-6.2-sol,N/A,YES,offline,allowed,149,,0,0
+checklistGeneration,Full Path 30 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,FULL_PATH_30D,gpt-6-luna,N/A,YES,offline,allowed,149,,0,0
+education,Full Path 30 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,FULL_PATH_30D,gpt-6-luna,N/A,YES,offline,allowed,149,2,3,1
+lessonSummary,Full Path 30 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,FULL_PATH_30D,gpt-6-luna,N/A,YES,offline,allowed,149,,0,0
+basicRecommendation,Full Path 30 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,FULL_PATH_30D,gpt-6-luna,N/A,YES,offline,allowed,149,22,3,1
+preTrade,Full Path 30 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,AI Coach,coach,FULL_PATH_30D,gpt-6.2-sol,N/A,YES,offline,allowed,149,9|27,6,1
+postTrade,Full Path 30 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Trade Review,review,FULL_PATH_30D,gpt-6.2-sol,N/A,YES,offline,allowed,149,12|26|28,9,2
+psychology,Full Path 30 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Trade Review,review,FULL_PATH_30D,gpt-6.2-sol,N/A,YES,offline,allowed,149,19|20|21,9,2
+tradingCoach,Full Path 30 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,AI Coach,coach,FULL_PATH_30D,gpt-6.2-sol,N/A,YES,offline,allowed,149,8|11|17|23|29,15,5
+standardChart,Full Path 30 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Market Zones,zones,FULL_PATH_30D,gpt-6.2-sol,N/A,YES,offline,allowed,149,,0,0
+strategyGeneration,Full Path 30 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Create with AI,strategy,FULL_PATH_30D,gpt-6.2-sol,N/A,YES,offline,allowed,149,,0,0
+backtestRules,Full Path 30 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,AI Backtest,backtest,FULL_PATH_30D,gpt-6.2-sol,N/A,YES,offline,allowed,149,,0,0
+weeklyReport,Full Path 30 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Weekly Report,weekly,FULL_PATH_30D,gpt-6.2-sol,N/A,YES,offline,allowed,149,7,3,1
+playbookImprovement,Full Path 30 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Create with AI,strategy+strategy.advanced,FULL_PATH_30D,gpt-6.2-sol,N/A,YES,offline,allowed,149,18,3,1
+riskExplanation,Full Path 30 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,AI Assistant,assistant,FULL_PATH_30D,gpt-6.2-sol,N/A,YES,offline,allowed,149,4|25,6,1
+behavior,Full Path 30 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Discipline Coach,behavior,FULL_PATH_30D,gpt-6.2-sol,N/A,YES,offline,allowed,149,10,3,1
+advancedMentor,Full Path 30 Days,NO,entitlement:mentor,NONE,NONE,0,3,NONE,INGUARDY_MENTOR=off,not offered,AI Trading Mentor,mentor,FULL_PATH_30D,gpt-6.3-astra,N/A,YES,offline,subscription,149,,0,0
+complexChart,Full Path 30 Days,NO,image-tokens-unverified,NONE,NONE,0,3,NONE,AI_VISION_ENABLED=off; preview-only,vision preview only,Market Zones,zones,FULL_PATH_30D,gpt-6.3-astra,N/A,YES,offline,unavailable,149,,0,0
+multiTimeframe,Full Path 30 Days,NO,image-tokens-unverified,NONE,NONE,0,3,NONE,AI_VISION_ENABLED=off; preview-only,vision preview only,Market Zones,zones,FULL_PATH_30D,gpt-6.3-astra,N/A,YES,offline,unavailable,149,,0,0
+advancedLiquidity,Full Path 30 Days,YES,,gpt-6.3-astra,NONE,1,3,NONE,TWELVE_DATA_LICENSED_USES required,license required; runtime unverified,Market Radar,scan+radar.advanced,FULL_PATH_30D,gpt-6.3-astra,N/A,YES,offline,unavailable,149,,0,0
+optimization,Full Path 30 Days,NO,entitlement:backtest+optimizer,NONE,NONE,0,3,NONE,INGUARDY_OPTIMIZER=off,not offered,AI Backtest,backtest+optimizer,FULL_PATH_30D,gpt-6.3-astra,N/A,YES,offline,subscription,149,,0,0
+deepBehavior,Full Path 30 Days,YES,,gpt-6.3-astra,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_ASTRA_ENABLED,catalog grant; runtime unverified,Discipline Coach,behavior+behavior.advanced,FULL_PATH_30D,gpt-6.3-astra,N/A,YES,offline,unavailable,149,13|15|16,9,3
+monthlyReport,Full Path 30 Days,NO,entitlement:monthly,NONE,NONE,0,3,NONE,monthly.ready=false,not offered,AI Monthly Report,monthly,FULL_PATH_30D,gpt-6.3-astra,N/A,YES,offline,subscription,149,,0,0
+growthPlan,Full Path 30 Days,NO,planned-no-model-grant,NONE,NONE,0,3,NONE,no-model-grant,not offered,AI Personalized Plan,NO_AI_GRANT,FULL_PATH_30D,gpt-6.3-astra,N/A,YES,offline,subscription,149,24,3,0
+strategyComparison,Full Path 30 Days,YES,,gpt-6.3-astra,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_ASTRA_ENABLED,catalog grant; runtime unverified,AI Backtest,backtest+backtest.advanced,FULL_PATH_30D,gpt-6.3-astra,N/A,YES,offline,unavailable,149,14,3,1
+chartAndHistory,Full Path 30 Days,NO,image-tokens-unverified,NONE,NONE,0,3,NONE,AI_VISION_ENABLED=off; preview-only,vision preview only,Market Zones,zones,FULL_PATH_30D,gpt-6.3-astra,N/A,YES,offline,unavailable,149,,0,0
+winRate,Full Path 90 Days,YES,,LOCAL,NONE,0,3,NONE,local:assistant,catalog grant; local,LOCAL,assistant,FULL_PATH_90D,LOCAL,N/A,YES,offline,allowed,399,,0,0
+profitFactor,Full Path 90 Days,YES,,LOCAL,NONE,0,3,NONE,local:assistant,catalog grant; local,LOCAL,assistant,FULL_PATH_90D,LOCAL,N/A,YES,offline,allowed,399,,0,0
+drawdown,Full Path 90 Days,YES,,LOCAL,NONE,0,3,NONE,local:assistant,catalog grant; local,LOCAL,assistant,FULL_PATH_90D,LOCAL,N/A,YES,offline,allowed,399,,0,0
+riskReward,Full Path 90 Days,YES,,LOCAL,NONE,0,3,NONE,local:assistant,catalog grant; local,LOCAL,assistant,FULL_PATH_90D,LOCAL,N/A,YES,offline,allowed,399,,0,0
+positionSize,Full Path 90 Days,YES,,LOCAL,NONE,0,3,NONE,local:risk,catalog grant; local,LOCAL,risk,FULL_PATH_90D,LOCAL,N/A,YES,offline,allowed,399,,0,0
+tradingStatistics,Full Path 90 Days,YES,,LOCAL,NONE,0,3,NONE,local:assistant,catalog grant; local,LOCAL,assistant,FULL_PATH_90D,LOCAL,N/A,YES,offline,allowed,399,,0,0
+riskGuardian,Full Path 90 Days,YES,,LOCAL,NONE,0,3,NONE,local:risk,catalog grant; local,LOCAL,risk,FULL_PATH_90D,LOCAL,N/A,YES,offline,allowed,399,,0,0
+checklistValidation,Full Path 90 Days,YES,,LOCAL,NONE,0,3,NONE,local:checklists,catalog grant; local,LOCAL,checklists,FULL_PATH_90D,LOCAL,N/A,YES,offline,allowed,399,,0,0
+backtestEngine,Full Path 90 Days,YES,,LOCAL,NONE,0,3,NONE,local:backtest+parallel+runs,catalog grant; local,LOCAL,backtest+parallel+runs,FULL_PATH_90D,LOCAL,N/A,YES,offline,allowed,399,,0,0
+indicators,Full Path 90 Days,YES,,LOCAL,NONE,0,3,NONE,local:replay,catalog grant; local,LOCAL,replay,FULL_PATH_90D,LOCAL,N/A,YES,offline,allowed,399,,0,0
+quizScoring,Full Path 90 Days,YES,,LOCAL,NONE,0,3,NONE,local:foundationQuiz,catalog grant; local,LOCAL,foundationQuiz,FULL_PATH_90D,LOCAL,N/A,YES,offline,allowed,399,,0,0
+subscriptionMath,Full Path 90 Days,YES,,LOCAL,NONE,0,3,NONE,local:public,public arithmetic,LOCAL,public,FULL_PATH_90D,LOCAL,N/A,YES,offline,allowed,399,,0,0
+generalChat,Full Path 90 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,FULL_PATH_90D,gpt-6-luna,N/A,YES,offline,allowed,399,30,3,0
+faq,Full Path 90 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,FULL_PATH_90D,gpt-6-luna,N/A,YES,offline,allowed,399,,0,0
+translation,Full Path 90 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,FULL_PATH_90D,gpt-6-luna,N/A,YES,offline,allowed,399,,0,0
+journalSummary,Full Path 90 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,FULL_PATH_90D,gpt-6-luna,N/A,YES,offline,allowed,399,1|3|5|6,12,4
+tradeClassification,Full Path 90 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,FULL_PATH_90D,gpt-6-luna,N/A,YES,offline,allowed,399,,0,0
+simplePlaybook,Full Path 90 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Create with AI,strategy,FULL_PATH_90D,gpt-6.2-sol,N/A,YES,offline,allowed,399,,0,0
+checklistGeneration,Full Path 90 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,FULL_PATH_90D,gpt-6-luna,N/A,YES,offline,allowed,399,,0,0
+education,Full Path 90 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,FULL_PATH_90D,gpt-6-luna,N/A,YES,offline,allowed,399,2,3,1
+lessonSummary,Full Path 90 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,FULL_PATH_90D,gpt-6-luna,N/A,YES,offline,allowed,399,,0,0
+basicRecommendation,Full Path 90 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,FULL_PATH_90D,gpt-6-luna,N/A,YES,offline,allowed,399,22,3,1
+preTrade,Full Path 90 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,AI Coach,coach,FULL_PATH_90D,gpt-6.2-sol,N/A,YES,offline,allowed,399,9|27,6,1
+postTrade,Full Path 90 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Trade Review,review,FULL_PATH_90D,gpt-6.2-sol,N/A,YES,offline,allowed,399,12|26|28,9,2
+psychology,Full Path 90 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Trade Review,review,FULL_PATH_90D,gpt-6.2-sol,N/A,YES,offline,allowed,399,19|20|21,9,2
+tradingCoach,Full Path 90 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,AI Coach,coach,FULL_PATH_90D,gpt-6.2-sol,N/A,YES,offline,allowed,399,8|11|17|23|29,15,5
+standardChart,Full Path 90 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Market Zones,zones,FULL_PATH_90D,gpt-6.2-sol,N/A,YES,offline,allowed,399,,0,0
+strategyGeneration,Full Path 90 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Create with AI,strategy,FULL_PATH_90D,gpt-6.2-sol,N/A,YES,offline,allowed,399,,0,0
+backtestRules,Full Path 90 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,AI Backtest,backtest,FULL_PATH_90D,gpt-6.2-sol,N/A,YES,offline,allowed,399,,0,0
+weeklyReport,Full Path 90 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Weekly Report,weekly,FULL_PATH_90D,gpt-6.2-sol,N/A,YES,offline,allowed,399,7,3,1
+playbookImprovement,Full Path 90 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Create with AI,strategy+strategy.advanced,FULL_PATH_90D,gpt-6.2-sol,N/A,YES,offline,allowed,399,18,3,1
+riskExplanation,Full Path 90 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,AI Assistant,assistant,FULL_PATH_90D,gpt-6.2-sol,N/A,YES,offline,allowed,399,4|25,6,1
+behavior,Full Path 90 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Discipline Coach,behavior,FULL_PATH_90D,gpt-6.2-sol,N/A,YES,offline,allowed,399,10,3,1
+advancedMentor,Full Path 90 Days,NO,entitlement:mentor,NONE,NONE,0,3,NONE,INGUARDY_MENTOR=off,not offered,AI Trading Mentor,mentor,FULL_PATH_90D,gpt-6.3-astra,N/A,YES,offline,subscription,399,,0,0
+complexChart,Full Path 90 Days,NO,image-tokens-unverified,NONE,NONE,0,3,NONE,AI_VISION_ENABLED=off; preview-only,vision preview only,Market Zones,zones,FULL_PATH_90D,gpt-6.3-astra,N/A,YES,offline,unavailable,399,,0,0
+multiTimeframe,Full Path 90 Days,NO,image-tokens-unverified,NONE,NONE,0,3,NONE,AI_VISION_ENABLED=off; preview-only,vision preview only,Market Zones,zones,FULL_PATH_90D,gpt-6.3-astra,N/A,YES,offline,unavailable,399,,0,0
+advancedLiquidity,Full Path 90 Days,YES,,gpt-6.3-astra,NONE,1,3,NONE,TWELVE_DATA_LICENSED_USES required,license required; runtime unverified,Market Radar,scan+radar.advanced,FULL_PATH_90D,gpt-6.3-astra,N/A,YES,offline,unavailable,399,,0,0
+optimization,Full Path 90 Days,NO,entitlement:backtest+optimizer,NONE,NONE,0,3,NONE,INGUARDY_OPTIMIZER=off,not offered,AI Backtest,backtest+optimizer,FULL_PATH_90D,gpt-6.3-astra,N/A,YES,offline,subscription,399,,0,0
+deepBehavior,Full Path 90 Days,YES,,gpt-6.3-astra,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_ASTRA_ENABLED,catalog grant; runtime unverified,Discipline Coach,behavior+behavior.advanced,FULL_PATH_90D,gpt-6.3-astra,N/A,YES,offline,unavailable,399,13|15|16,9,3
+monthlyReport,Full Path 90 Days,NO,entitlement:monthly,NONE,NONE,0,3,NONE,monthly.ready=false,not offered,AI Monthly Report,monthly,FULL_PATH_90D,gpt-6.3-astra,N/A,YES,offline,subscription,399,,0,0
+growthPlan,Full Path 90 Days,NO,planned-no-model-grant,NONE,NONE,0,3,NONE,no-model-grant,not offered,AI Personalized Plan,NO_AI_GRANT,FULL_PATH_90D,gpt-6.3-astra,N/A,YES,offline,subscription,399,24,3,0
+strategyComparison,Full Path 90 Days,YES,,gpt-6.3-astra,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_ASTRA_ENABLED,catalog grant; runtime unverified,AI Backtest,backtest+backtest.advanced,FULL_PATH_90D,gpt-6.3-astra,N/A,YES,offline,unavailable,399,14,3,1
+chartAndHistory,Full Path 90 Days,NO,image-tokens-unverified,NONE,NONE,0,3,NONE,AI_VISION_ENABLED=off; preview-only,vision preview only,Market Zones,zones,FULL_PATH_90D,gpt-6.3-astra,N/A,YES,offline,unavailable,399,,0,0
+winRate,Full Path 180 Days,YES,,LOCAL,NONE,0,3,NONE,local:assistant,catalog grant; local,LOCAL,assistant,FULL_PATH_180D,LOCAL,N/A,YES,offline,allowed,749,,0,0
+profitFactor,Full Path 180 Days,YES,,LOCAL,NONE,0,3,NONE,local:assistant,catalog grant; local,LOCAL,assistant,FULL_PATH_180D,LOCAL,N/A,YES,offline,allowed,749,,0,0
+drawdown,Full Path 180 Days,YES,,LOCAL,NONE,0,3,NONE,local:assistant,catalog grant; local,LOCAL,assistant,FULL_PATH_180D,LOCAL,N/A,YES,offline,allowed,749,,0,0
+riskReward,Full Path 180 Days,YES,,LOCAL,NONE,0,3,NONE,local:assistant,catalog grant; local,LOCAL,assistant,FULL_PATH_180D,LOCAL,N/A,YES,offline,allowed,749,,0,0
+positionSize,Full Path 180 Days,YES,,LOCAL,NONE,0,3,NONE,local:risk,catalog grant; local,LOCAL,risk,FULL_PATH_180D,LOCAL,N/A,YES,offline,allowed,749,,0,0
+tradingStatistics,Full Path 180 Days,YES,,LOCAL,NONE,0,3,NONE,local:assistant,catalog grant; local,LOCAL,assistant,FULL_PATH_180D,LOCAL,N/A,YES,offline,allowed,749,,0,0
+riskGuardian,Full Path 180 Days,YES,,LOCAL,NONE,0,3,NONE,local:risk,catalog grant; local,LOCAL,risk,FULL_PATH_180D,LOCAL,N/A,YES,offline,allowed,749,,0,0
+checklistValidation,Full Path 180 Days,YES,,LOCAL,NONE,0,3,NONE,local:checklists,catalog grant; local,LOCAL,checklists,FULL_PATH_180D,LOCAL,N/A,YES,offline,allowed,749,,0,0
+backtestEngine,Full Path 180 Days,YES,,LOCAL,NONE,0,3,NONE,local:backtest+parallel+runs,catalog grant; local,LOCAL,backtest+parallel+runs,FULL_PATH_180D,LOCAL,N/A,YES,offline,allowed,749,,0,0
+indicators,Full Path 180 Days,YES,,LOCAL,NONE,0,3,NONE,local:replay,catalog grant; local,LOCAL,replay,FULL_PATH_180D,LOCAL,N/A,YES,offline,allowed,749,,0,0
+quizScoring,Full Path 180 Days,YES,,LOCAL,NONE,0,3,NONE,local:foundationQuiz,catalog grant; local,LOCAL,foundationQuiz,FULL_PATH_180D,LOCAL,N/A,YES,offline,allowed,749,,0,0
+subscriptionMath,Full Path 180 Days,YES,,LOCAL,NONE,0,3,NONE,local:public,public arithmetic,LOCAL,public,FULL_PATH_180D,LOCAL,N/A,YES,offline,allowed,749,,0,0
+generalChat,Full Path 180 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,FULL_PATH_180D,gpt-6-luna,N/A,YES,offline,allowed,749,30,3,0
+faq,Full Path 180 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,FULL_PATH_180D,gpt-6-luna,N/A,YES,offline,allowed,749,,0,0
+translation,Full Path 180 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,FULL_PATH_180D,gpt-6-luna,N/A,YES,offline,allowed,749,,0,0
+journalSummary,Full Path 180 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,FULL_PATH_180D,gpt-6-luna,N/A,YES,offline,allowed,749,1|3|5|6,12,4
+tradeClassification,Full Path 180 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,FULL_PATH_180D,gpt-6-luna,N/A,YES,offline,allowed,749,,0,0
+simplePlaybook,Full Path 180 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Create with AI,strategy,FULL_PATH_180D,gpt-6.2-sol,N/A,YES,offline,allowed,749,,0,0
+checklistGeneration,Full Path 180 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,FULL_PATH_180D,gpt-6-luna,N/A,YES,offline,allowed,749,,0,0
+education,Full Path 180 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,FULL_PATH_180D,gpt-6-luna,N/A,YES,offline,allowed,749,2,3,1
+lessonSummary,Full Path 180 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,FULL_PATH_180D,gpt-6-luna,N/A,YES,offline,allowed,749,,0,0
+basicRecommendation,Full Path 180 Days,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,FULL_PATH_180D,gpt-6-luna,N/A,YES,offline,allowed,749,22,3,1
+preTrade,Full Path 180 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,AI Coach,coach,FULL_PATH_180D,gpt-6.2-sol,N/A,YES,offline,allowed,749,9|27,6,1
+postTrade,Full Path 180 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Trade Review,review,FULL_PATH_180D,gpt-6.2-sol,N/A,YES,offline,allowed,749,12|26|28,9,2
+psychology,Full Path 180 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Trade Review,review,FULL_PATH_180D,gpt-6.2-sol,N/A,YES,offline,allowed,749,19|20|21,9,2
+tradingCoach,Full Path 180 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,AI Coach,coach,FULL_PATH_180D,gpt-6.2-sol,N/A,YES,offline,allowed,749,8|11|17|23|29,15,5
+standardChart,Full Path 180 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Market Zones,zones,FULL_PATH_180D,gpt-6.2-sol,N/A,YES,offline,allowed,749,,0,0
+strategyGeneration,Full Path 180 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Create with AI,strategy,FULL_PATH_180D,gpt-6.2-sol,N/A,YES,offline,allowed,749,,0,0
+backtestRules,Full Path 180 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,AI Backtest,backtest,FULL_PATH_180D,gpt-6.2-sol,N/A,YES,offline,allowed,749,,0,0
+weeklyReport,Full Path 180 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Weekly Report,weekly,FULL_PATH_180D,gpt-6.2-sol,N/A,YES,offline,allowed,749,7,3,1
+playbookImprovement,Full Path 180 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Create with AI,strategy+strategy.advanced,FULL_PATH_180D,gpt-6.2-sol,N/A,YES,offline,allowed,749,18,3,1
+riskExplanation,Full Path 180 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,AI Assistant,assistant,FULL_PATH_180D,gpt-6.2-sol,N/A,YES,offline,allowed,749,4|25,6,1
+behavior,Full Path 180 Days,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Discipline Coach,behavior,FULL_PATH_180D,gpt-6.2-sol,N/A,YES,offline,allowed,749,10,3,1
+advancedMentor,Full Path 180 Days,NO,entitlement:mentor,NONE,NONE,0,3,NONE,INGUARDY_MENTOR=off,not offered,AI Trading Mentor,mentor,FULL_PATH_180D,gpt-6.3-astra,N/A,YES,offline,subscription,749,,0,0
+complexChart,Full Path 180 Days,NO,image-tokens-unverified,NONE,NONE,0,3,NONE,AI_VISION_ENABLED=off; preview-only,vision preview only,Market Zones,zones,FULL_PATH_180D,gpt-6.3-astra,N/A,YES,offline,unavailable,749,,0,0
+multiTimeframe,Full Path 180 Days,NO,image-tokens-unverified,NONE,NONE,0,3,NONE,AI_VISION_ENABLED=off; preview-only,vision preview only,Market Zones,zones,FULL_PATH_180D,gpt-6.3-astra,N/A,YES,offline,unavailable,749,,0,0
+advancedLiquidity,Full Path 180 Days,YES,,gpt-6.3-astra,NONE,1,3,NONE,TWELVE_DATA_LICENSED_USES required,license required; runtime unverified,Market Radar,scan+radar.advanced,FULL_PATH_180D,gpt-6.3-astra,N/A,YES,offline,unavailable,749,,0,0
+optimization,Full Path 180 Days,NO,entitlement:backtest+optimizer,NONE,NONE,0,3,NONE,INGUARDY_OPTIMIZER=off,not offered,AI Backtest,backtest+optimizer,FULL_PATH_180D,gpt-6.3-astra,N/A,YES,offline,subscription,749,,0,0
+deepBehavior,Full Path 180 Days,YES,,gpt-6.3-astra,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_ASTRA_ENABLED,catalog grant; runtime unverified,Discipline Coach,behavior+behavior.advanced,FULL_PATH_180D,gpt-6.3-astra,N/A,YES,offline,unavailable,749,13|15|16,9,3
+monthlyReport,Full Path 180 Days,NO,entitlement:monthly,NONE,NONE,0,3,NONE,monthly.ready=false,not offered,AI Monthly Report,monthly,FULL_PATH_180D,gpt-6.3-astra,N/A,YES,offline,subscription,749,,0,0
+growthPlan,Full Path 180 Days,NO,planned-no-model-grant,NONE,NONE,0,3,NONE,no-model-grant,not offered,AI Personalized Plan,NO_AI_GRANT,FULL_PATH_180D,gpt-6.3-astra,N/A,YES,offline,subscription,749,24,3,0
+strategyComparison,Full Path 180 Days,YES,,gpt-6.3-astra,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_ASTRA_ENABLED,catalog grant; runtime unverified,AI Backtest,backtest+backtest.advanced,FULL_PATH_180D,gpt-6.3-astra,N/A,YES,offline,unavailable,749,14,3,1
+chartAndHistory,Full Path 180 Days,NO,image-tokens-unverified,NONE,NONE,0,3,NONE,AI_VISION_ENABLED=off; preview-only,vision preview only,Market Zones,zones,FULL_PATH_180D,gpt-6.3-astra,N/A,YES,offline,unavailable,749,,0,0
+winRate,Full Path 365 Days,YES,,LOCAL,NONE,0,10,NONE,local:assistant,catalog grant; local,LOCAL,assistant,FULL_PATH_365D,LOCAL,N/A,YES,offline,allowed,1299,,0,0
+profitFactor,Full Path 365 Days,YES,,LOCAL,NONE,0,10,NONE,local:assistant,catalog grant; local,LOCAL,assistant,FULL_PATH_365D,LOCAL,N/A,YES,offline,allowed,1299,,0,0
+drawdown,Full Path 365 Days,YES,,LOCAL,NONE,0,10,NONE,local:assistant,catalog grant; local,LOCAL,assistant,FULL_PATH_365D,LOCAL,N/A,YES,offline,allowed,1299,,0,0
+riskReward,Full Path 365 Days,YES,,LOCAL,NONE,0,10,NONE,local:assistant,catalog grant; local,LOCAL,assistant,FULL_PATH_365D,LOCAL,N/A,YES,offline,allowed,1299,,0,0
+positionSize,Full Path 365 Days,YES,,LOCAL,NONE,0,10,NONE,local:risk,catalog grant; local,LOCAL,risk,FULL_PATH_365D,LOCAL,N/A,YES,offline,allowed,1299,,0,0
+tradingStatistics,Full Path 365 Days,YES,,LOCAL,NONE,0,10,NONE,local:assistant,catalog grant; local,LOCAL,assistant,FULL_PATH_365D,LOCAL,N/A,YES,offline,allowed,1299,,0,0
+riskGuardian,Full Path 365 Days,YES,,LOCAL,NONE,0,10,NONE,local:risk,catalog grant; local,LOCAL,risk,FULL_PATH_365D,LOCAL,N/A,YES,offline,allowed,1299,,0,0
+checklistValidation,Full Path 365 Days,YES,,LOCAL,NONE,0,10,NONE,local:checklists,catalog grant; local,LOCAL,checklists,FULL_PATH_365D,LOCAL,N/A,YES,offline,allowed,1299,,0,0
+backtestEngine,Full Path 365 Days,YES,,LOCAL,NONE,0,10,NONE,local:backtest+parallel+runs,catalog grant; local,LOCAL,backtest+parallel+runs,FULL_PATH_365D,LOCAL,N/A,YES,offline,allowed,1299,,0,0
+indicators,Full Path 365 Days,YES,,LOCAL,NONE,0,10,NONE,local:replay,catalog grant; local,LOCAL,replay,FULL_PATH_365D,LOCAL,N/A,YES,offline,allowed,1299,,0,0
+quizScoring,Full Path 365 Days,YES,,LOCAL,NONE,0,10,NONE,local:foundationQuiz,catalog grant; local,LOCAL,foundationQuiz,FULL_PATH_365D,LOCAL,N/A,YES,offline,allowed,1299,,0,0
+subscriptionMath,Full Path 365 Days,YES,,LOCAL,NONE,0,10,NONE,local:public,public arithmetic,LOCAL,public,FULL_PATH_365D,LOCAL,N/A,YES,offline,allowed,1299,,0,0
+generalChat,Full Path 365 Days,YES,,gpt-6-luna,NONE,1,10,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,FULL_PATH_365D,gpt-6-luna,N/A,YES,offline,allowed,1299,30,3,0
+faq,Full Path 365 Days,YES,,gpt-6-luna,NONE,1,10,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,FULL_PATH_365D,gpt-6-luna,N/A,YES,offline,allowed,1299,,0,0
+translation,Full Path 365 Days,YES,,gpt-6-luna,NONE,1,10,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,FULL_PATH_365D,gpt-6-luna,N/A,YES,offline,allowed,1299,,0,0
+journalSummary,Full Path 365 Days,YES,,gpt-6-luna,NONE,1,10,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,FULL_PATH_365D,gpt-6-luna,N/A,YES,offline,allowed,1299,1|3|5|6,12,4
+tradeClassification,Full Path 365 Days,YES,,gpt-6-luna,NONE,1,10,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,FULL_PATH_365D,gpt-6-luna,N/A,YES,offline,allowed,1299,,0,0
+simplePlaybook,Full Path 365 Days,YES,,gpt-6.2-sol,NONE,1,10,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Create with AI,strategy,FULL_PATH_365D,gpt-6.2-sol,N/A,YES,offline,allowed,1299,,0,0
+checklistGeneration,Full Path 365 Days,YES,,gpt-6-luna,NONE,1,10,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,FULL_PATH_365D,gpt-6-luna,N/A,YES,offline,allowed,1299,,0,0
+education,Full Path 365 Days,YES,,gpt-6-luna,NONE,1,10,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,FULL_PATH_365D,gpt-6-luna,N/A,YES,offline,allowed,1299,2,3,1
+lessonSummary,Full Path 365 Days,YES,,gpt-6-luna,NONE,1,10,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,FULL_PATH_365D,gpt-6-luna,N/A,YES,offline,allowed,1299,,0,0
+basicRecommendation,Full Path 365 Days,YES,,gpt-6-luna,NONE,1,10,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,catalog grant; runtime unverified,AI Assistant,assistant,FULL_PATH_365D,gpt-6-luna,N/A,YES,offline,allowed,1299,22,3,1
+preTrade,Full Path 365 Days,YES,,gpt-6.2-sol,NONE,1,10,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,AI Coach,coach,FULL_PATH_365D,gpt-6.2-sol,N/A,YES,offline,allowed,1299,9|27,6,1
+postTrade,Full Path 365 Days,YES,,gpt-6.2-sol,NONE,1,10,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Trade Review,review,FULL_PATH_365D,gpt-6.2-sol,N/A,YES,offline,allowed,1299,12|26|28,9,2
+psychology,Full Path 365 Days,YES,,gpt-6.2-sol,NONE,1,10,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Trade Review,review,FULL_PATH_365D,gpt-6.2-sol,N/A,YES,offline,allowed,1299,19|20|21,9,2
+tradingCoach,Full Path 365 Days,YES,,gpt-6.2-sol,NONE,1,10,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,AI Coach,coach,FULL_PATH_365D,gpt-6.2-sol,N/A,YES,offline,allowed,1299,8|11|17|23|29,15,5
+standardChart,Full Path 365 Days,YES,,gpt-6.2-sol,NONE,1,10,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Market Zones,zones,FULL_PATH_365D,gpt-6.2-sol,N/A,YES,offline,allowed,1299,,0,0
+strategyGeneration,Full Path 365 Days,YES,,gpt-6.2-sol,NONE,1,10,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Create with AI,strategy,FULL_PATH_365D,gpt-6.2-sol,N/A,YES,offline,allowed,1299,,0,0
+backtestRules,Full Path 365 Days,YES,,gpt-6.2-sol,NONE,1,10,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,AI Backtest,backtest,FULL_PATH_365D,gpt-6.2-sol,N/A,YES,offline,allowed,1299,,0,0
+weeklyReport,Full Path 365 Days,YES,,gpt-6.2-sol,NONE,1,10,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Weekly Report,weekly,FULL_PATH_365D,gpt-6.2-sol,N/A,YES,offline,allowed,1299,7,3,1
+playbookImprovement,Full Path 365 Days,YES,,gpt-6.2-sol,NONE,1,10,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Create with AI,strategy+strategy.advanced,FULL_PATH_365D,gpt-6.2-sol,N/A,YES,offline,allowed,1299,18,3,1
+riskExplanation,Full Path 365 Days,YES,,gpt-6.2-sol,NONE,1,10,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,AI Assistant,assistant,FULL_PATH_365D,gpt-6.2-sol,N/A,YES,offline,allowed,1299,4|25,6,1
+behavior,Full Path 365 Days,YES,,gpt-6.2-sol,NONE,1,10,NONE,AI_ROUTER_ENABLED; Sol,catalog grant; runtime unverified,Discipline Coach,behavior,FULL_PATH_365D,gpt-6.2-sol,N/A,YES,offline,allowed,1299,10,3,1
+advancedMentor,Full Path 365 Days,NO,entitlement:mentor,NONE,NONE,0,10,NONE,INGUARDY_MENTOR=off,not offered,AI Trading Mentor,mentor,FULL_PATH_365D,gpt-6.3-astra,N/A,YES,offline,subscription,1299,,0,0
+complexChart,Full Path 365 Days,NO,image-tokens-unverified,NONE,NONE,0,10,NONE,AI_VISION_ENABLED=off; preview-only,vision preview only,Market Zones,zones,FULL_PATH_365D,gpt-6.3-astra,N/A,YES,offline,unavailable,1299,,0,0
+multiTimeframe,Full Path 365 Days,NO,image-tokens-unverified,NONE,NONE,0,10,NONE,AI_VISION_ENABLED=off; preview-only,vision preview only,Market Zones,zones,FULL_PATH_365D,gpt-6.3-astra,N/A,YES,offline,unavailable,1299,,0,0
+advancedLiquidity,Full Path 365 Days,YES,,gpt-6.3-astra,NONE,1,10,NONE,TWELVE_DATA_LICENSED_USES required,license required; runtime unverified,Market Radar,scan+radar.advanced,FULL_PATH_365D,gpt-6.3-astra,N/A,YES,offline,unavailable,1299,,0,0
+optimization,Full Path 365 Days,NO,entitlement:backtest+optimizer,NONE,NONE,0,10,NONE,INGUARDY_OPTIMIZER=off,not offered,AI Backtest,backtest+optimizer,FULL_PATH_365D,gpt-6.3-astra,N/A,YES,offline,subscription,1299,,0,0
+deepBehavior,Full Path 365 Days,YES,,gpt-6.3-astra,NONE,1,10,NONE,AI_ROUTER_ENABLED + AI_ASTRA_ENABLED,catalog grant; runtime unverified,Discipline Coach,behavior+behavior.advanced,FULL_PATH_365D,gpt-6.3-astra,N/A,YES,offline,unavailable,1299,13|15|16,9,3
+monthlyReport,Full Path 365 Days,NO,entitlement:monthly,NONE,NONE,0,10,NONE,monthly.ready=false,not offered,AI Monthly Report,monthly,FULL_PATH_365D,gpt-6.3-astra,N/A,YES,offline,subscription,1299,,0,0
+growthPlan,Full Path 365 Days,NO,planned-no-model-grant,NONE,NONE,0,10,NONE,no-model-grant,not offered,AI Personalized Plan,NO_AI_GRANT,FULL_PATH_365D,gpt-6.3-astra,N/A,YES,offline,subscription,1299,24,3,0
+strategyComparison,Full Path 365 Days,YES,,gpt-6.3-astra,NONE,1,10,NONE,AI_ROUTER_ENABLED + AI_ASTRA_ENABLED,catalog grant; runtime unverified,AI Backtest,backtest+backtest.advanced,FULL_PATH_365D,gpt-6.3-astra,N/A,YES,offline,unavailable,1299,14,3,1
+chartAndHistory,Full Path 365 Days,NO,image-tokens-unverified,NONE,NONE,0,10,NONE,AI_VISION_ENABLED=off; preview-only,vision preview only,Market Zones,zones,FULL_PATH_365D,gpt-6.3-astra,N/A,YES,offline,unavailable,1299,,0,0
+winRate,Expired Subscription,NO,expired,NONE,NONE,0,0,NONE,local:assistant,blocked by policy,LOCAL,assistant,FREE,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+profitFactor,Expired Subscription,NO,expired,NONE,NONE,0,0,NONE,local:assistant,blocked by policy,LOCAL,assistant,FREE,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+drawdown,Expired Subscription,NO,expired,NONE,NONE,0,0,NONE,local:assistant,blocked by policy,LOCAL,assistant,FREE,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+riskReward,Expired Subscription,NO,expired,NONE,NONE,0,0,NONE,local:assistant,blocked by policy,LOCAL,assistant,FREE,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+positionSize,Expired Subscription,NO,expired,NONE,NONE,0,0,NONE,local:risk,blocked by policy,LOCAL,risk,FREE,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+tradingStatistics,Expired Subscription,NO,expired,NONE,NONE,0,0,NONE,local:assistant,blocked by policy,LOCAL,assistant,FREE,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+riskGuardian,Expired Subscription,NO,expired,NONE,NONE,0,0,NONE,local:risk,blocked by policy,LOCAL,risk,FREE,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+checklistValidation,Expired Subscription,NO,expired,NONE,NONE,0,0,NONE,local:checklists,blocked by policy,LOCAL,checklists,FREE,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+backtestEngine,Expired Subscription,NO,expired,NONE,NONE,0,0,NONE,local:backtest+parallel+runs,blocked by policy,LOCAL,backtest+parallel+runs,FREE,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+indicators,Expired Subscription,NO,expired,NONE,NONE,0,0,NONE,local:replay,blocked by policy,LOCAL,replay,FREE,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+quizScoring,Expired Subscription,NO,expired,NONE,NONE,0,0,NONE,local:foundationQuiz,blocked by policy,LOCAL,foundationQuiz,FREE,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+subscriptionMath,Expired Subscription,YES,,LOCAL,NONE,0,0,NONE,local:public,public arithmetic,LOCAL,public,FREE,LOCAL,N/A,NO,offline,allowed,N/A,,0,0
+generalChat,Expired Subscription,NO,expired,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,blocked by policy,AI Assistant,assistant,FREE,gpt-6-luna,N/A,NO,offline,subscription,N/A,30,3,0
+faq,Expired Subscription,NO,expired,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,blocked by policy,AI Assistant,assistant,FREE,gpt-6-luna,N/A,NO,offline,subscription,N/A,,0,0
+translation,Expired Subscription,NO,expired,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,blocked by policy,AI Assistant,assistant,FREE,gpt-6-luna,N/A,NO,offline,subscription,N/A,,0,0
+journalSummary,Expired Subscription,NO,expired,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,blocked by policy,AI Assistant,assistant,FREE,gpt-6-luna,N/A,NO,offline,subscription,N/A,1|3|5|6,12,4
+tradeClassification,Expired Subscription,NO,expired,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,blocked by policy,AI Assistant,assistant,FREE,gpt-6-luna,N/A,NO,offline,subscription,N/A,,0,0
+simplePlaybook,Expired Subscription,NO,expired,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,Create with AI,strategy,FREE,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,,0,0
+checklistGeneration,Expired Subscription,NO,expired,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,blocked by policy,AI Assistant,assistant,FREE,gpt-6-luna,N/A,NO,offline,subscription,N/A,,0,0
+education,Expired Subscription,NO,expired,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,blocked by policy,AI Assistant,assistant,FREE,gpt-6-luna,N/A,NO,offline,subscription,N/A,2,3,1
+lessonSummary,Expired Subscription,NO,expired,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,blocked by policy,AI Assistant,assistant,FREE,gpt-6-luna,N/A,NO,offline,subscription,N/A,,0,0
+basicRecommendation,Expired Subscription,NO,expired,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,blocked by policy,AI Assistant,assistant,FREE,gpt-6-luna,N/A,NO,offline,subscription,N/A,22,3,1
+preTrade,Expired Subscription,NO,expired,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,AI Coach,coach,FREE,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,9|27,6,1
+postTrade,Expired Subscription,NO,expired,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,Trade Review,review,FREE,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,12|26|28,9,2
+psychology,Expired Subscription,NO,expired,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,Trade Review,review,FREE,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,19|20|21,9,2
+tradingCoach,Expired Subscription,NO,expired,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,AI Coach,coach,FREE,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,8|11|17|23|29,15,5
+standardChart,Expired Subscription,NO,expired,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,Market Zones,zones,FREE,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,,0,0
+strategyGeneration,Expired Subscription,NO,expired,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,Create with AI,strategy,FREE,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,,0,0
+backtestRules,Expired Subscription,NO,expired,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,AI Backtest,backtest,FREE,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,,0,0
+weeklyReport,Expired Subscription,NO,expired,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,Weekly Report,weekly,FREE,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,7,3,1
+playbookImprovement,Expired Subscription,NO,expired,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,Create with AI,strategy+strategy.advanced,FREE,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,18,3,1
+riskExplanation,Expired Subscription,NO,expired,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,AI Assistant,assistant,FREE,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,4|25,6,1
+behavior,Expired Subscription,NO,expired,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,Discipline Coach,behavior,FREE,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,10,3,1
+advancedMentor,Expired Subscription,NO,expired,NONE,NONE,0,0,NONE,INGUARDY_MENTOR=off,not offered,AI Trading Mentor,mentor,FREE,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,,0,0
+complexChart,Expired Subscription,NO,expired,NONE,NONE,0,0,NONE,AI_VISION_ENABLED=off; preview-only,blocked by policy,Market Zones,zones,FREE,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,,0,0
+multiTimeframe,Expired Subscription,NO,expired,NONE,NONE,0,0,NONE,AI_VISION_ENABLED=off; preview-only,blocked by policy,Market Zones,zones,FREE,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,,0,0
+advancedLiquidity,Expired Subscription,NO,expired,NONE,NONE,0,0,NONE,TWELVE_DATA_LICENSED_USES required,blocked by policy,Market Radar,scan+radar.advanced,FREE,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,,0,0
+optimization,Expired Subscription,NO,expired,NONE,NONE,0,0,NONE,INGUARDY_OPTIMIZER=off,not offered,AI Backtest,backtest+optimizer,FREE,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,,0,0
+deepBehavior,Expired Subscription,NO,expired,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_ASTRA_ENABLED,blocked by policy,Discipline Coach,behavior+behavior.advanced,FREE,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,13|15|16,9,3
+monthlyReport,Expired Subscription,NO,expired,NONE,NONE,0,0,NONE,monthly.ready=false,not offered,AI Monthly Report,monthly,FREE,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,,0,0
+growthPlan,Expired Subscription,NO,expired,NONE,NONE,0,0,NONE,no-model-grant,not offered,AI Personalized Plan,NO_AI_GRANT,FREE,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,24,3,0
+strategyComparison,Expired Subscription,NO,expired,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_ASTRA_ENABLED,blocked by policy,AI Backtest,backtest+backtest.advanced,FREE,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,14,3,1
+chartAndHistory,Expired Subscription,NO,expired,NONE,NONE,0,0,NONE,AI_VISION_ENABLED=off; preview-only,blocked by policy,Market Zones,zones,FREE,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,,0,0
+winRate,Refunded Subscription,NO,refunded-canceled,NONE,NONE,0,0,NONE,local:assistant,blocked by policy,LOCAL,assistant,FREE,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+profitFactor,Refunded Subscription,NO,refunded-canceled,NONE,NONE,0,0,NONE,local:assistant,blocked by policy,LOCAL,assistant,FREE,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+drawdown,Refunded Subscription,NO,refunded-canceled,NONE,NONE,0,0,NONE,local:assistant,blocked by policy,LOCAL,assistant,FREE,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+riskReward,Refunded Subscription,NO,refunded-canceled,NONE,NONE,0,0,NONE,local:assistant,blocked by policy,LOCAL,assistant,FREE,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+positionSize,Refunded Subscription,NO,refunded-canceled,NONE,NONE,0,0,NONE,local:risk,blocked by policy,LOCAL,risk,FREE,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+tradingStatistics,Refunded Subscription,NO,refunded-canceled,NONE,NONE,0,0,NONE,local:assistant,blocked by policy,LOCAL,assistant,FREE,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+riskGuardian,Refunded Subscription,NO,refunded-canceled,NONE,NONE,0,0,NONE,local:risk,blocked by policy,LOCAL,risk,FREE,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+checklistValidation,Refunded Subscription,NO,refunded-canceled,NONE,NONE,0,0,NONE,local:checklists,blocked by policy,LOCAL,checklists,FREE,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+backtestEngine,Refunded Subscription,NO,refunded-canceled,NONE,NONE,0,0,NONE,local:backtest+parallel+runs,blocked by policy,LOCAL,backtest+parallel+runs,FREE,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+indicators,Refunded Subscription,NO,refunded-canceled,NONE,NONE,0,0,NONE,local:replay,blocked by policy,LOCAL,replay,FREE,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+quizScoring,Refunded Subscription,NO,refunded-canceled,NONE,NONE,0,0,NONE,local:foundationQuiz,blocked by policy,LOCAL,foundationQuiz,FREE,LOCAL,N/A,NO,offline,subscription,N/A,,0,0
+subscriptionMath,Refunded Subscription,YES,,LOCAL,NONE,0,0,NONE,local:public,public arithmetic,LOCAL,public,FREE,LOCAL,N/A,NO,offline,allowed,N/A,,0,0
+generalChat,Refunded Subscription,NO,refunded-canceled,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,blocked by policy,AI Assistant,assistant,FREE,gpt-6-luna,N/A,NO,offline,subscription,N/A,30,3,0
+faq,Refunded Subscription,NO,refunded-canceled,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,blocked by policy,AI Assistant,assistant,FREE,gpt-6-luna,N/A,NO,offline,subscription,N/A,,0,0
+translation,Refunded Subscription,NO,refunded-canceled,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,blocked by policy,AI Assistant,assistant,FREE,gpt-6-luna,N/A,NO,offline,subscription,N/A,,0,0
+journalSummary,Refunded Subscription,NO,refunded-canceled,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,blocked by policy,AI Assistant,assistant,FREE,gpt-6-luna,N/A,NO,offline,subscription,N/A,1|3|5|6,12,4
+tradeClassification,Refunded Subscription,NO,refunded-canceled,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,blocked by policy,AI Assistant,assistant,FREE,gpt-6-luna,N/A,NO,offline,subscription,N/A,,0,0
+simplePlaybook,Refunded Subscription,NO,refunded-canceled,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,Create with AI,strategy,FREE,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,,0,0
+checklistGeneration,Refunded Subscription,NO,refunded-canceled,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,blocked by policy,AI Assistant,assistant,FREE,gpt-6-luna,N/A,NO,offline,subscription,N/A,,0,0
+education,Refunded Subscription,NO,refunded-canceled,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,blocked by policy,AI Assistant,assistant,FREE,gpt-6-luna,N/A,NO,offline,subscription,N/A,2,3,1
+lessonSummary,Refunded Subscription,NO,refunded-canceled,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,blocked by policy,AI Assistant,assistant,FREE,gpt-6-luna,N/A,NO,offline,subscription,N/A,,0,0
+basicRecommendation,Refunded Subscription,NO,refunded-canceled,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,blocked by policy,AI Assistant,assistant,FREE,gpt-6-luna,N/A,NO,offline,subscription,N/A,22,3,1
+preTrade,Refunded Subscription,NO,refunded-canceled,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,AI Coach,coach,FREE,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,9|27,6,1
+postTrade,Refunded Subscription,NO,refunded-canceled,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,Trade Review,review,FREE,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,12|26|28,9,2
+psychology,Refunded Subscription,NO,refunded-canceled,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,Trade Review,review,FREE,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,19|20|21,9,2
+tradingCoach,Refunded Subscription,NO,refunded-canceled,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,AI Coach,coach,FREE,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,8|11|17|23|29,15,5
+standardChart,Refunded Subscription,NO,refunded-canceled,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,Market Zones,zones,FREE,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,,0,0
+strategyGeneration,Refunded Subscription,NO,refunded-canceled,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,Create with AI,strategy,FREE,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,,0,0
+backtestRules,Refunded Subscription,NO,refunded-canceled,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,AI Backtest,backtest,FREE,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,,0,0
+weeklyReport,Refunded Subscription,NO,refunded-canceled,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,Weekly Report,weekly,FREE,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,7,3,1
+playbookImprovement,Refunded Subscription,NO,refunded-canceled,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,Create with AI,strategy+strategy.advanced,FREE,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,18,3,1
+riskExplanation,Refunded Subscription,NO,refunded-canceled,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,AI Assistant,assistant,FREE,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,4|25,6,1
+behavior,Refunded Subscription,NO,refunded-canceled,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED; Sol,blocked by policy,Discipline Coach,behavior,FREE,gpt-6.2-sol,N/A,NO,offline,subscription,N/A,10,3,1
+advancedMentor,Refunded Subscription,NO,refunded-canceled,NONE,NONE,0,0,NONE,INGUARDY_MENTOR=off,not offered,AI Trading Mentor,mentor,FREE,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,,0,0
+complexChart,Refunded Subscription,NO,refunded-canceled,NONE,NONE,0,0,NONE,AI_VISION_ENABLED=off; preview-only,blocked by policy,Market Zones,zones,FREE,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,,0,0
+multiTimeframe,Refunded Subscription,NO,refunded-canceled,NONE,NONE,0,0,NONE,AI_VISION_ENABLED=off; preview-only,blocked by policy,Market Zones,zones,FREE,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,,0,0
+advancedLiquidity,Refunded Subscription,NO,refunded-canceled,NONE,NONE,0,0,NONE,TWELVE_DATA_LICENSED_USES required,blocked by policy,Market Radar,scan+radar.advanced,FREE,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,,0,0
+optimization,Refunded Subscription,NO,refunded-canceled,NONE,NONE,0,0,NONE,INGUARDY_OPTIMIZER=off,not offered,AI Backtest,backtest+optimizer,FREE,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,,0,0
+deepBehavior,Refunded Subscription,NO,refunded-canceled,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_ASTRA_ENABLED,blocked by policy,Discipline Coach,behavior+behavior.advanced,FREE,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,13|15|16,9,3
+monthlyReport,Refunded Subscription,NO,refunded-canceled,NONE,NONE,0,0,NONE,monthly.ready=false,not offered,AI Monthly Report,monthly,FREE,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,,0,0
+growthPlan,Refunded Subscription,NO,refunded-canceled,NONE,NONE,0,0,NONE,no-model-grant,not offered,AI Personalized Plan,NO_AI_GRANT,FREE,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,24,3,0
+strategyComparison,Refunded Subscription,NO,refunded-canceled,NONE,NONE,0,0,NONE,AI_ROUTER_ENABLED + AI_ASTRA_ENABLED,blocked by policy,AI Backtest,backtest+backtest.advanced,FREE,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,14,3,1
+chartAndHistory,Refunded Subscription,NO,refunded-canceled,NONE,NONE,0,0,NONE,AI_VISION_ENABLED=off; preview-only,blocked by policy,Market Zones,zones,FREE,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,,0,0
+winRate,Admin,YES,,LOCAL,NONE,0,3,NONE,local:assistant,role policy; runtime unverified,LOCAL,assistant,FREE,LOCAL,N/A,NO,offline,allowed,N/A,,0,0
+profitFactor,Admin,YES,,LOCAL,NONE,0,3,NONE,local:assistant,role policy; runtime unverified,LOCAL,assistant,FREE,LOCAL,N/A,NO,offline,allowed,N/A,,0,0
+drawdown,Admin,YES,,LOCAL,NONE,0,3,NONE,local:assistant,role policy; runtime unverified,LOCAL,assistant,FREE,LOCAL,N/A,NO,offline,allowed,N/A,,0,0
+riskReward,Admin,YES,,LOCAL,NONE,0,3,NONE,local:assistant,role policy; runtime unverified,LOCAL,assistant,FREE,LOCAL,N/A,NO,offline,allowed,N/A,,0,0
+positionSize,Admin,YES,,LOCAL,NONE,0,3,NONE,local:risk,role policy; runtime unverified,LOCAL,risk,FREE,LOCAL,N/A,NO,offline,allowed,N/A,,0,0
+tradingStatistics,Admin,YES,,LOCAL,NONE,0,3,NONE,local:assistant,role policy; runtime unverified,LOCAL,assistant,FREE,LOCAL,N/A,NO,offline,allowed,N/A,,0,0
+riskGuardian,Admin,YES,,LOCAL,NONE,0,3,NONE,local:risk,role policy; runtime unverified,LOCAL,risk,FREE,LOCAL,N/A,NO,offline,allowed,N/A,,0,0
+checklistValidation,Admin,YES,,LOCAL,NONE,0,3,NONE,local:checklists,role policy; runtime unverified,LOCAL,checklists,FREE,LOCAL,N/A,NO,offline,allowed,N/A,,0,0
+backtestEngine,Admin,YES,,LOCAL,NONE,0,3,NONE,local:backtest+parallel+runs,role policy; runtime unverified,LOCAL,backtest+parallel+runs,FREE,LOCAL,N/A,NO,offline,allowed,N/A,,0,0
+indicators,Admin,YES,,LOCAL,NONE,0,3,NONE,local:replay,role policy; runtime unverified,LOCAL,replay,FREE,LOCAL,N/A,NO,offline,allowed,N/A,,0,0
+quizScoring,Admin,YES,,LOCAL,NONE,0,3,NONE,local:foundationQuiz,role policy; runtime unverified,LOCAL,foundationQuiz,FREE,LOCAL,N/A,NO,offline,allowed,N/A,,0,0
+subscriptionMath,Admin,YES,,LOCAL,NONE,0,3,NONE,local:public,public arithmetic,LOCAL,public,FREE,LOCAL,N/A,NO,offline,allowed,N/A,,0,0
+generalChat,Admin,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,role policy; runtime unverified,AI Assistant,assistant,FREE,gpt-6-luna,N/A,NO,offline,allowed,N/A,30,3,0
+faq,Admin,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,role policy; runtime unverified,AI Assistant,assistant,FREE,gpt-6-luna,N/A,NO,offline,allowed,N/A,,0,0
+translation,Admin,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,role policy; runtime unverified,AI Assistant,assistant,FREE,gpt-6-luna,N/A,NO,offline,allowed,N/A,,0,0
+journalSummary,Admin,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,role policy; runtime unverified,AI Assistant,assistant,FREE,gpt-6-luna,N/A,NO,offline,allowed,N/A,1|3|5|6,12,4
+tradeClassification,Admin,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,role policy; runtime unverified,AI Assistant,assistant,FREE,gpt-6-luna,N/A,NO,offline,allowed,N/A,,0,0
+simplePlaybook,Admin,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,role policy; runtime unverified,Create with AI,strategy,FREE,gpt-6.2-sol,N/A,NO,offline,allowed,N/A,,0,0
+checklistGeneration,Admin,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,role policy; runtime unverified,AI Assistant,assistant,FREE,gpt-6-luna,N/A,NO,offline,allowed,N/A,,0,0
+education,Admin,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,role policy; runtime unverified,AI Assistant,assistant,FREE,gpt-6-luna,N/A,NO,offline,allowed,N/A,2,3,1
+lessonSummary,Admin,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,role policy; runtime unverified,AI Assistant,assistant,FREE,gpt-6-luna,N/A,NO,offline,allowed,N/A,,0,0
+basicRecommendation,Admin,YES,,gpt-6-luna,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_LUNA_ENABLED,role policy; runtime unverified,AI Assistant,assistant,FREE,gpt-6-luna,N/A,NO,offline,allowed,N/A,22,3,1
+preTrade,Admin,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,role policy; runtime unverified,AI Coach,coach,FREE,gpt-6.2-sol,N/A,NO,offline,allowed,N/A,9|27,6,1
+postTrade,Admin,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,role policy; runtime unverified,Trade Review,review,FREE,gpt-6.2-sol,N/A,NO,offline,allowed,N/A,12|26|28,9,2
+psychology,Admin,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,role policy; runtime unverified,Trade Review,review,FREE,gpt-6.2-sol,N/A,NO,offline,allowed,N/A,19|20|21,9,2
+tradingCoach,Admin,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,role policy; runtime unverified,AI Coach,coach,FREE,gpt-6.2-sol,N/A,NO,offline,allowed,N/A,8|11|17|23|29,15,5
+standardChart,Admin,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,role policy; runtime unverified,Market Zones,zones,FREE,gpt-6.2-sol,N/A,NO,offline,allowed,N/A,,0,0
+strategyGeneration,Admin,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,role policy; runtime unverified,Create with AI,strategy,FREE,gpt-6.2-sol,N/A,NO,offline,allowed,N/A,,0,0
+backtestRules,Admin,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,role policy; runtime unverified,AI Backtest,backtest,FREE,gpt-6.2-sol,N/A,NO,offline,allowed,N/A,,0,0
+weeklyReport,Admin,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,role policy; runtime unverified,Weekly Report,weekly,FREE,gpt-6.2-sol,N/A,NO,offline,allowed,N/A,7,3,1
+playbookImprovement,Admin,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,role policy; runtime unverified,Create with AI,strategy+strategy.advanced,FREE,gpt-6.2-sol,N/A,NO,offline,allowed,N/A,18,3,1
+riskExplanation,Admin,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,role policy; runtime unverified,AI Assistant,assistant,FREE,gpt-6.2-sol,N/A,NO,offline,allowed,N/A,4|25,6,1
+behavior,Admin,YES,,gpt-6.2-sol,NONE,1,3,NONE,AI_ROUTER_ENABLED; Sol,role policy; runtime unverified,Discipline Coach,behavior,FREE,gpt-6.2-sol,N/A,NO,offline,allowed,N/A,10,3,1
+advancedMentor,Admin,NO,entitlement:mentor,NONE,NONE,0,3,NONE,INGUARDY_MENTOR=off,not offered,AI Trading Mentor,mentor,FREE,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,,0,0
+complexChart,Admin,NO,image-tokens-unverified,NONE,NONE,0,3,NONE,AI_VISION_ENABLED=off; preview-only,vision preview only,Market Zones,zones,FREE,gpt-6.3-astra,N/A,NO,offline,unavailable,N/A,,0,0
+multiTimeframe,Admin,NO,image-tokens-unverified,NONE,NONE,0,3,NONE,AI_VISION_ENABLED=off; preview-only,vision preview only,Market Zones,zones,FREE,gpt-6.3-astra,N/A,NO,offline,unavailable,N/A,,0,0
+advancedLiquidity,Admin,YES,,gpt-6.3-astra,NONE,1,3,NONE,TWELVE_DATA_LICENSED_USES required,role policy; runtime unverified,Market Radar,scan+radar.advanced,FREE,gpt-6.3-astra,N/A,NO,offline,unavailable,N/A,,0,0
+optimization,Admin,NO,entitlement:backtest+optimizer,NONE,NONE,0,3,NONE,INGUARDY_OPTIMIZER=off,not offered,AI Backtest,backtest+optimizer,FREE,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,,0,0
+deepBehavior,Admin,YES,,gpt-6.3-astra,NONE,1,3,NONE,AI_ROUTER_ENABLED + AI_ASTRA_ENABLED,role policy; runtime unverified,Discipline Coach,behavior+behavior.advanced,FREE,gpt-6.3-astra,N/A,NO,offline,unavailable,N/A,13|15|16,9,3
+monthlyReport,Admin,NO,entitlement:monthly,NONE,NONE,0,3,NONE,monthly.ready=false,not offered,AI Monthly Report,monthly,FREE,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,,0,0
+growthPlan,Admin,NO,planned-no-model-grant,NONE,NONE,0,3,NONE,no-model-grant,not offered,AI Personalized Plan,NO_AI_GRANT,FREE,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,24,3,0
+strategyComparison,Admin,NO,entitlement:backtest+backtest.advanced,NONE,NONE,0,3,NONE,AI_ROUTER_ENABLED + AI_ASTRA_ENABLED,blocked by policy,AI Backtest,backtest+backtest.advanced,FREE,gpt-6.3-astra,N/A,NO,offline,subscription,N/A,14,3,1
+chartAndHistory,Admin,NO,image-tokens-unverified,NONE,NONE,0,3,NONE,AI_VISION_ENABLED=off; preview-only,vision preview only,Market Zones,zones,FREE,gpt-6.3-astra,N/A,NO,offline,unavailable,N/A,,0,0
+winRate,Sandbox User,YES,,LOCAL,NONE,0,10,NONE,local:assistant,isolated mock only,LOCAL,assistant,FULL_PATH_365D,LOCAL,N/A,YES,sandbox,N/A,N/A,,0,0
+profitFactor,Sandbox User,YES,,LOCAL,NONE,0,10,NONE,local:assistant,isolated mock only,LOCAL,assistant,FULL_PATH_365D,LOCAL,N/A,YES,sandbox,N/A,N/A,,0,0
+drawdown,Sandbox User,YES,,LOCAL,NONE,0,10,NONE,local:assistant,isolated mock only,LOCAL,assistant,FULL_PATH_365D,LOCAL,N/A,YES,sandbox,N/A,N/A,,0,0
+riskReward,Sandbox User,YES,,LOCAL,NONE,0,10,NONE,local:assistant,isolated mock only,LOCAL,assistant,FULL_PATH_365D,LOCAL,N/A,YES,sandbox,N/A,N/A,,0,0
+positionSize,Sandbox User,YES,,LOCAL,NONE,0,10,NONE,local:risk,isolated mock only,LOCAL,risk,FULL_PATH_365D,LOCAL,N/A,YES,sandbox,N/A,N/A,,0,0
+tradingStatistics,Sandbox User,YES,,LOCAL,NONE,0,10,NONE,local:assistant,isolated mock only,LOCAL,assistant,FULL_PATH_365D,LOCAL,N/A,YES,sandbox,N/A,N/A,,0,0
+riskGuardian,Sandbox User,YES,,LOCAL,NONE,0,10,NONE,local:risk,isolated mock only,LOCAL,risk,FULL_PATH_365D,LOCAL,N/A,YES,sandbox,N/A,N/A,,0,0
+checklistValidation,Sandbox User,YES,,LOCAL,NONE,0,10,NONE,local:checklists,isolated mock only,LOCAL,checklists,FULL_PATH_365D,LOCAL,N/A,YES,sandbox,N/A,N/A,,0,0
+backtestEngine,Sandbox User,YES,,LOCAL,NONE,0,10,NONE,local:backtest+parallel+runs,isolated mock only,LOCAL,backtest+parallel+runs,FULL_PATH_365D,LOCAL,N/A,YES,sandbox,N/A,N/A,,0,0
+indicators,Sandbox User,YES,,LOCAL,NONE,0,10,NONE,local:replay,isolated mock only,LOCAL,replay,FULL_PATH_365D,LOCAL,N/A,YES,sandbox,N/A,N/A,,0,0
+quizScoring,Sandbox User,YES,,LOCAL,NONE,0,10,NONE,local:foundationQuiz,isolated mock only,LOCAL,foundationQuiz,FULL_PATH_365D,LOCAL,N/A,YES,sandbox,N/A,N/A,,0,0
+subscriptionMath,Sandbox User,YES,,LOCAL,NONE,0,10,NONE,local:public,isolated mock only,LOCAL,public,FULL_PATH_365D,LOCAL,N/A,YES,sandbox,N/A,N/A,,0,0
+generalChat,Sandbox User,YES,,MOCK,NONE,1,10,NONE,personal sandbox,isolated mock only,AI Assistant,assistant,FULL_PATH_365D,gpt-6-luna,N/A,YES,sandbox,N/A,N/A,30,3,0
+faq,Sandbox User,YES,,MOCK,NONE,1,10,NONE,personal sandbox,isolated mock only,AI Assistant,assistant,FULL_PATH_365D,gpt-6-luna,N/A,YES,sandbox,N/A,N/A,,0,0
+translation,Sandbox User,YES,,MOCK,NONE,1,10,NONE,personal sandbox,isolated mock only,AI Assistant,assistant,FULL_PATH_365D,gpt-6-luna,N/A,YES,sandbox,N/A,N/A,,0,0
+journalSummary,Sandbox User,YES,,MOCK,NONE,1,10,NONE,personal sandbox,isolated mock only,AI Assistant,assistant,FULL_PATH_365D,gpt-6-luna,N/A,YES,sandbox,N/A,N/A,1|3|5|6,12,4
+tradeClassification,Sandbox User,YES,,MOCK,NONE,1,10,NONE,personal sandbox,isolated mock only,AI Assistant,assistant,FULL_PATH_365D,gpt-6-luna,N/A,YES,sandbox,N/A,N/A,,0,0
+simplePlaybook,Sandbox User,YES,,MOCK,NONE,1,10,NONE,personal sandbox,isolated mock only,Create with AI,strategy,FULL_PATH_365D,gpt-6.2-sol,N/A,YES,sandbox,N/A,N/A,,0,0
+checklistGeneration,Sandbox User,YES,,MOCK,NONE,1,10,NONE,personal sandbox,isolated mock only,AI Assistant,assistant,FULL_PATH_365D,gpt-6-luna,N/A,YES,sandbox,N/A,N/A,,0,0
+education,Sandbox User,YES,,MOCK,NONE,1,10,NONE,personal sandbox,isolated mock only,AI Assistant,assistant,FULL_PATH_365D,gpt-6-luna,N/A,YES,sandbox,N/A,N/A,2,3,1
+lessonSummary,Sandbox User,YES,,MOCK,NONE,1,10,NONE,personal sandbox,isolated mock only,AI Assistant,assistant,FULL_PATH_365D,gpt-6-luna,N/A,YES,sandbox,N/A,N/A,,0,0
+basicRecommendation,Sandbox User,YES,,MOCK,NONE,1,10,NONE,personal sandbox,isolated mock only,AI Assistant,assistant,FULL_PATH_365D,gpt-6-luna,N/A,YES,sandbox,N/A,N/A,22,3,1
+preTrade,Sandbox User,YES,,MOCK,NONE,1,10,NONE,personal sandbox,isolated mock only,AI Coach,coach,FULL_PATH_365D,gpt-6.2-sol,N/A,YES,sandbox,N/A,N/A,9|27,6,1
+postTrade,Sandbox User,YES,,MOCK,NONE,1,10,NONE,personal sandbox,isolated mock only,Trade Review,review,FULL_PATH_365D,gpt-6.2-sol,N/A,YES,sandbox,N/A,N/A,12|26|28,9,2
+psychology,Sandbox User,YES,,MOCK,NONE,1,10,NONE,personal sandbox,isolated mock only,Trade Review,review,FULL_PATH_365D,gpt-6.2-sol,N/A,YES,sandbox,N/A,N/A,19|20|21,9,2
+tradingCoach,Sandbox User,YES,,MOCK,NONE,1,10,NONE,personal sandbox,isolated mock only,AI Coach,coach,FULL_PATH_365D,gpt-6.2-sol,N/A,YES,sandbox,N/A,N/A,8|11|17|23|29,15,5
+standardChart,Sandbox User,YES,,MOCK,NONE,1,10,NONE,personal sandbox,isolated mock only,Market Zones,zones,FULL_PATH_365D,gpt-6.2-sol,N/A,YES,sandbox,N/A,N/A,,0,0
+strategyGeneration,Sandbox User,YES,,MOCK,NONE,1,10,NONE,personal sandbox,isolated mock only,Create with AI,strategy,FULL_PATH_365D,gpt-6.2-sol,N/A,YES,sandbox,N/A,N/A,,0,0
+backtestRules,Sandbox User,YES,,MOCK,NONE,1,10,NONE,personal sandbox,isolated mock only,AI Backtest,backtest,FULL_PATH_365D,gpt-6.2-sol,N/A,YES,sandbox,N/A,N/A,,0,0
+weeklyReport,Sandbox User,YES,,MOCK,NONE,1,10,NONE,personal sandbox,isolated mock only,Weekly Report,weekly,FULL_PATH_365D,gpt-6.2-sol,N/A,YES,sandbox,N/A,N/A,7,3,1
+playbookImprovement,Sandbox User,YES,,MOCK,NONE,1,10,NONE,personal sandbox,isolated mock only,Create with AI,strategy+strategy.advanced,FULL_PATH_365D,gpt-6.2-sol,N/A,YES,sandbox,N/A,N/A,18,3,1
+riskExplanation,Sandbox User,YES,,MOCK,NONE,1,10,NONE,personal sandbox,isolated mock only,AI Assistant,assistant,FULL_PATH_365D,gpt-6.2-sol,N/A,YES,sandbox,N/A,N/A,4|25,6,1
+behavior,Sandbox User,YES,,MOCK,NONE,1,10,NONE,personal sandbox,isolated mock only,Discipline Coach,behavior,FULL_PATH_365D,gpt-6.2-sol,N/A,YES,sandbox,N/A,N/A,10,3,1
+advancedMentor,Sandbox User,NO,entitlement:mentor,NONE,NONE,0,10,NONE,INGUARDY_MENTOR=off,isolated mock only,AI Trading Mentor,mentor,FULL_PATH_365D,gpt-6.3-astra,N/A,YES,sandbox,N/A,N/A,,0,0
+complexChart,Sandbox User,NO,image-tokens-unverified,NONE,NONE,0,10,NONE,AI_VISION_ENABLED=off; preview-only,isolated mock only,Market Zones,zones,FULL_PATH_365D,gpt-6.3-astra,N/A,YES,sandbox,N/A,N/A,,0,0
+multiTimeframe,Sandbox User,NO,image-tokens-unverified,NONE,NONE,0,10,NONE,AI_VISION_ENABLED=off; preview-only,isolated mock only,Market Zones,zones,FULL_PATH_365D,gpt-6.3-astra,N/A,YES,sandbox,N/A,N/A,,0,0
+advancedLiquidity,Sandbox User,YES,,MOCK,NONE,1,10,NONE,TWELVE_DATA_LICENSED_USES required,isolated mock only,Market Radar,scan+radar.advanced,FULL_PATH_365D,gpt-6.3-astra,N/A,YES,sandbox,N/A,N/A,,0,0
+optimization,Sandbox User,NO,entitlement:backtest+optimizer,NONE,NONE,0,10,NONE,INGUARDY_OPTIMIZER=off,isolated mock only,AI Backtest,backtest+optimizer,FULL_PATH_365D,gpt-6.3-astra,N/A,YES,sandbox,N/A,N/A,,0,0
+deepBehavior,Sandbox User,YES,,MOCK,NONE,1,10,NONE,personal sandbox,isolated mock only,Discipline Coach,behavior+behavior.advanced,FULL_PATH_365D,gpt-6.3-astra,N/A,YES,sandbox,N/A,N/A,13|15|16,9,3
+monthlyReport,Sandbox User,NO,entitlement:monthly,NONE,NONE,0,10,NONE,monthly.ready=false,isolated mock only,AI Monthly Report,monthly,FULL_PATH_365D,gpt-6.3-astra,N/A,YES,sandbox,N/A,N/A,,0,0
+growthPlan,Sandbox User,NO,planned-no-model-grant,NONE,NONE,0,10,NONE,no-model-grant,isolated mock only,AI Personalized Plan,NO_AI_GRANT,FULL_PATH_365D,gpt-6.3-astra,N/A,YES,sandbox,N/A,N/A,24,3,0
+strategyComparison,Sandbox User,YES,,MOCK,NONE,1,10,NONE,personal sandbox,isolated mock only,AI Backtest,backtest+backtest.advanced,FULL_PATH_365D,gpt-6.3-astra,N/A,YES,sandbox,N/A,N/A,14,3,1
+chartAndHistory,Sandbox User,NO,image-tokens-unverified,NONE,NONE,0,10,NONE,AI_VISION_ENABLED=off; preview-only,isolated mock only,Market Zones,zones,FULL_PATH_365D,gpt-6.3-astra,N/A,YES,sandbox,N/A,N/A,,0,0

@@ -141,12 +141,15 @@ export function comparison(
     (tool: Tool): Access =>
     (p) => {
       const q = quotaFor(p, tool);
-      return !q.enabled
-        ? false
-        : p.tools[tool]
-          ? allowance(q, fa) + " · " + reset(q, fa)
-          : t("Shared Credits", "اعتبار مشترک") +
-            (g.costs?.[tool] ? " · " + g.costs[tool] : "");
+      const range = g.costRanges?.[tool];
+      if (!q.enabled || range === null) return false;
+      const cost = range
+        ? range.min === range.max ? range.min : range.min + "–" + range.max
+        : g.costs?.[tool];
+      const pool = p.tools[tool]
+        ? allowance(q, fa) + " · " + reset(q, fa)
+        : t("Shared Credits", "اعتبار مشترک");
+      return pool + (cost ? " · " + cost : "");
     };
   const count = (n: number | null) =>
     n === null ? t("Unlimited", "نامحدود") : n > 0 && String(n);
@@ -280,7 +283,7 @@ export function comparison(
           "Create a new draft. Advanced access also lets you revise existing playbooks.",
           "ساخت پیش‌نویس جدید. دسترسی پیشرفته امکان اصلاح نسخه‌های قبلی را هم دارد.",
           (p) =>
-            quotaFor(p, "Create with AI").enabled &&
+            ai("Create with AI")(p) &&
             (p.access?.strategy === "advanced"
               ? t("Create + revise", "ساخت و اصلاح")
               : t("New drafts", "ساخت جدید")),
@@ -382,7 +385,7 @@ export function comparison(
           "Basic includes discipline feedback. Advanced adds custom weights, simulation and archived weeks.",
           "پایه شامل بازخورد انضباط است. پیشرفته وزن سفارشی، شبیه‌سازی و بایگانی هفته‌ها را هم دارد.",
           (p) =>
-            quotaFor(p, "Discipline Coach").enabled &&
+            ai("Discipline Coach")(p) &&
             (p.access?.behavior === "advanced"
               ? t("Custom weights + history", "وزن سفارشی و تاریخچه")
               : t("Score + feedback", "امتیاز و بازخورد")),
@@ -402,7 +405,7 @@ export function comparison(
           "Basic summarizes the week. Advanced also breaks down results in detail.",
           "پایه خلاصه هفته است و پیشرفته شامل جزئیات تحلیلی است.",
           (p) =>
-            quotaFor(p, "Weekly Report").enabled &&
+            ai("Weekly Report")(p) &&
             (p.access?.weekly === "advanced"
               ? t("Detailed breakdown", "تحلیل تفصیلی")
               : t("Summary", "خلاصه")),
@@ -819,8 +822,8 @@ export function comparison(
           "improvement",
           "Practice plan",
           "برنامه تمرین",
-          "Daily tasks based on your profile, progress and trading activity.",
-          "تمرین‌های روزانه براساس پروفایل، پیشرفت و فعالیت معاملاتی.",
+          "Daily practice based on your profile, progress and trading activity. Uses no AI credits.",
+          "تمرین روزانه براساس پروفایل، پیشرفت و فعالیت معاملاتی، بدون مصرف اعتبار هوش مصنوعی.",
           (p) =>
             enabled("improvement")(p) &&
             !!g.growthDays &&

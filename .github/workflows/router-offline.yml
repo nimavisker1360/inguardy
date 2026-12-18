@@ -41,13 +41,19 @@ jobs:
           ' bash PATH="$(pg_config --bindir):$PATH" RUNNER_TEMP="$RUNNER_TEMP" \
             DATABASE_URL="$DATABASE_URL" DIRECT_URL="$DIRECT_URL" \
             OPENAI_API_KEY=mock WHOP_ENABLED=true WHOP_SANDBOX_ENABLED=false <<'OFFLINE'
-          initdb -D "$RUNNER_TEMP/pg" -U lab -A trust -E UTF8 --locale=C
-          pg_ctl start -D "$RUNNER_TEMP/pg" -o "-h 127.0.0.1 -k $RUNNER_TEMP -p 55438" -l "$RUNNER_TEMP/pg.log"
-          trap 'pg_ctl stop -D "$RUNNER_TEMP/pg" -m fast' EXIT
+          export PGDATA="$RUNNER_TEMP/.runtime/phase3-offline-pg"
+          mkdir -p "$RUNNER_TEMP/.runtime"
+          initdb -U lab -A trust -E UTF8 --locale=C
+          pg_ctl start -o "-h 127.0.0.1 -k $RUNNER_TEMP -p 55438" -l "$RUNNER_TEMP/pg.log"
+          trap 'pg_ctl stop -m fast' EXIT
           createdb -h 127.0.0.1 -p 55438 -U lab router_test_ai
           node node_modules/prisma/build/index.js migrate deploy
           export NODE_OPTIONS="--import=./scripts/router-offline.mjs --max-old-space-size=5120"
-          node --import tsx --test scripts/ai-router.test.ts scripts/ai-cost.test.ts scripts/subscription-v2-tools.test.ts scripts/whop-sandbox.test.ts
+          node --import tsx --test scripts/ai-router.test.ts scripts/ai-cost.test.ts scripts/subscription-v2-tools.test.ts scripts/whop-sandbox.test.ts scripts/ai-integrity.test.ts scripts/ai-access.test.ts scripts/entitlements.test.ts scripts/pricing-journey.test.ts scripts/growth.test.ts scripts/market-access.test.ts scripts/sandbox-center.test.ts scripts/whop-preflight.test.ts scripts/whop-ready.test.ts scripts/real-benchmark/offline.test.mjs src/lib/position-sizing.test.ts
+          node --import ./scripts/router-offline.mjs --import tsx scripts/ai-entitlements-audit.ts
+          python3 -B scripts/real-benchmark/verify.py
+          python3 -B scripts/real-benchmark/phase4.py
+          git diff --exit-code -- docs/ai-router-before-after.csv docs/ai-router-access-matrix.csv docs/ai-router-quality-report.json docs/ai-router-optimization-dashboard.html docs/ai-router-optimized-audit-fa.md
           node --import tsx scripts/ai-router-integration.ts
           node --import tsx scripts/router-scenarios.ts
           node --import tsx scripts/router-reproduction.ts

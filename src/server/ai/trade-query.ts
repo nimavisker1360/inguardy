@@ -5,6 +5,9 @@ export class JournalChatAccountError extends Error {
 }
 import { Prisma } from "@prisma/client";
 import db from "@/lib/prisma";
+import { checkData, mergeIntegrity, recordedNet, type TradeEvidence } from "./data-integrity";
+import { integrityReply } from "./integrity-language";
+import { checkStoredTrades } from "./stored-integrity";
 import {
   languages,
   requestedMetrics,
@@ -96,7 +99,7 @@ export function calculate(rows: Row[]) {
       (a, b) => +(a.closedAt ?? a.openedAt!) - +(b.closedAt ?? b.openedAt!),
     );
   const outcomes = closed.flatMap((r) =>
-    r.profitLoss == null ? [] : [Math.round(Number(r.profitLoss) * 100)],
+    r.profitLoss == null ? [] : [Math.round(recordedNet(r)! * 100)],
   );
   const ratios = rows.flatMap((r) => (r.rr == null ? [] : [Number(r.rr)]));
   let profit = 0,
@@ -163,6 +166,7 @@ export async function tradeQuery(
 ) {
   const s = normalize(prompt);
   const empty = {
+    integrity: checkData({trades:[]}),
     totalTrades: 0,
     closedTrades: 0,
     accountName: null,
@@ -292,10 +296,11 @@ export async function tradeQuery(
       else filters.push(sql`t.status IN ('OPEN','CLOSED')`);
       if (direction) filters.push(sql`t.direction::text=${direction}`);
       if (symbol) filters.push(sql`t.symbol=${symbol}`);
-      if (outcome)
-        filters.push(
-          outcome === "win" ? sql`t."profitLoss">0` : sql`t."profitLoss"<0`,
-        );
+      // Match recordedNet before applying any time window or offset.
+      const net = sql`(t."profitLoss"+CASE WHEN t.source IN ('MT4','MT5_DIRECT','CTRADER_DIRECT','TRADELOCKER_DIRECT')
+        THEN 0 ELSE coalesce(t.commission,0)+coalesce(t.swap,0) END)`;
+      const outcomeFilter = outcome === "win" ? sql`${net}>0` : sql`${net}<0`;
+      if (outcome) filters.push(outcomeFilter);
       if (book) filters.push(sql`t."playbookId"=${book.id}`);
       if (strat)
         filters.push(sql`(t."playbookId"=${strat.id} OR EXISTS (
@@ -318,7 +323,10 @@ export async function tradeQuery(
         ? sql`LIMIT ${window.size} OFFSET ${window.previous ? window.size : 0}`
         : Prisma.empty;
       const query = sql`
-              SELECT t.status::text,t."openedAt",t."closedAt",t."profitLoss",t.rr,a.currency
+              SELECT t.status::text,t."openedAt",t."closedAt",t."profitLoss",t.rr,a.currency,
+                t.id,t."accountId",t.symbol,t.direction::text,t."mt5Ticket",t."tradeLockerPositionId",
+                t."entryPrice",t."exitPrice",t."initialStopLoss",t."initialTakeProfit",t."stopLoss",t."takeProfit",
+                t."lotSize",t."grossProfit",t.commission,t.swap,t.source,t."balanceAtOpen",t."balanceAtClose"
               FROM "Trade" t JOIN "TradingAccount" a ON a.id=t."accountId"
               WHERE ${Prisma.join(filters, " AND ")}
               ORDER BY t."openedAt" DESC NULLS LAST,t."createdAt" DESC,t.id DESC ${limit}`;
@@ -349,8 +357,7 @@ export async function tradeQuery(
         strat && 'r."strategyId"=?',
         book && 't."playbookId"=?',
         window && "LIMIT ? OFFSET ?",
-        outcome &&
-          (outcome === "win" ? 't."profitLoss">0' : 't."profitLoss"<0'),
+        outcome && outcomeFilter.sql,
         effectiveStatus === "OPEN+CLOSED"
           ? "t.status IN ('OPEN','CLOSED')"
           : "t.status='" + effectiveStatus + "'",
@@ -404,15 +411,23 @@ export async function tradeQuery(
               size,
             }) => {
               const rows =
-                await tx.$queryRaw<(Row & { currency: string })[]>(query);
+                await tx.$queryRaw<(Row & TradeEvidence & { currency: string })[]>(query);
+              const integrity = await checkStoredTrades(tx,rows,{statistics:true});
               const currencies = new Set(rows.map((r) => r.currency));
               const currency = currencies.size === 1 ? rows[0].currency : null;
               const { values, samples, closed } = calculate(rows);
               const incomplete = !!size && rows.length < size;
+              if (incomplete) {
+                integrity.issues.push("sample");
+                if (integrity.status === "VERIFIED") integrity.status = "INSUFFICIENT_DATA";
+              }
               const entries = metrics.map((key) => ({
                 key,
                 n: samples(key),
                 value:
+                  integrity.status === "CONFLICTING_DATA" || integrity.status === "INVALID_DATA" ||
+                  (outcome && integrity.status !== "VERIFIED") ||
+                  (integrity.status !== "VERIFIED" && key !== "tradingStatistics" && key !== "riskReward") ||
                   (incomplete && key !== "tradingStatistics") ||
                   (currencies.size > 1 &&
                     (money.has(key) || key === "profitFactor"))
@@ -443,6 +458,7 @@ export async function tradeQuery(
                 .filter(Boolean)
                 .join(" · ");
               return {
+                integrity,
                 scope: scope || text.all,
                 currency,
                 entries,
@@ -519,13 +535,17 @@ export async function tradeQuery(
           fmt(d.percent) +
           (d.percent == null ? "" : "%"),
       );
+    const integrity = mergeIntegrity(...groups.map(g=>g.integrity));
+    const blocked = ["CONFLICTING_DATA","INVALID_DATA"].includes(integrity.status);
+    if (integrity.status !== "VERIFIED") lines.unshift(integrityReply(integrity,language));
     return {
-      answer: lines.join("\n"),
+      answer: blocked ? integrityReply(integrity,language) : lines.join("\n"),
       meta: {
         ...empty,
-        groups,
-        differences,
-        clarification: false,
+        integrity,
+        groups: blocked ? [] : groups,
+        differences: blocked ? [] : differences,
+        clarification: blocked,
         totalTrades: groups[0].total,
         closedTrades: groups[0].closed,
         accountName:

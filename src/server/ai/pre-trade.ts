@@ -3,6 +3,7 @@ import {estimate,type Context,type Setup} from "@/lib/pre-trade";
 import {readRisk} from "@/server/risk-guardian/service";
 import {generateOpenAiJson} from "./openai-client";
 import {z} from "zod";
+import {checkData,checkQuestion} from "./data-integrity";
 
 export async function reviewSetup(userId:string,s:Setup){
   const accountId=s.accountId;
@@ -45,7 +46,8 @@ export async function reviewSetup(userId:string,s:Setup){
     if(!book) return null;
     c.book=book;
   }
-  return estimate(s,c);
+  const integrity = checkQuestion(s.reason ?? "") ?? checkData({setup:{...s,accountBalance:c.balance,currency:c.currency}});
+  return {...estimate(s,c),integrity};
 }
 
 // The model selects educational prompts. No free-form trading instructions reach the client.

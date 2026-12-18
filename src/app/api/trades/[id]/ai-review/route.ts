@@ -1,4 +1,6 @@
 import {billedRequest} from "@/server/ai/meter"
+import { checkStoredTrades } from "@/server/ai/stored-integrity";
+import { integrityReply } from "@/server/ai/integrity-language";
 import { personalSandbox } from "@/server/payments/whop-sandbox/personal";
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
@@ -114,6 +116,9 @@ async function runPost(request: Request, context: RouteContext) {
 
     await requireFeatureAccess(user.id, "aiAnalysis");
 
+    const integrity = await checkStoredTrades(prisma,[trade]);
+    if (integrity.status !== "VERIFIED") return NextResponse.json(
+      {ok:false,error:integrityReply(integrity,language),integrity},{status:422});
     try {
       const generated = await generateTradeAIReview(trade, language);
       if (owner || personalSandbox(user.id))

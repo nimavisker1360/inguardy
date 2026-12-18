@@ -40,6 +40,7 @@ const benefits = z.object({
 export const guideSchema = z.object({
   growthDays: count.optional(),
   costs: z.partialRecord(z.enum(features), count).optional(),
+  costRanges: z.partialRecord(z.enum(features), z.object({min: count, max: count}).nullable()).optional(),
   activeTier: z.enum(tiers).optional(),
   protectedFull: z.boolean().optional(),
   freeAccess: z.record(z.string(), z.string()).optional(),

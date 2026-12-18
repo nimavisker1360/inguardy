@@ -8,6 +8,8 @@ import { registry } from "@/server/payments/whop-sandbox/store";
 import { price, tariff, type Action, costConfig, type CostPolicy, type Tokens } from "@/lib/ai-cost";
 type Tx = Prisma.TransactionClient;
 export type Meter = {
+  sandboxOwner?: string | null;
+  tasks?: import("./classifier").Task[];
   band?:import("@/lib/ai-cost").Band;
   quotedCredits?: number;
   key: string;
@@ -19,6 +21,7 @@ export type Meter = {
   images?: number;
 };
 type ActionScope = {
+  sandboxOwner?: string | null;
   language?: Language;
   approvedCredits?:number;
   requireQuote?:boolean;
@@ -141,7 +144,7 @@ export async function admit(
 ) {
   if (cfg.paused || process.env.AI_KILL_SWITCH === "1") throw new Blocked("paused");
   const models=cfg.allowedModels?.[feature as Action];
-  if (meter.band && models && !models.some(m=>m===meter.model)) throw new Blocked("unavailable");
+  if (models && !models.some(m=>m===meter.model)) throw new Blocked("unavailable");
   if (!tariff(meter.model) || meter.hold == null || !Number.isFinite(meter.hold) || meter.hold <= 0)
     throw new Blocked("unpriced");
   for(const [value,limit] of [[meter.input,cfg.maxInput],[meter.output,cfg.maxOutput],[meter.images ?? 0,cfg.maxImages]] as const) {
@@ -275,11 +278,12 @@ export async function billedRequest(
                 scope.blocked === "paused" ? "unavailable" : "blocked") :
               scope.blocked === "duplicate"
                 ? "Already submitted. Check your AI usage."
+                : scope.blocked === "subscription" ? "This AI action is unavailable on your plan."
                 : scope.blocked === "paused" ? "Paid AI is paused." : scope.blocked === "unpriced" ? "No verified price for this request." : "AI budget or request limit reached.",
             code: scope.blocked,
           },
           {
-            status: scope.blocked === "duplicate" ? 409 : 429,
+            status: scope.blocked === "duplicate" ? 409 : scope.blocked === "subscription" ? 403 : 429,
             headers: { "Cache-Control": "no-store" },
           },
         );

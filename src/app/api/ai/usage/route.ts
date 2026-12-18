@@ -1,9 +1,9 @@
 import { registry } from "@/server/payments/whop-sandbox/store";
 import { getUserEntitlements } from "@/server/entitlements";
-import { allowed, toolMap } from "@/lib/entitlements";
 import { actionKeys } from "@/lib/ai-cost";
-import { activeModels, flags } from "@/server/ai/router";
-import { registered, sol } from "@/lib/ai-models";
+import { actionAccess } from "@/server/ai/action-access";
+import { jobScope } from "@/server/ai-backtest/job-scope";
+import { settings } from "@/server/ai/meter";
 import { planLimits } from "@/server/market/policy";
 import prisma from "@/lib/prisma";
 import { requireUser, authErrorResponse } from "@/lib/server-auth";
@@ -13,24 +13,17 @@ export async function GET(request: Request) {
   try {
     const { id } = await requireUser();
     const test = entitlement(id);
-    const [usage, limits] = await Promise.all([
+    const [usage, limits, {rights}, {config}] = await Promise.all([
       readAiAllowance(id, test?.slug ?? undefined),
       planLimits(id),
+      getUserEntitlements(id),
+      settings(),
     ]);
-    const routing = flags();
-    usage.localJournal = routing.enabled && !routing.shadow;
-    const models = usage.localJournal ? activeModels(routing) :
-      [registered(process.env.OPENAI_MODEL?.trim() || sol)?.id ?? sol];
-    usage.creditRanges = Object.fromEntries(actionKeys.map(feature => {
-      const prices = models.flatMap(id => [
-        usage.modelWeights?.[feature]?.[id] ?? usage.weights?.[feature] ?? 1,
-        ...(usage.localJournal ? Object.values(usage.matrix?.[feature]?.[id] ?? {}) : [])
-      ]);
-      return [feature, { min: Math.min(...prices), max: Math.max(...prices) }];
-    }));
-    if (!usage.simulated && limits.ai !== undefined) {
+    const access = actionAccess(usage, rights, config);
+    Object.assign(usage, access);
+    if (limits.ai !== undefined) {
       const where = {
-        userId: id,
+        ...jobScope(id),
         kind: { in: ["compose", "explain", "extract"] },
         OR: [{ stage: null }, { stage: { not: "reused" } }],
         createdAt: { gte: new Date(Date.parse(usage.serverTime) - 86400000) },
@@ -51,12 +44,9 @@ export async function GET(request: Request) {
       };
     }
     if (new URL(request.url).searchParams.get("history") === "1") {
-      const { rights } = await getUserEntitlements(id);
       const rates = actionKeys
-        .filter(
-          (k) => k !== "Other" && toolMap[k] && allowed(rights, toolMap[k]),
-        )
-        .map((k) => ({ feature: k, credits: usage.weights?.[k] ?? 1 }));
+        .filter(k => k !== "Other" && access.creditRanges[k])
+        .map(k => ({ feature: k, credits: access.creditRanges[k].min }));
       const history = test
         ? (registry()?.mockHistory(test.owner) ?? []).map((item) => ({
             feature: item.feature,

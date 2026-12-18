@@ -1,5 +1,9 @@
 import type { Language } from "./classifier";
 import { replyInstruction } from "./journal-language";
+import { checkQuestion, recordedNet } from "./data-integrity";
+import { checkStoredTrades } from "./stored-integrity";
+import { integrityReply } from "./integrity-language";
+import { responseRules, validateResponse } from "./response-integrity";
 import { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { generateOpenAiText, type OpenAiTextMessage } from "@/server/ai/openai-client";
@@ -49,7 +53,7 @@ function buildFocusedContext(trade: TradeWithContext) {
       currentTakeProfit: value(trade.currentTakeProfit),
       lotSize: value(trade.lotSize),
       riskAmount: value(trade.riskAmount),
-      realizedPnl: value(trade.profitLoss),
+      realizedPnl: trade.status === "CLOSED" ? recordedNet(trade) : null,
       commission: value(trade.commission),
       swap: value(trade.swap),
       recordedRiskReward: value(trade.rr),
@@ -141,6 +145,14 @@ export async function answerTradeChat(input: {
     include: tradeChatInclude,
   });
   if (!trade) throw new TradeChatNotFoundError();
+  const integrity = checkQuestion(input.messages.filter(m=>m.role==="user").at(-1)?.content ?? "") ?? await checkStoredTrades(prisma,[trade]);
+  if (integrity.status !== "VERIFIED") return integrityReply(integrity,input.language);
+  const references = {
+    net: trade.status === "CLOSED" ? recordedNet(trade) : null,
+    symbols:[trade.symbol],
+    lines: trade.status === "CLOSED" && trade.profitLoss != null
+      ? ["P&L · "+recordedNet(trade)+" "+trade.account.currency] : [],
+  };
 
   const dayStart = trade.openedAt ? new Date(trade.openedAt) : null;
   dayStart?.setUTCHours(0, 0, 0, 0);
@@ -234,7 +246,8 @@ ${JSON.stringify(context)}`;
   return generateOpenAiText(conversation, { feature:"Trade Chat",
     userId: input.userId,
     language: input.language,
-    systemInstruction: `${systemInstruction}\nCURRENT REVIEW STAGE: ${stageInstruction}`,
+    systemInstruction: `${systemInstruction}\nCURRENT REVIEW STAGE: ${stageInstruction}\n${responseRules(references)}`,
+    validate: answer=>validateResponse(answer,references),
     timeoutMs: 45_000,
   });
 }

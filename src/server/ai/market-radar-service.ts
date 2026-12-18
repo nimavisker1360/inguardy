@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { verifyCandles } from "./data-integrity";
+import { responseRules, validateNarrative } from "./response-integrity";
 import { generateOpenAiJson } from "@/server/ai/openai-client";
 import {
   buildMarketRadarPrompt,
@@ -98,10 +100,7 @@ export async function analyzeMarket({
     throw new Error("Insufficient candle data for analysis");
   }
 
-  const last=Date.parse(candles[candles.length-1].time);
-  const interval={M5:5,M15:15,H1:60,H4:240,D1:1440}[normalizedTimeframe]*60000;
-  if(!Number.isFinite(last) || last>Date.now()+60000 || Date.now()-last>2*interval)
-    throw Error("Stale market data. Refresh the feed before analysis.");
+  verifyCandles(candles,normalizedTimeframe,false);
   const indicators = calculateMarketIndicators(candles);
   const prompt = buildMarketRadarPrompt({
     symbol: normalizedSymbol,
@@ -109,9 +108,18 @@ export async function analyzeMarket({
     indicators,
     candles,
   });
-  const responseText = await generateOpenAiJson(prompt, { feature:"Market Radar", validate:parseMarketRadarJson,routing:{charts:1,timeframes:1},
+  const responseText = await generateOpenAiJson(prompt, { feature:"Market Radar", routing:{charts:1,timeframes:1},
+    validate: raw=>{
+      const {keySupportLevels,keyResistanceLevels,...prose} = parseMarketRadarJson(raw);
+      validateNarrative(prose,{symbols:[normalizedSymbol]},["confidence"]);
+      for (const [levels,allowed] of [[keySupportLevels,indicators.supportLevels],[keyResistanceLevels,indicators.resistanceLevels]] as const)
+        for (const item of levels) {
+          if (!allowed.includes(typeof item === "number" ? item : item.level)) throw Error("Unknown level");
+          if (typeof item !== "number" && item.note) validateNarrative(item.note);
+        }
+    },
     userId,
-    systemInstruction: MARKET_RADAR_SYSTEM_INSTRUCTION,
+    systemInstruction: MARKET_RADAR_SYSTEM_INSTRUCTION+" Copy levels exactly from supportLevels and resistanceLevels. For prose only: "+responseRules(),
     timeoutMs: 30_000,
   });
 

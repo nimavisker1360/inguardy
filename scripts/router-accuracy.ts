@@ -236,6 +236,7 @@ async function main() {
         session: i % 2 ? "London" : "New York",
         direction: i % 4 ? ("BUY" as const) : ("SELL" as const),
         symbol: tickers[(i + 3 * j) % tickers.length],
+        commission: 0,
         profitLoss: [4, 0, -3, 5, -8, 7, -1][(i + j) % 7],
       };
     }),
